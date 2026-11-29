@@ -31,6 +31,14 @@ flutter run -d web-server --web-hostname 127.0.0.1 --web-port 8085 --cross-origi
 
 Android 离线语音使用 SenseVoice int8，在“助手设置 → 语音输入 → 下载离线模型”主动下载约 230 MB；支持进度、取消和重试。模型不进入 Git、不随 APK 打包，新克隆可直接构建。Windows 暂不启用该本地引擎，可使用文字或自行配置录音转写。详见[模型说明](assets/models/sensevoice/README.md)。
 
+## Windows 安装包
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tool/windows/build_windows_installer.ps1 -BootstrapCompiler
+```
+
+输出单个 EXE、SHA-256 和发布清单到 `build/deliverables/`。打包命令读取 `pubspec.yaml` 版本并防止覆盖已有交付物；首次显式准备项目本地编译器。安装、升级数据风险、签名及目标机验收见 [Windows 发布说明](windows/installer/README.md)。
+
 ## 验证
 
 ```powershell

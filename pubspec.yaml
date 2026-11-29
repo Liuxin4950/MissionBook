@@ -2,7 +2,8 @@ name: mission_book
 description: "AI-assisted planning, execution, evidence, evaluation, and replanning MVP."
 publish_to: 'none'
 
-version: 0.2.29+2031
+# 应用与 Windows 安装包共用版本，发布时一并递增 build。
+version: 0.2.31+2033
 
 environment:
   sdk: ^3.11.0

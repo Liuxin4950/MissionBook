@@ -1,44 +1,70 @@
 #ifndef BuildDir
-  #error BuildDir must be supplied by the PowerShell packaging script
+  #error BuildDir is required
 #endif
 #ifndef AppVersion
-  #error AppVersion must be supplied by the PowerShell packaging script
+  #error AppVersion is required
+#endif
+#ifndef BuildNumber
+  #error BuildNumber is required
 #endif
 #ifndef OutputDir
-  #error OutputDir must be supplied by the PowerShell packaging script
+  #error OutputDir is required
+#endif
+#ifdef TestPackage
+  #define ProductName "MissionBook Installer Test"
+  #define ProductId "{{486B591C-B47A-4249-BC4B-F8ADAE8B72D9}"
+  #define ProductFolder "MissionBook-InstallerTest"
+  #define OutputName "MissionBook-InstallerTest-" + AppVersion + "+" + BuildNumber
+#else
+  #define ProductName "MissionBook"
+  #define ProductId "{{90BECF43-3152-4F61-BDBA-8B77CB2F455A}"
+  #define ProductFolder "MissionBook"
+  #define OutputName "MissionBook-Setup-" + AppVersion + "+" + BuildNumber + "-Windows-x64"
 #endif
 
 [Setup]
-AppId={{90BECF43-3152-4F61-BDBA-8B77CB2F455A}
-AppName=MissionBook
-AppVersion={#AppVersion}
+AppId={#ProductId}
+AppName={#ProductName}
+AppVersion={#AppVersion}+{#BuildNumber}
+VersionInfoVersion={#AppVersion}.{#BuildNumber}
 AppPublisher=MissionBook
-DefaultDirName={localappdata}\Programs\MissionBook
+DefaultDirName={localappdata}\Programs\{#ProductFolder}
 UsePreviousAppDir=yes
-UseSetupLdr=no
-DefaultGroupName=MissionBook
+UseSetupLdr=yes
+DefaultGroupName={#ProductName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
 PrivilegesRequired=lowest
+MinVersion=10.0.19041
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 WizardResizable=yes
 SetupIconFile=..\..\..\windows\runner\resources\app_icon.ico
-UninstallDisplayName=MissionBook
+UninstallDisplayName={#ProductName}
 UninstallDisplayIcon={app}\mission_book.exe
+#ifdef TestPackage
+AppMutex=Local\MissionBook.InstallerSmoke
+CloseApplications=no
+#else
 AppMutex=Local\MissionBook.SingleInstance
 CloseApplications=yes
 CloseApplicationsFilter=mission_book.exe
+#endif
+RestartApplications=no
 OutputDir={#OutputDir}
-OutputBaseFilename=MissionBook-Setup-{#AppVersion}-Windows-x64
+OutputBaseFilename={#OutputName}
 Compression=lzma2/normal
 SolidCompression=yes
+InfoBeforeFile=ReleaseNotes.zh-CN.txt
 
 [Languages]
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
+chinesesimplified.AdditionalTasks=附加选项：
+chinesesimplified.CreateDesktopShortcut=创建桌面快捷方式
 english.AdditionalTasks=Additional options:
 english.CreateDesktopShortcut=Create a desktop shortcut
 
@@ -49,9 +75,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopShortcut}"; GroupDescription
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\MissionBook"; Filename: "{app}\mission_book.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\MissionBook"; Filename: "{app}\mission_book.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#ProductName}"; Filename: "{app}\mission_book.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\mission_book.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+#ifndef TestPackage
 [Run]
 Filename: "{app}\mission_book.exe"; Description: "{cm:LaunchProgram,MissionBook}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
-
+#endif

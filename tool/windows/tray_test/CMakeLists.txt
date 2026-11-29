@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.14)
+project(mission_book_tray_tests LANGUAGES CXX)
+enable_testing()
+add_executable(windows_system_tray_test windows_system_tray_test.cpp)
+target_compile_features(windows_system_tray_test PRIVATE cxx_std_17)
+target_compile_options(windows_system_tray_test PRIVATE /W4 /WX /utf-8 /wd4100)
+target_compile_definitions(windows_system_tray_test PRIVATE UNICODE _UNICODE NOMINMAX)
+target_link_libraries(windows_system_tray_test PRIVATE user32 shell32)
+add_test(NAME windows_system_tray COMMAND windows_system_tray_test)
+
+# 手动运行：使用真实 Shell/原生菜单，只创建隔离窗口，不启动 Flutter 或数据库。
+add_executable(windows_system_tray_smoke windows_system_tray_smoke.cpp)
+target_compile_features(windows_system_tray_smoke PRIVATE cxx_std_17)
+target_compile_options(windows_system_tray_smoke PRIVATE /W4 /WX /utf-8 /wd4100)
+target_compile_definitions(windows_system_tray_smoke PRIVATE UNICODE _UNICODE NOMINMAX)
+target_link_libraries(windows_system_tray_smoke PRIVATE user32 shell32 advapi32)

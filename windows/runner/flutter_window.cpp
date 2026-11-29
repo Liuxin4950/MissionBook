@@ -64,6 +64,8 @@ bool FlutterWindow::OnCreate() {
     }
   });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  system_tray_ = std::make_unique<WindowsSystemTray>(
+      GetHandle(), kMissionBookActivateMessage);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -78,6 +80,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  system_tray_.reset();
   assistant_overlay_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -90,6 +93,9 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (system_tray_ && system_tray_->HandleMessage(message, wparam, lparam)) {
+    return 0;
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

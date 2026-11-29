@@ -126,6 +126,25 @@ class TestSpeech implements AssistantSpeech {
   }
 }
 
+/// 用可控完成信号停在流式阶段，复用页面与内存数据库验证真实约束链。
+class _StreamingReplyModel extends ScriptedModel
+    implements StreamingAgentModel {
+  _StreamingReplyModel(this.reply) : super([]);
+
+  final String reply;
+  final finish = Completer<void>();
+
+  @override
+  Stream<ModelStreamEvent> stream(
+    ModelRequest request,
+    CancellationToken cancellation,
+  ) async* {
+    yield ModelTextDelta(0, reply);
+    await cancellation.wait(finish.future);
+    yield ModelCompleted(textResponse(reply));
+  }
+}
+
 class _UnavailableGoalRepository extends DriftGoalRepository {
   _UnavailableGoalRepository(super.database);
 
@@ -3467,10 +3486,73 @@ void main() {
         closeTo(available.clamp(0.0, 860.0), .01),
         reason: '短回复也应获得完整阅读宽度，宽屏最多 860；不能只给 maxWidth 后随文字收缩',
       );
+      final userBubble = find
+          .ancestor(of: find.text('你好'), matching: find.byType(Material))
+          .first;
+      expect(
+        tester.getSize(userBubble).width,
+        lessThan(tester.getSize(bubble).width),
+      );
+      expect(
+        tester.getTopRight(userBubble).dx,
+        closeTo(tester.getTopRight(list).dx - padding.right, .01),
+      );
+      final bodyLeft = tester.getTopLeft(bubble).dx + AppMetrics.spaceLg;
+      expect(
+        tester.getTopLeft(find.byType(AssistantMarkdown)).dx,
+        closeTo(bodyLeft, .01),
+        reason: '正文必须从卡片左侧内边距开始，不能随短回复收窄后被推到右侧',
+      );
+      expect(tester.getTopLeft(find.text('收到。')).dx, closeTo(bodyLeft, .01));
       final copy = find.byTooltip('复制回复');
       expect(tester.getSize(copy).shortestSide, greaterThanOrEqualTo(48));
+      expect(
+        tester.getTopRight(copy).dx,
+        closeTo(tester.getTopRight(bubble).dx - AppMetrics.spaceSm, .01),
+        reason: '正文靠左时，回复操作仍保留在卡片右下角',
+      );
       expect(tester.takeException(), isNull);
       await capture(tester, 'reply-width-${width.toInt()}');
+    });
+  }
+
+  for (final width in [390.0, 1440.0]) {
+    assistantTest('流式与完成后的段落列表正文都靠左 $width', (tester) async {
+      final model = _StreamingReplyModel(
+        '你好，我是书祺。\n\n我可以帮你：\n\n- 安排任务\n- 回顾执行\n\n你想从哪件事开始？',
+      );
+      await mount(tester, model, width: width, chatPage: true);
+      await tester.enterText(find.byKey(const Key('assistant-input')), '你好');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('assistant-send')));
+      await pumpUntil(
+        tester,
+        () => find.byType(AssistantMarkdown).evaluate().isNotEmpty,
+      );
+      await tester.pump();
+      expect(assistant.isRunning, isTrue);
+
+      void expectBodyAtLeft() {
+        final markdown = find.byType(AssistantMarkdown);
+        final bubble = find
+            .ancestor(of: markdown, matching: find.byType(Material))
+            .first;
+        final left = tester.getTopLeft(bubble).dx + AppMetrics.spaceLg;
+        expect(tester.getTopLeft(markdown).dx, closeTo(left, .01));
+        final firstText = find
+            .descendant(of: markdown, matching: find.byType(RichText))
+            .first;
+        expect(tester.getTopLeft(firstText).dx, closeTo(left, .01));
+        expect(tester.takeException(), isNull);
+      }
+
+      expectBodyAtLeft();
+      model.finish.complete();
+      await pumpUntil(tester, () => !assistant.isRunning);
+      await tester.pumpAndSettle();
+      expectBodyAtLeft();
+      expect(find.byTooltip('复制回复'), findsOneWidget);
+      await capture(tester, 'reply-paragraphs-${width.toInt()}');
     });
   }
 

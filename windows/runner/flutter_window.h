@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "windows_assistant_overlay.h"
+#include "windows_system_tray.h"
 #include "win32_window.h"
 
 inline constexpr UINT kMissionBookActivateMessage = WM_APP + 72;
@@ -33,6 +34,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
   std::unique_ptr<WindowsAssistantOverlay> assistant_overlay_;
+  std::unique_ptr<WindowsSystemTray> system_tray_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

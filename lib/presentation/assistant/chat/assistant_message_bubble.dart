@@ -71,6 +71,10 @@ class _MessageBubble extends StatelessWidget {
                       children: [
                         ConstrainedBox(
                           constraints: BoxConstraints(
+                            // Stack 会放松正文约束，AI 正文也需占满卡片阅读宽度。
+                            minWidth: isUser
+                                ? 0
+                                : constraints.maxWidth.clamp(0, 860),
                             minHeight: isUser && onShowActions != null
                                 ? AppMetrics.touchTargetMin
                                 : 0,

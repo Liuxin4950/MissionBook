@@ -6,9 +6,9 @@ Android 与 Windows 的「更多」动作统一为会话、感知、关闭、返
 
 ## 安装器、升级与启动
 
-[Windows 安装器源码](../../../../tool/windows/installer/MissionBook.iss)定义 x64 向导、用户级默认安装目录、路径选择、快捷方式与卸载；[构建脚本](../../../../tool/windows/build_windows_installer.ps1)从独立 Release 目录编译，输出安装程序及 SHA-256 校验值。
+[Windows 安装器源码](../../../../tool/windows/installer/MissionBook.iss)定义 Windows 10 19041+ 的 x64 中文/英文向导、当前用户安装目录、路径选择、快捷方式与卸载，保留原有 AppId 识别覆盖更新。[构建脚本](../../../../tool/windows/build_windows_installer.ps1)验证 EXE 完整版本及关键资源，从只含 EXE、DLL、data 的干净 staging 编译单个自解压 EXE，输出含 build 号的文件名、SHA-256、载荷清单和发布说明。CMake 随 Release 部署匹配工具链的 app-local CRT；可显式准备固定版本且经哈希校验的本地 Inno 编译器。
 
-安装不会在程序目录保存数据库。`path_provider_windows` 把数据放在 `%APPDATA%\chat.liuxin\Mission Book`；卸载只移除程序和快捷方式，不删除该目录。应用支持任意安装路径：原生入口由可执行文件绝对路径定位 Flutter `data` 并设置插件工作目录。主窗口在 Dart 工作区初始化前可见，初始化失败显示原因和重试入口。当前用户会话仅保留一个 MissionBook 主进程；重复打开会将原窗口恢复到前台。
+安装不会在程序目录保存数据库。`path_provider_windows` 把数据放在 `%APPDATA%\chat.liuxin\Mission Book`；卸载只移除程序和快捷方式，不删除该目录。当前数据库 `onUpgrade` 仍按开发策略删表重建，不能把卸载保留目录理解为跨 schema 升级保留数据；升级前退出应用并备份数据，重要数据用户须等待迁移方案。应用支持任意安装路径：原生入口由可执行文件绝对路径定位 Flutter `data` 并设置插件工作目录。主窗口在 Dart 工作区初始化前可见，初始化失败显示原因和重试入口。当前用户会话仅保留一个 MissionBook 主进程；重复打开会将原窗口恢复到前台。
 
 ```mermaid
 flowchart LR
@@ -23,6 +23,14 @@ flowchart LR
 ```
 
 签名边界与设备验收要求见[Windows 安装器说明](../../../../windows/installer/README.md)。本机出现 `_createDevFS`、数据库只读或启动后点击无响应时，先按[Windows 运行与完整性排错](../../../开发/Windows运行排错.md)检查目录完整性标签，再判断业务代码。
+## 系统托盘与退出
+
+[WindowsSystemTray](../../../../windows/runner/windows_system_tray.cpp)由主 FlutterWindow 持有，创建主窗口后登记 Shell 图标，销毁主窗口前删除图标和重试定时器。单击或键盘选择复用现有主窗口激活消息；右键菜单提供“打开主窗口”和“退出 MissionBook”。最小化继续运行，标题栏关闭仍退出，不新增关闭后隐藏或开机自启。
+
+图标优先协商 NOTIFYICON_VERSION_4，失败兼容旧回调；Explorer 重建时重新登记，登记失败每 5 秒重试。菜单使用系统原生菜单与带符号屏幕坐标；菜单嵌套消息循环结束后不再访问可能被销毁的托盘对象。退出只向主窗口发送 WM_CLOSE，沿用原有窗口销毁、退出消息循环、释放单实例 mutex 的路径，不强杀进程。现有关闭流程没有等待 Dart 异步资源清理的握手，本轮未改变这一边界，不能据此宣称数据库关闭 Future 已完成。
+
+原生七组回归已通过。真实 Shell 烟测在本机遇到 Explorer High（12288）、普通测试程序 Medium（8192）的权限级别差异，NIM_ADD 返回拒绝访问；该项未通过，不改权限、不提升安装程序或应用来掩盖结果。正常用户桌面的真实托盘点击、菜单和退出仍待设备验收，详见[本轮记录](../../../教学/验收记录/2026-11-29-Windows托盘-0.2.31.md)。
+
 ## 调用链
 
 ```mermaid
@@ -54,5 +62,5 @@ flowchart LR
 
 ## 交付验证
 
-自动验证范围为 Flutter 静态分析和 Windows x64 Release 构建。多屏拖动、混合 DPI、长截图拼接、应用焦点和真实语音留给目标桌面体验。
+本轮 Windows x64 Release、单 EXE 编译和独立安装器的首次安装、覆盖升级、61 文件哈希、快捷方式与卸载回归已通过；模拟前版沿用当前载荷，不代表历史数据库迁移通过。未启动真实应用。签名、干净 Windows 10/11 目标机首次启动及多屏拖动、混合 DPI、长截图拼接、应用焦点和真实语音仍待体验；详见[交付验收](../../../教学/验收记录/2026-11-28-Windows安装包交付-0.2.29.md)。
 
