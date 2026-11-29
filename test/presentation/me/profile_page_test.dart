@@ -15,8 +15,9 @@ import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
 import 'package:mission_book/domain/entities/goal.dart';
 import 'package:mission_book/presentation/me/me_page.dart';
-import '../support/me_fakes.dart';
-import '../data/repositories/mission_cancellation_test.dart' show seedMission;
+import '../../support/me_fakes.dart';
+import '../../data/repositories/mission_cancellation_test.dart'
+    show seedMission;
 
 class _Device extends TestAppDevice {
   bool fail = false;

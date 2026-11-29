@@ -16,7 +16,7 @@ import 'package:mission_book/presentation/onboarding/onboarding_page.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_scene.dart';
 import 'package:mission_book/presentation/widgets/detail_pane.dart';
 
-import '../support/me_fakes.dart';
+import '../../support/me_fakes.dart';
 
 const _captureDir = String.fromEnvironment('UI_CAPTURE_DIR');
 final _screen = GlobalKey();

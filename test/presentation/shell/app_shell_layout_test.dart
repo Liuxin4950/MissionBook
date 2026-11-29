@@ -12,7 +12,7 @@ import 'package:mission_book/data/repositories/drift_goal_repository.dart';
 import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/presentation/today/today_page.dart';
 import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
-import '../support/me_fakes.dart';
+import '../../support/me_fakes.dart';
 
 void main() {
   late AppDatabase database;

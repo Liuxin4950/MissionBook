@@ -10,7 +10,7 @@ import 'package:mission_book/presentation/me/motion_style_sheet.dart';
 import 'package:mission_book/presentation/widgets/app_animated_size.dart';
 import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
 
-import '../support/me_fakes.dart';
+import '../../support/me_fakes.dart';
 
 void main() {
   testWidgets('切换减少动效与正常动效时尺寸组件保留输入状态', (tester) async {

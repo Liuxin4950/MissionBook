@@ -77,7 +77,8 @@ void main() {
     expect(
       find.byWidgetPredicate(
         (widget) =>
-            widget is SelectableText && widget.data?.contains('"type":"pie"') == true,
+            widget is SelectableText &&
+            widget.data?.contains('"type":"pie"') == true,
       ),
       findsOneWidget,
     );

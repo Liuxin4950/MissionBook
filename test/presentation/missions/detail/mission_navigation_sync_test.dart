@@ -4,7 +4,7 @@ import 'package:mission_book/application/notifications/notification_dispatcher.d
 import 'package:mission_book/data/notifications/reminder_store.dart';
 import 'package:mission_book/domain/entities/mission_detail.dart';
 import 'package:mission_book/domain/notifications/reminder_request.dart';
-import '../support/me_fakes.dart';
+import '../../../support/me_fakes.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';

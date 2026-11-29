@@ -18,7 +18,7 @@ import 'package:mission_book/presentation/missions/form/mission_form_page.dart';
 import 'package:mission_book/presentation/today/today_page.dart';
 
 import 'create_mission_page_test.dart' show PendingRepository;
-import 'mission_detail_page_test.dart' show exampleDetail;
+import '../detail/mission_detail_page_test.dart' show exampleDetail;
 
 class EditingRepository extends PendingRepository {
   final edits = <MissionScheduleRevision>[];

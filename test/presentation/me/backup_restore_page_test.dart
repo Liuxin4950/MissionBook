@@ -12,8 +12,8 @@ import 'package:mission_book/data/backup/database_backup_service.dart';
 import 'package:mission_book/data/local/app_database.dart';
 import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/presentation/me/data_backup_page.dart';
-import '../application/backup_restore_test.dart' show RestoreFiles;
-import '../support/me_fakes.dart';
+import '../../application/backup_restore_test.dart' show RestoreFiles;
+import '../../support/me_fakes.dart';
 
 void main() {
   late AppDatabase source, target;

@@ -21,7 +21,7 @@ import 'package:mission_book/presentation/missions/execution/mission_execution_p
 import 'package:mission_book/domain/entities/mission_schedule_revision.dart';
 import 'package:mission_book/presentation/missions/all/mission_timetable.dart';
 import 'package:mission_book/presentation/missions/form/mission_form_page.dart';
-import '../support/me_fakes.dart';
+import '../../support/me_fakes.dart';
 
 // 可选的真实字体截图只用于本机视觉复核，普通 CI 不依赖系统字体或输出目录。
 const _captureDir = String.fromEnvironment('UI_CAPTURE_DIR');

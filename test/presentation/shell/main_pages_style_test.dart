@@ -12,7 +12,7 @@ import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/presentation/goals/detail/goal_detail_page.dart';
 import 'package:mission_book/presentation/widgets/app_page_header.dart';
 import 'package:mission_book/presentation/widgets/app_segmented_control.dart';
-import '../support/me_fakes.dart';
+import '../../support/me_fakes.dart';
 
 void main() {
   testWidgets('短目标详情从顶栏下方开始，不随屏高垂直居中', (tester) async {

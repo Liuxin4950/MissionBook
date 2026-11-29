@@ -1,7 +1,7 @@
 import 'package:mission_book/application/attachments/attachment_coordinator.dart';
 import 'package:mission_book/domain/entities/content_draft.dart';
 import 'package:mission_book/presentation/missions/evidence/formal_evidence_section.dart';
-import '../support/me_fakes.dart';
+import '../../../support/me_fakes.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 

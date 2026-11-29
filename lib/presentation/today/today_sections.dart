@@ -1,0 +1,318 @@
+part of 'today_page.dart';
+
+class _FlexibleMissionSection extends StatefulWidget {
+  const _FlexibleMissionSection({
+    required this.items, // 今天页已加载并转换的完整自选任务列表。
+    required this.onOpenMission, // 用户点击后交回页面打开详情。
+    required this.onCreate, // 用户点击添加后交回页面打开创建表单。
+  });
+
+  final List<display.TodayMissionItem> items;
+  final ValueChanged<String> onOpenMission;
+  final VoidCallback onCreate;
+
+  @override
+  State<_FlexibleMissionSection> createState() =>
+      _FlexibleMissionSectionState();
+}
+
+class _FlexibleMissionSectionState extends State<_FlexibleMissionSection> {
+  static const _previewCount = 3;
+  bool _expanded = false;
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // 折叠只影响排版，完整数据仍由 widget.items 提供，不再查询或转换。
+    final hasMore = widget.items.length > _previewCount;
+    final visibleItems = _expanded
+        ? widget.items.skip(_page * 50).take(50)
+        : widget.items.take(_previewCount);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // 同一列的分区取同一级内边距，卡头动作才能和日期带各靠一端对齐。
+        final inset = todaySectionInset(box.maxWidth);
+        return Material(
+          key: const Key('today-flexible-section'),
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              AppMetrics.spaceMd,
+              inset,
+              AppMetrics.spaceMd,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text('自选时间', style: theme.textTheme.labelLarge),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: widget.onCreate,
+                      style: TextButton.styleFrom(
+                        textStyle: theme.textTheme.labelSmall,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppMetrics.spaceSm,
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.add_rounded,
+                        size: AppMetrics.iconSm,
+                      ),
+                      label: const Text('添加'),
+                    ),
+                  ],
+                ),
+                // 没有自选任务时同样保留标题，用一行提示占位；有任务才渲染行和展开入口。
+                if (widget.items.isEmpty)
+                  const _SectionEmptyHint('这一天还没有自选任务')
+                else ...[
+                  for (final item in visibleItems)
+                    Column(
+                      key: ValueKey('flexible-row-${item.id}'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _FlexibleMissionRow(
+                          item: item,
+                          onTap: () => widget.onOpenMission(item.id),
+                        ),
+                      ],
+                    ),
+                  if (_expanded && widget.items.length > 50)
+                    Wrap(
+                      spacing: AppMetrics.spaceSm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton(
+                          onPressed: _page == 0
+                              ? null
+                              : () => setState(() => _page--),
+                          child: const Text('上一页自选任务'),
+                        ),
+                        Text('每页 50 项，共 ${widget.items.length} 项'),
+                        TextButton(
+                          onPressed: (_page + 1) * 50 >= widget.items.length
+                              ? null
+                              : () => setState(() => _page++),
+                          child: const Text('下一页自选任务'),
+                        ),
+                      ],
+                    ),
+                  if (hasMore)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: MergeSemantics(
+                        child: Semantics(
+                          expanded: _expanded,
+                          child: TextButton.icon(
+                            key: const Key('flexible-missions-toggle'),
+                            onPressed: () =>
+                                setState(() => _expanded = !_expanded),
+                            style: TextButton.styleFrom(
+                              textStyle: theme.textTheme.labelSmall,
+                              minimumSize: const Size(48, 48),
+                            ),
+                            icon: Icon(
+                              _expanded ? Icons.expand_less : Icons.expand_more,
+                              size: AppMetrics.iconSm,
+                            ),
+                            label: Text(
+                              _expanded ? '收起' : '展开全部（${widget.items.length}）',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// 自选任务行只负责展示与详情入口。
+class _FlexibleMissionRow extends StatelessWidget {
+  const _FlexibleMissionRow({required this.item, required this.onTap});
+
+  final display.TodayMissionItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: ValueKey('mission-${item.id}'),
+      padding: const EdgeInsets.only(bottom: AppMetrics.spaceSm),
+      child: _MissionDetailLink(
+        label: _missionSemanticsLabel(item),
+        hint: missionOpenLabel(item.phase),
+        onTap: onTap,
+        // 留白放在点击容器内部，悬停、按下和键盘焦点的底色都会包住留白。
+        // 外层 bottom: 8 只负责行间距，不能替代背景与图标/文字之间的距离。
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppMetrics.spaceMd,
+            vertical: AppMetrics.spaceSm,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              MissionPhaseIcon(phase: item.phase),
+              const SizedBox(width: AppMetrics.spaceMd),
+              Expanded(child: _MissionDetails(item: item)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 固定、自选、取消项共用的阅读入口；不改变原行高和时间轴测量。
+// InkWell 提供触屏、键盘焦点和 Enter 动作，外层 Semantics 提供完整标题与读屏点击。
+class _MissionDetailLink extends StatelessWidget {
+  const _MissionDetailLink({
+    required this.label,
+    required this.hint,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final String hint;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: label,
+      hint: hint,
+      button: true,
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+// 自选任务文字已由显示转换函数准备好。
+// 这是布局复用，不做类型转换、分组或查询。
+class _MissionDetails extends StatelessWidget {
+  const _MissionDetails({required this.item});
+
+  final display.TodayMissionItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: _todayTitleStyle(context).copyWith(
+            // 已取消由分区和状态文字表达，保留可阅读的完整标题。
+            color: item.isCancelled ? theme.colorScheme.onSurfaceVariant : null,
+          ),
+        ),
+        const SizedBox(height: AppMetrics.spaceXs),
+        if (item.location case final location?) ...[
+          Text(
+            '📍 $location',
+            key: ValueKey('mission-location-${item.id}'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _todayMetadataStyle(context),
+          ),
+          const SizedBox(height: AppMetrics.spaceXs),
+        ],
+        Text(item.durationLabel, style: _todayMetadataStyle(context)),
+        if (item.timeZoneLabel != null)
+          Text(item.timeZoneLabel!, style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+// 自选区空态提示，添加入口保留在区域标题右侧。
+class _SectionEmptyHint extends StatelessWidget {
+  const _SectionEmptyHint(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppMetrics.spaceSm),
+      child: Text(
+        message,
+        style: _todayMetadataStyle(
+          context,
+        ).copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+// 焦点只改变留白和高亮，同级任务使用相同字号；系统字体缩放照常生效。
+TextStyle _todayTitleStyle(BuildContext context) =>
+    Theme.of(context).textTheme.labelSmall!;
+
+TextStyle _todayMetadataStyle(BuildContext context) =>
+    Theme.of(context).textTheme.bodySmall!;
+
+/// 全日只汇总一次总量；固定/自选分类和任务入口由上方各列表表达。
+class _ScheduleOverview extends StatelessWidget {
+  const _ScheduleOverview({required this.missions});
+
+  final display.TodayMissionGroups missions;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [...missions.fixed, ...missions.flexible];
+    if (items.isEmpty) return const SizedBox.shrink();
+    final totalMinutes = items.fold(
+      0,
+      (total, item) => total + item.plannedDurationMinutes,
+    );
+    final hours = totalMinutes ~/ 60;
+    final minutes = totalMinutes % 60;
+    final duration = [
+      if (hours > 0) '$hours 小时',
+      if (minutes > 0 || hours == 0) '$minutes 分钟',
+    ].join(' ');
+    return LayoutBuilder(
+      builder: (context, box) => Padding(
+        key: const Key('today-overview-section'),
+        padding: EdgeInsets.symmetric(
+          horizontal: todaySectionInset(box.maxWidth),
+        ),
+        child: Text(
+          '${items.length} 项安排 · 计划 $duration',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}

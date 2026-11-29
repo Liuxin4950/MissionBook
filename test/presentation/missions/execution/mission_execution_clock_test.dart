@@ -12,7 +12,8 @@ import 'package:mission_book/presentation/missions/execution/execution_widgets.d
 import 'package:mission_book/presentation/missions/execution/mission_execution_page.dart';
 import 'package:mission_book/presentation/missions/shared/mission_live_status.dart';
 
-import '../data/repositories/mission_cancellation_test.dart' show seedMission;
+import '../../../data/repositories/mission_cancellation_test.dart'
+    show seedMission;
 
 class _ReadCountingRepository extends DriftMissionRepository {
   _ReadCountingRepository(super.database, {required super.clock});

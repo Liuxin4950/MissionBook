@@ -14,7 +14,7 @@ import 'package:mission_book/domain/notifications/reminder_request.dart';
 import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/presentation/me/settings_page.dart';
 
-import '../support/me_fakes.dart';
+import '../../support/me_fakes.dart';
 
 class _SchedulingDispatcher implements NotificationDispatcher {
   @override

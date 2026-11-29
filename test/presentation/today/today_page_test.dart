@@ -1,5 +1,5 @@
-import '../support/unused_mission_writes.dart';
-import '../support/me_fakes.dart';
+import '../../support/unused_mission_writes.dart';
+import '../../support/me_fakes.dart';
 import 'package:mission_book/domain/entities/mission_ownership.dart';
 import 'package:mission_book/domain/entities/execution_command.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
