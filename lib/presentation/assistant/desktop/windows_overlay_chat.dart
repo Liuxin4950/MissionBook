@@ -189,11 +189,11 @@ class _WindowsOverlayChat extends StatelessWidget {
           if (host._followOutput != atLatest ||
               host._hasNewOutput != hasNewOutput ||
               host._showJumpToLatest != showJump) {
-            host.setState(() {
-              host._followOutput = atLatest;
-              host._hasNewOutput = hasNewOutput;
-              host._showJumpToLatest = showJump;
-            });
+            host._applyOutputFollowState(
+              following: atLatest,
+              hasNewOutput: hasNewOutput,
+              showJump: showJump,
+            );
           }
           if (host._key.isNotEmpty) {
             host._readingPositions[host._key] = (

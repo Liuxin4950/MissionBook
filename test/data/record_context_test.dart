@@ -1264,7 +1264,8 @@ void main() {
     final index = (filtered['items'] as List).first;
     expect(index['plannedMinutes'], 30);
     expect(index.containsKey('verificationPolicy'), true);
-    expect(index.containsKey('analysis'), true);
+    // 任务索引只返回派生字段，不再逐条加载总结；分析由任务详情按需读取。
+    expect(index.containsKey('analysis'), isFalse);
     expect((await reader.getMission(date: '2026-10-31'))['total'], 0);
   });
   test('关联既有记录复用材料截止与重试规则，正文只保存一次', () async {

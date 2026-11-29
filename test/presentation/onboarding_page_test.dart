@@ -6,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mission_book/application/settings/motion_settings.dart';
 import 'package:mission_book/core/theme/app_theme.dart';
 import 'package:mission_book/core/theme/app_typography.dart';
 import 'package:mission_book/presentation/launch/launch_page.dart';
 import 'package:mission_book/presentation/me/settings_page.dart';
+import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_page.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_scene.dart';
+import 'package:mission_book/presentation/widgets/detail_pane.dart';
 
 import '../support/me_fakes.dart';
 
@@ -395,27 +398,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('平板半屏设置重看引导使用全窗口，返回保留设置', (tester) async {
+  testWidgets('平板半屏设置重看引导按全屏偏好打开，返回保留设置', (tester) async {
     _size(tester, const Size(1024, 768));
+    final pane = DetailPaneController();
+    final settings = MotionSettings(
+      read: () async => null,
+      write: (_) async {},
+    );
+    // 现行统一页面工作区：偏好决定新链并排或全屏；这里验证全屏形态。
+    settings.openSubpagesInPane = false;
+    addTearDown(pane.dispose);
+    addTearDown(settings.dispose);
     await _open(
       tester,
-      home: Row(
-        children: [
-          const Expanded(child: ColoredBox(color: Colors.white)),
-          Expanded(
-            child: Navigator(
-              onGenerateRoute: (_) => MaterialPageRoute<void>(
-                builder: (_) =>
-                    SettingsPage(device: TestAppDevice(), backup: TestBackup()),
-              ),
+      home: MotionSettingsHost(
+        settings: settings,
+        child: DetailPaneScope(
+          controller: pane,
+          child: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(child: ColoredBox(color: Colors.white)),
+                    Expanded(
+                      child: Navigator(
+                        onGenerateRoute: (_) => MaterialPageRoute<void>(
+                          builder: (_) => SettingsPage(
+                            device: TestAppDevice(),
+                            backup: TestBackup(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Positioned.fill(child: DetailPaneHost(controller: pane)),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
     final settingsElement = tester.element(find.byType(SettingsPage));
     final entry = find.byKey(const Key('settings-onboarding-entry'));
-    await tester.ensureVisible(entry);
+    // 半屏设置页需要先滚动到“使用引导”，再点击进入统一页面工作区。
+    await tester.scrollUntilVisible(
+      entry,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(OnboardingPage)).width, 1024);

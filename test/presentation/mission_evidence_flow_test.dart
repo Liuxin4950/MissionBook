@@ -832,7 +832,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // 跨日后今天页保留“打开执行记录补交材料”入口，任务不因日期变化失联。
+    // 跨日后今天页保留“待补材料”行，任务不因日期变化失联。
     // 待补区在列表末尾：懒加载列表只构建视口附近的子项，必须先滚动主列表
     // （today-list）把它构建出来才能断言；周条等横向滚动区不是目标。
     final pendingRow = find.byKey(Key('today-pending-${detail.mission.id}'));
@@ -847,7 +847,13 @@ void main() {
       ),
     );
     expect(pendingRow, findsOneWidget);
-    expect(find.text('打开执行记录补交材料'), findsWidgets);
+    expect(
+      find.descendant(
+        of: pendingRow,
+        matching: find.text(detail.mission.title),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Today超时刷新保留正在输入的草稿，真实状态切为材料超时', (tester) async {

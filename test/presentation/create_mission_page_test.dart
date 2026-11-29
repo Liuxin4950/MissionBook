@@ -141,20 +141,31 @@ void main() {
           ),
         ),
       );
-      final labels = ['任务名称', '计划时长'];
-      final values = ['阅读 Flutter', '20'];
-      for (var index = 0; index < labels.length; index++) {
-        final field = find.byType(TextField).at(index);
-        await tester.ensureVisible(field);
+      // 按字段 key 定位，避免新增“地点”等输入框后索引整体错位。
+      final fields = <({String label, String value, Key key})>[
+        (
+          label: '任务名称',
+          value: '阅读 Flutter',
+          key: const ValueKey('mission-title'),
+        ),
+        (label: '计划时长', value: '20', key: const ValueKey('mission-duration')),
+      ];
+      for (final field in fields) {
+        final finder = find.byKey(field.key);
+        await tester.ensureVisible(finder);
         await tester.pumpAndSettle();
-        await tester.enterText(field, values[index]);
+        await tester.enterText(finder, field.value);
         await tester.pumpAndSettle();
-        final node = tester.getSemantics(find.byType(EditableText).at(index));
+        final editable = find.descendant(
+          of: finder,
+          matching: find.byType(EditableText),
+        );
+        final node = tester.getSemantics(editable);
         final data = node.getSemanticsData();
-        expect(data.label, contains(labels[index]));
-        expect(data.value, values[index]);
+        expect(data.label, contains(field.label));
+        expect(data.value, field.value);
         expect(data.hasAction(SemanticsAction.setText), isTrue);
-        expect(find.bySemanticsLabel(RegExp(labels[index])), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(field.label)), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox.shrink());
     } finally {

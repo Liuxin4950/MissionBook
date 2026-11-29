@@ -269,9 +269,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
       final reading = _readingPositions[_key];
       final double? target = _followOutput
           ? _scroll.position.minScrollExtent
-          : reading == null
-          ? null
-          : reading.offset
+          : reading?.offset
                 .clamp(
                   _scroll.position.minScrollExtent,
                   _scroll.position.maxScrollExtent,
@@ -305,6 +303,19 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
         curve: AppMotion.curve,
       );
     }
+  }
+
+  /// 聊天视图的滚动通知只通过状态自身更新，避免跨类调用受保护的 setState。
+  void _applyOutputFollowState({
+    required bool following,
+    required bool hasNewOutput,
+    required bool showJump,
+  }) {
+    setState(() {
+      _followOutput = following;
+      _hasNewOutput = hasNewOutput;
+      _showJumpToLatest = showJump;
+    });
   }
 
   Future<void> _call(String name, [Object? args]) async {
