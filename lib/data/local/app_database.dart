@@ -88,6 +88,10 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 19;
 
+  /// v19 是首个允许进入正式使用的数据基座。
+  /// 从这里开始只维护增量迁移，不能再通过删表重建丢用户数据。
+  static const int initialSchemaVersion = 19;
+
   @override
   Future<T> transaction<T>(
     Future<T> Function() action, {
@@ -114,26 +118,14 @@ class AppDatabase extends _$AppDatabase {
       await migrator.createAll();
       await installAnalysisTriggers(this);
     },
-    // 开发体验按当前结构重建，不维护历史数据库迁移。
-    // 用户已明确本轮可以丢弃旧体验数据；新装与升级都会得到完整当前结构。
+    // 开发阶段不保留历史结构转换；v19 起作为初始数据基座。
+    // 低于基座的旧库没有可保留的业务语义，明确拒绝并保留原文件，避免静默丢数据。
     onUpgrade: (migrator, from, to) async {
-      if (to != schemaVersion) {
-        throw StateError('不支持的数据库升级：v$from → v$to');
+      if (from < initialSchemaVersion) {
+        throw StateError('不支持从 v$from 升级：v$initialSchemaVersion 是初始数据基座，请备份后重新安装');
       }
-      await customStatement('PRAGMA foreign_keys = OFF');
-      final tables = await customSelect(
-        "SELECT name FROM sqlite_master WHERE type = 'table' "
-        "AND name NOT LIKE 'sqlite_%'",
-      ).get();
-      await transaction(() async {
-        for (final row in tables) {
-          final name = row.read<String>('name');
-          await customStatement('DROP TABLE IF EXISTS "$name"');
-        }
-        await migrator.createAll();
-        await installAnalysisTriggers(this);
-      });
-      await customStatement('PRAGMA foreign_keys = ON');
+      // 新增 schemaVersion 时必须在这里补对应版本的增量迁移，不能复用删表重建。
+      throw StateError('缺少 v$from → v$to 的数据库迁移');
     },
     // 普通查询之前，设置此连接的写锁等待和外键检查。
     beforeOpen: (details) async {
