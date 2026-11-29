@@ -13,7 +13,7 @@
 
 完整回归包含：320/390/768/1200 宽入口、1280×800 平板横屏、800×1280 竖屏、600×420 分屏并弹出160高键盘、320宽两倍字号、消息间距、草稿保留、会话搜索/改名、输入激活与保存状态、提案修改后一次保存、语音启动超时和语言列表不返回的系统通道回归。
 
-实际图片：[手机消息](../../assets/assistant-ui-rework-20261029/12-phone-message-spacing.png)、[会话记录](../../assets/assistant-ui-rework-20261029/11-phone-conversation-history.png)、[平板语音](../../assets/assistant-ui-rework-20261029/07-tablet-voice-bubble.png)、[分屏键盘](../../assets/assistant-ui-rework-20261029/10-split-window-keyboard.png)。[生成参考及制作过程](../../制作记录/2026-10-29-助手UI适配修订.md)与实际截图分开，不用生成图证明功能。
+实际图片：手机消息、会话记录、平板语音、分屏键盘。[生成参考及制作过程](../../制作记录/2026-10-29-助手UI适配修订.md)与实际截图分开，不用生成图证明功能。
 
 Agent 核心未在本轮改动，沿用 0.2.7 的 [112 项核心回归](../2026-10-29-助手预览版/agent-core-test.log)和 [真实 DeepSeek 1 项验证](../2026-10-29-助手预览版/deepseek-live-test.log)。本轮 UI 修改没有再次消耗用户的 API Key，也未将 Key 写入安装包。
 

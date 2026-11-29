@@ -160,7 +160,6 @@ MissionService.findAllDetailsAndReconcile → 原 MissionDetail 快照
 
 当日日程时间轴保留原日视图的比例、当前时间线、冲突提示、跨日裁切、并排冲突列与窄屏横向滚动；图内隐藏重复模式切换，较短时段的列表入口交回页面原列表。新增模式栏的高度计入图表视口预算；系统大字不缩放，极短屏和内容超出时仍允许正常滚动。没有固定任务时保留原空态与创建入口。
 
-
 ## 任务维护与撤销历史
 
 [MissionMaintenanceRepository](../../../../lib/domain/repositories/mission_maintenance_repository.dart) 由现有 DriftMissionRepository 实现；[mission_maintenance.dart](../../../../lib/data/repositories/mission_maintenance.dart) 是同一 library 的协作者，不创建数据库连接。MissionService、任务详情菜单、全部任务筛选范围的批量入口和助手 manageMissions 共用该契约。

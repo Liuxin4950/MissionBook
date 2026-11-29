@@ -35,6 +35,6 @@ flutter test integration_test/speech_engine_test.dart -d emulator-5554 --dart-de
 - ARM64：**68764686 字节（65.6 MiB，约 66 MB）**，仅 arm64-v8a 原生库；APK ZIP 清单确认没有 `model.int8.onnx`、`tokens.txt`。旧包 279304283 字节，新包缩小约 75%。版本名 `0.2.10`；基础 build number 12，Flutter ABI 分包实际 ARM64 versionCode **2012**、x86_64 **4012**，后续更新应沿用分包方式并递增基础版本号。
 - 签名校验通过，仍为 **Android Debug 证书**，属于安装试用包。证书 SHA-256：`f86e34a88cba8bc592864601ffb52c6fcfb153fb38137a3c834cb5be307ea826`。
 - 交付：`C:\Users\Liuxin\Downloads\MissionBook-0.2.10-optional-asr-arm64.apk`，工作区同名副本在 `build/app/outputs/flutter-apk/`。APK SHA-256：`aa8fdee780e3ff62d86b852537557a44eae75dc484da3d558eeeb7888b07b269`。
-- x86_64 release 包在模拟器安装 Success、冷启动成功。实际从 AI → 语音点开，显示未下载及语音设置入口，未弹系统识别窗口，麦克风权限仍未申请（granted=false）；见 [no-model.png](no-model.png)。
-- 实际打开设置并滚动到语音输入，默认显示“离线模型未下载（可选）”，见 [settings.png](settings.png)。点击下载实际显示字节进度，见 [progress.png](progress.png)；点击取消后恢复可下载状态并显示“下载已取消，可随时重新下载”，见 [cancel.png](cancel.png)。
+- x86_64 release 包在模拟器安装 Success、冷启动成功。实际从 AI → 语音点开，显示未下载及语音设置入口，未弹系统识别窗口，麦克风权限仍未申请（granted=false）；见 no-model.png。
+- 实际打开设置并滚动到语音输入，默认显示“离线模型未下载（可选）”，见 settings.png。点击下载实际显示字节进度，见 progress.png；点击取消后恢复可下载状态并显示“下载已取消，可随时重新下载”，见 cancel.png。
 - 物理手机仍未接回；ARM64 手机安装、人声准确度、无网实机操作、连续使用和发热仍未验收。所有改动留在 main 工作区，未提交、未推送。

@@ -8,7 +8,7 @@ Android 与 Windows 的「更多」动作统一为会话、感知、关闭、返
 
 [Windows 安装器源码](../../../../tool/windows/installer/MissionBook.iss)定义 Windows 10 19041+ 的 x64 中文/英文向导、当前用户安装目录、路径选择、快捷方式与卸载，保留原有 AppId 识别覆盖更新。[构建脚本](../../../../tool/windows/build_windows_installer.ps1)验证 EXE 完整版本及关键资源，从只含 EXE、DLL、data 的干净 staging 编译单个自解压 EXE，输出含 build 号的文件名、SHA-256、载荷清单和发布说明。CMake 随 Release 部署匹配工具链的 app-local CRT；可显式准备固定版本且经哈希校验的本地 Inno 编译器。
 
-安装不会在程序目录保存数据库。`path_provider_windows` 把数据放在 `%APPDATA%\chat.liuxin\Mission Book`；卸载只移除程序和快捷方式，不删除该目录。当前数据库 `onUpgrade` 仍按开发策略删表重建，不能把卸载保留目录理解为跨 schema 升级保留数据；升级前退出应用并备份数据，重要数据用户须等待迁移方案。应用支持任意安装路径：原生入口由可执行文件绝对路径定位 Flutter `data` 并设置插件工作目录。主窗口在 Dart 工作区初始化前可见，初始化失败显示原因和重试入口。当前用户会话仅保留一个 MissionBook 主进程；重复打开会将原窗口恢复到前台。
+安装不会在程序目录保存数据库。`path_provider_windows` 把数据放在 `%APPDATA%\chat.liuxin\Mission Book`；卸载只移除程序和快捷方式，不删除该目录。当前数据库以 v19 为初始数据基座，低于 v19 的库会明确拒绝升级并保留原文件；v19 之后的结构变化必须补增量迁移。卸载保留目录仍不等于跨 schema 升级一定保留数据，升级前退出应用并备份。应用支持任意安装路径：原生入口由可执行文件绝对路径定位 Flutter `data` 并设置插件工作目录。主窗口在 Dart 工作区初始化前可见，初始化失败显示原因和重试入口。当前用户会话仅保留一个 MissionBook 主进程；重复打开会将原窗口恢复到前台。
 
 ```mermaid
 flowchart LR
@@ -63,4 +63,3 @@ flowchart LR
 ## 交付验证
 
 本轮 Windows x64 Release、单 EXE 编译和独立安装器的首次安装、覆盖升级、61 文件哈希、快捷方式与卸载回归已通过；模拟前版沿用当前载荷，不代表历史数据库迁移通过。未启动真实应用。签名、干净 Windows 10/11 目标机首次启动及多屏拖动、混合 DPI、长截图拼接、应用焦点和真实语音仍待体验；详见[交付验收](../../../教学/验收记录/2026-11-28-Windows安装包交付-0.2.29.md)。
-

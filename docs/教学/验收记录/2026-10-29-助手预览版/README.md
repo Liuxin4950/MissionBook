@@ -40,4 +40,3 @@
 - 本次产物时间晚于构建开始；ZIP 校验、Key 特征扫描和构建前后源码指纹核对通过。复制后 SHA-256 与源文件完全一致。
 
 元数据：[apk-metadata.log](apk-metadata.log)；签名：[apk-signature.log](apk-signature.log)；文件校验：[apk-sha256.txt](apk-sha256.txt)；交付机器记录：[delivery.json](delivery.json)。
-

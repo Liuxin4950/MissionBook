@@ -9,12 +9,6 @@
 - 当前ADB无设备，未安装此版到手机，未新增人声、连续离线识别及后台系统挂起/杀进程验收。没有新增Android前台保活服务。用户课表未被批量改写，安装后按实际目标提出操作。
 - 按用户要求只检查本轮相关能力，未跑全量测试。
 
-![可编辑的识别文字](02-voice-transcription.png)
-
-![本轮请求与待确认入口](03-inline-proposal.png)
-
-![键盘空间下的会话与输入框](05-conversation-keyboard-space.png)
-
 ## 交付
 
 交付分支main；安装包为ARM64 release构建，使用现有Android Debug证书，本机交付路径 `C:\Users\Liuxin\Downloads\MissionBook-0.2.12-arm64.apk`。版本0.2.12，versionCode2014，71,505,252字节（约68.2MiB）。构建成功并通过APK签名验证；SHA-256：`EF4B309B68E1B483CC5C181A527AF92154270BC0538B0AC19A2C93A7C1DE8157`。模型继续按需下载/复用本机已部署文件，不进入Git。

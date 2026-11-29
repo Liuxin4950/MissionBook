@@ -12,14 +12,6 @@
 
 ## 实际截图
 
-![平板侧栏底部 AI](tablet-navigation.jpg)
-
-![手机附件输入](phone-attachments.jpg)
-
-![平板日程卡片间距](tablet-local-schedule.jpg)
-
-![三档权限与语音设置](tablet-settings.jpg)
-
 ## 明确边界
 
 - 没有实际语音服务 Key 或已录制的人声样本，未宣称完成真实中文识别。系统模式依赖设备/浏览器语音服务；录音转写需要用户配置独立地址、模型、可选 Key，Web 服务需允许 CORS。没有新增自建服务器。

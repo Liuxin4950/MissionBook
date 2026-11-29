@@ -105,7 +105,6 @@ DeviceCapabilities 以唯一的 DevicePlatform 标识平台；通知、准时提
 
 手动截图的授权/编辑 Activity 只负责申请投影、选择区域和结束自身；完成或取消时直接 `finish()` 返回截图前的应用，不调用 `MainActivity.assistantIntent()`。截图服务完成编码后仍通过 `AssistantOverlayService` 将图片交给当前悬浮草稿，并按来源恢复原会话或圆形动作层，因此截图不会强制打开 MissionBook AI 页面。
 
-
 ## 系统提醒调用链
 
 ```text
