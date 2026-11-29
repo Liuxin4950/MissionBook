@@ -12,7 +12,7 @@ import '../../attachments/photo_capture_panel.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/adaptive_sheet.dart';
 import '../../../application/assistant/assistant_speech.dart';
-import '../../../data/assistant/assistant_attachment_picker.dart';
+import '../../../application/platform/assistant_attachment_picker.dart';
 import '../../../core/layout/app_layout.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/colors.dart';

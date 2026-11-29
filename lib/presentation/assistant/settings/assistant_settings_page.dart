@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import '../../../application/assistant/assistant_attachment.dart';
 import '../../../application/assistant/assistant_image.dart';
-import '../../../data/assistant/assistant_attachment_picker.dart';
+import '../../../application/platform/assistant_attachment_picker.dart';
 
 import '../../records/settings/memory_page.dart';
 import '../../records/settings/web_settings_page.dart';

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../data/speech/speech_model_store.dart';
+import '../../../application/platform/speech_model_store.dart';
 import '../../../core/theme/app_metrics.dart';
 
 /// 用户主动下载离线模型；离开这一区域会取消尚未完成的下载。

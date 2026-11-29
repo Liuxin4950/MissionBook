@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/colors.dart';
-import '../../data/settings/today_widget_appearance.dart';
+import '../../application/platform/today_widget_appearance.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_segmented_control.dart';
