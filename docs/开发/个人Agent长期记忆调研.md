@@ -367,7 +367,7 @@
 
 > 本节原建议“不新增分层表、用既有字段表达核心/目标/观察”的增量方案，已被用户后来“完整重构、所有结构可改”的裁定取代，**不再是现行设计**。现行实现以[长期记忆](../架构/前端/助手与总结/长期记忆.md)为准；本节只保留为历史决策记录。
 
-当前真实结构（`schemaVersion=18`，`lib/data/local/tables/memory_tables.dart`）：
+当前真实结构（`schemaVersion=19`，`lib/data/local/tables/memory_tables.dart`）：
 
 - `MemoryItems`：独立 `layer` 列表达 **identity / semantic / episodic / procedural / observation** 五层；`certainty` 三态 **stated / inferred / unverified**；`importance` 1–100；`topicId`、`sourceKind/sourceRef`、`goalId`、时间、墓碑与用户更正字段。
 - `MemoryTopics` + `MemoryTopicAliases`：主题与别名消解，取代旧 `conflictKey` 字符串相等；`MemoryVersions` 追加式保存 before/after 版本历史；`AppSettings` 保存记忆抽取开关并随备份恢复。
@@ -436,7 +436,7 @@
 
 > 本节原先基于“必须保留旧数据、不能改 schema”的前提；用户已撤回该前提（开发阶段不做历史兼容），P1 已直接升级到 schemaVersion 17。
 
-- 当前 `schemaVersion=18`，`beforeOpen` 继续在 `hadUpgrade` 时显式拒绝，旧库政策不变；不写迁移链或兼容层。
+- 当前 `schemaVersion=19`；v19 作为初始数据基座，低于 v19 的库由 `onUpgrade` 明确拒绝并保留原文件，v19 之后必须补增量迁移；不写旧版本迁移链或兼容层。
 - 备份已改为 formatVersion 2：`database.json` 行数据 + manifest 结构指纹；恢复只接受同版本、同指纹、同表列集合，不执行备份包提供的 SQL/DDL。应用自身仍执行参数化 INSERT、清空当前表和触发器停用/重建 DDL，不能说“完全不执行 SQL”。指纹基于版本、表列及索引/触发器名称，不是 SQL 定义全文哈希。旧格式备份直接拒绝。
 - [current_schema_test.dart](../../test/data/local/current_schema_test.dart) 当前断言 **25 张表**，不是此前 P1 阶段的 22 表；记忆主体、主题/别名、版本、情节、流程、usage 与 app_settings 均在当前结构中。结构测试已纳入本次交接全量，当前唯一失败为独立的性能门槛。
 - FTS5 仍未引入；若后续引入，虚拟表不在 `allTables`，导出无需过滤，但恢复后需同事务重建索引，并同步更新备份文档与测试。

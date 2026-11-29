@@ -92,7 +92,7 @@ icacls.exe 'E:\working\mission_book\build\windows\x64\runner\Debug\mission_book.
 - 删除：`mission_book.sqlite`、`mission_book.v15-backup-*.sqlite`、`mission_book_goal_import.sqlite`
 - 保留：`attachments/`、`reminders.json`
 
-旧库来自 v15；当前 `schemaVersion = 18`，[AppDatabase.onUpgrade](../../lib/data/local/app_database.dart) 的设计是清空全部业务表后按最新结构重建，因此清空旧库与升级得到同一套表结构。
+旧库来自 v15；当前 `schemaVersion = 19`。v19 是初始数据基座，[AppDatabase.onUpgrade](../../lib/data/local/app_database.dart) 对低于 v19 的库明确拒绝升级并保留原文件，不再清空业务表；v19 之后的结构变化必须补增量迁移。旧库不能靠删除数据库再让应用重建来冒充无损升级。
 
 ## 仍存在的目录加固
 
