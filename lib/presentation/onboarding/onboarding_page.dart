@@ -11,10 +11,15 @@ import 'onboarding_scene.dart';
 
 /// 用同一块连续画布介绍今天、目标与助手，只持久化完成标记。
 class OnboardingPage extends StatefulWidget {
-  const OnboardingPage({super.key, required this.onFinish});
+  const OnboardingPage({
+    super.key,
+    required this.onFinish,
+    this.onSetupPermissions,
+  });
 
   /// 保存成功后才离开；重看引导时由调用方关闭当前路由。
   final Future<bool> Function() onFinish;
+  final VoidCallback? onSetupPermissions;
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -462,6 +467,17 @@ class _OnboardingPageState extends State<OnboardingPage>
                   ),
                 ),
               const SizedBox(height: 8),
+              if (_page == _steps.length - 1 &&
+                  widget.onSetupPermissions != null)
+                Align(
+                  alignment: Alignment.center,
+                  child: TextButton.icon(
+                    key: const Key('onboarding-permission-setup'),
+                    onPressed: _saving ? null : widget.onSetupPermissions,
+                    icon: const Icon(Icons.tune_rounded),
+                    label: const Text('查看并开启系统权限'),
+                  ),
+                ),
               Row(
                 children: [
                   if (_page > 0) ...[

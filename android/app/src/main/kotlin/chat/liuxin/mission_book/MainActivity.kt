@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var pendingAssistantSession: String? = null
     private var pendingAssistantRecord: String? = null
     private var pendingAssistantRoute: String? = null
+    private var pendingExternalLaunch = false
     private var assistantOverlayChannel: MethodChannel? = null
     private var pendingWidgetOpen = false
     private var pendingWidgetMission: String? = null
@@ -52,6 +53,7 @@ class MainActivity : FlutterActivity() {
     private val fileCopyExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        pendingExternalLaunch = intent?.action != Intent.ACTION_MAIN
         super.onCreate(savedInstanceState)
         pendingAssistantOpen = intent?.getBooleanExtra(EXTRA_OPEN_ASSISTANT, false) == true
         pendingMission = intent?.getStringExtra(EXTRA_ASSISTANT_MISSION)
@@ -74,6 +76,11 @@ class MainActivity : FlutterActivity() {
                         val pending = pendingAssistantOpen
                         pendingAssistantOpen = false
                         intent?.removeExtra(EXTRA_OPEN_ASSISTANT)
+                        result.success(pending)
+                    }
+                    "consumeExternalLaunch" -> {
+                        val pending = pendingExternalLaunch
+                        pendingExternalLaunch = false
                         result.success(pending)
                     }
                     "consumeAssistantSession" -> {
@@ -230,6 +237,15 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val launcherEntry = intent.action == Intent.ACTION_MAIN &&
+            intent.categories?.contains(Intent.CATEGORY_LAUNCHER) == true
+        if (launcherEntry) {
+            pendingExternalLaunch = false
+            deviceChannel?.invokeMethod("launcherOpened", null)
+        } else {
+            pendingExternalLaunch = true
+            deviceChannel?.invokeMethod("externalEntryOpened", null)
+        }
         pendingAssistantSession = intent.getStringExtra(EXTRA_ASSISTANT_SESSION)
         captureWidgetEntry(intent)
         // 热启动：应用已在运行时也要把同一份路由交给已在监听的外壳。

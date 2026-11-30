@@ -19,11 +19,12 @@ class OverlaySourceRestoreTest {
     private val allOutcomes = CaptureOutcome.values().toList()
 
     @Test
-    fun `quick actions origin restores the circular menu for every outcome`() {
+    fun `quick actions origin shows a bubble after delivery and restores the menu otherwise`() {
         for (outcome in allOutcomes) {
             assertEquals(
-                "圆形菜单来源在 $outcome 时应恢复同一组圆形动作",
-                OverlayRestorePlan.QuickActions,
+                "圆形菜单来源在 $outcome 时应恢复到对应的可用表面",
+                if (outcome == CaptureOutcome.Delivered) OverlayRestorePlan.Bubble
+                else OverlayRestorePlan.QuickActions,
                 CaptureRestoreRules.plan(CaptureOrigin.QuickActions, outcome),
             )
         }

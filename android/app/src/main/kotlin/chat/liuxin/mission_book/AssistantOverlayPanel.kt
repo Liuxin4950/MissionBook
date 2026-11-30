@@ -32,6 +32,7 @@ internal class AssistantOverlayPanel(
     private val onOpen: () -> Unit,
     private val onMission: (String) -> Unit,
     private val onClose: () -> Unit,
+    private val onUsageSettings: () -> Unit,
     private val onRecord: (String) -> Unit,
     private val enableIme: () -> Unit,
     private val noticeOnly: Boolean = false,
@@ -199,10 +200,42 @@ internal class AssistantOverlayPanel(
         option("关闭悬浮球", onClose)
         val status = AssistantUsageMonitorService.status(context)
         if (status["enabled"] != true) return
+        val usageSummary = when {
+            status["paused"] == true -> "应用感知已暂停"
+            status["granted"] != true -> "应用感知等待系统授权"
+            status["running"] != true -> "应用感知已开启，当前未读取"
+            status["app"] !is String || status["seconds"] !is Int -> "正在等待前台应用"
+            else -> {
+                val seconds = status["seconds"] as Int
+                val hours = seconds / 3600
+                val minutes = seconds % 3600 / 60
+                val duration = if (hours > 0) "$hours 小时 $minutes 分钟" else "$minutes 分钟"
+                "当前应用 · ${status["app"]} · 约 $duration"
+            }
+        }
+        moreArea.addView(
+            textView(
+                usageSummary,
+                AssistantNativeTheme.textCaption,
+                AssistantNativeTheme.textSecondary,
+            ),
+            LayoutParams(-1, -2).apply { topMargin = dp(AssistantNativeTheme.spaceXs) },
+        )
         val paused = status["paused"] == true
+        if (status["granted"] != true) {
+            option("授权应用使用情况", onUsageSettings)
+            return
+        }
         option(if (paused) "恢复应用感知" else "暂停应用感知") {
-            try { AssistantUsageMonitorService.configure(context, mapOf("paused" to !paused)) }
-            catch (_: Exception) { showError("请在助手设置中恢复监督") }
+            try {
+                AssistantUsageMonitorService.configure(
+                    context,
+                    mapOf("paused" to !paused),
+                )
+                showMore()
+            } catch (_: Exception) {
+                showError("请在助手设置中恢复监督")
+            }
         }
         scroll.scrollTo(0, 0)
     }

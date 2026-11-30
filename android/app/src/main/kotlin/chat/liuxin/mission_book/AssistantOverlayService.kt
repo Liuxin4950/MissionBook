@@ -78,7 +78,11 @@ internal sealed class OverlayRestorePlan {
 /** 截图来源恢复与主动通知互斥的可测纯规则，服务与 JVM 检查共用。 */
 internal object CaptureRestoreRules {
     fun plan(origin: CaptureOrigin?, outcome: CaptureOutcome): OverlayRestorePlan = when (origin) {
-        CaptureOrigin.QuickActions -> OverlayRestorePlan.QuickActions
+        CaptureOrigin.QuickActions -> if (outcome == CaptureOutcome.Delivered) {
+            OverlayRestorePlan.Bubble
+        } else {
+            OverlayRestorePlan.QuickActions
+        }
         is CaptureOrigin.Conversation -> OverlayRestorePlan.Conversation(
             origin.draftKey,
             outcome == CaptureOutcome.Delivered,
@@ -97,6 +101,7 @@ class AssistantOverlayService : Service() {
     private val windowType get() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
     private var windowManager: WindowManager? = null
     private var bubble: FrameLayout? = null
+    private var captureHint: TextView? = null
     private var menu: View? = null
     private var docked = false
     private var dockLeft = false
@@ -110,6 +115,7 @@ class AssistantOverlayService : Service() {
     private val workspaceLease = Any()
     private val fileReader = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val captureHintTimeout = Runnable { removeCaptureHint() }
 
     override fun onCreate() {
         super.onCreate()
@@ -529,6 +535,7 @@ class AssistantOverlayService : Service() {
             onOpen = { openAssistant() },
             onMission = ::openAssistant,
             onClose = ::closeOverlay,
+            onUsageSettings = ::openUsageSettings,
             onRecord = { id ->
                 try { startActivity(MainActivity.assistantIntent(this, recordId = id)); removeMenu() }
                 catch (_: Exception) { (menu as? AssistantOverlayPanel)?.showError("无法打开记录") }
@@ -650,15 +657,37 @@ class AssistantOverlayService : Service() {
         }
     }
 
+    private fun openUsageSettings() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (error: Exception) {
+            reportOverlayFailure("无法打开应用使用情况设置", error)
+        }
+    }
+
     private fun usageTitle(): String {
         val status = AssistantUsageMonitorService.status(this)
-        return if (status["enabled"] == true && status["paused"] != true) "监督中" else "监督"
+        return when {
+            status["enabled"] != true -> "开启感知"
+            status["paused"] == true -> "已暂停"
+            status["granted"] != true -> "待授权"
+            status["running"] == true -> "监督中"
+            else -> "已开启"
+        }
     }
 
     private fun toggleUsage() {
         val status = AssistantUsageMonitorService.status(this)
         if (status["enabled"] != true) {
-            Toast.makeText(this, "请先在助手设置中开启应用感知", Toast.LENGTH_SHORT).show()
+            AssistantUsageMonitorService.configure(this, mapOf("enabled" to true))
+            openUsageSettings()
+            return
+        }
+        if (status["granted"] != true) {
+            openUsageSettings()
             return
         }
         AssistantUsageMonitorService.configure(this, mapOf("paused" to (status["paused"] != true)))
@@ -736,7 +765,11 @@ class AssistantOverlayService : Service() {
         removeMenu()
         showBubble()
         when (val plan = CaptureRestoreRules.plan(origin, outcome)) {
-            OverlayRestorePlan.Bubble -> Unit
+            OverlayRestorePlan.Bubble -> {
+                if (origin === CaptureOrigin.QuickActions && outcome == CaptureOutcome.Delivered) {
+                    showCaptureHint()
+                }
+            }
             OverlayRestorePlan.QuickActions -> bubbleLayout()?.let(::showMenu)
             is OverlayRestorePlan.Conversation -> bubbleLayout()?.let { layout ->
                 showPanel(layout, conversation = true, expectedDraftKey = plan.draftKey)
@@ -775,6 +808,66 @@ class AssistantOverlayService : Service() {
 
     private fun bubbleLayout(): WindowManager.LayoutParams? =
         bubble?.layoutParams as? WindowManager.LayoutParams
+
+    /** 截图已落到悬浮草稿后，在主球旁给出可点开的短时提示。 */
+    private fun showCaptureHint() {
+        val ball = bubbleLayout() ?: return
+        val frame = safeFrame()
+        val width = dp(208)
+        val height = dp(48)
+        val gap = dp(8)
+        val opensLeft = ball.x + ball.width / 2 >= frame.centerX()
+        val x = (if (opensLeft) ball.x - width - gap else ball.x + ball.width + gap)
+            .coerceIn(frame.left, maxOf(frame.left, frame.right - width))
+        val y = ball.y.coerceIn(frame.top, maxOf(frame.top, frame.bottom - height))
+        val hint = TextView(overlayContext).apply {
+            text = "截图已加入悬浮聊天 · 查看"
+            AssistantNativeTheme.text(this, AssistantNativeTheme.textMetadata, AssistantNativeTheme.textPrimary, bold = true, maxLines = 1)
+            gravity = Gravity.CENTER
+            minHeight = height
+            isClickable = true
+            isFocusable = true
+            contentDescription = "截图已加入悬浮聊天，点按打开"
+            background = AssistantNativeTheme.clickableSurface(
+                overlayContext,
+                AssistantNativeTheme.cardSurface,
+                AssistantNativeTheme.radiusXxl,
+            )
+            elevation = dp(4).toFloat()
+            setOnClickListener {
+                removeCaptureHint()
+                openChat()
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            width,
+            height,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            useScreenCoordinates(this)
+            this.x = x
+            this.y = y
+        }
+        removeCaptureHint()
+        try {
+            windowManager?.addView(hint, params)
+            captureHint = hint
+            mainHandler.postDelayed(captureHintTimeout, CAPTURE_HINT_DURATION_MS)
+        } catch (error: Exception) {
+            Log.w(TAG, "无法显示截图提示", error)
+        }
+    }
+
+    private fun removeCaptureHint() {
+        mainHandler.removeCallbacks(captureHintTimeout)
+        captureHint?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) { }
+        }
+        captureHint = null
+    }
 
     private fun reportOverlayFailure(message: String, error: Exception) {
         Log.e(TAG, message, error)
@@ -822,6 +915,7 @@ class AssistantOverlayService : Service() {
     private fun menuMotionDuration(): Long = AssistantNativeTheme.motionDuration(this)
 
     private fun removeBubble() {
+        removeCaptureHint()
         removeMenu()
         bubble?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
@@ -907,5 +1001,6 @@ class AssistantOverlayService : Service() {
         private const val TAG = "AssistantOverlay"
         private const val CHANNEL_ID = "assistant_overlay"
         private const val NOTIFICATION_ID = 7402
+        private const val CAPTURE_HINT_DURATION_MS = 5000L
     }
 }

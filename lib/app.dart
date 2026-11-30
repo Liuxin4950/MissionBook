@@ -70,6 +70,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path_provider/path_provider.dart';
 import 'presentation/launch/launch_page.dart';
 import 'presentation/onboarding/onboarding_page.dart';
+import 'presentation/onboarding/android_permission_setup_sheet.dart';
 import 'core/theme/app_metrics.dart';
 import 'core/theme/app_motion.dart';
 
@@ -225,6 +226,8 @@ class _AppWorkspace extends StatefulWidget {
 }
 
 class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
+  static const _launchChannel = MethodChannel('mission_book/assistant_overlay');
+  static const _deviceEventChannel = MethodChannel('mission_book/device');
   static const _launchHold = Duration(milliseconds: 2600);
 
   bool _restoring = false;
@@ -232,8 +235,11 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
   Future<void>? _restoreShutdown;
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   bool _launchComplete = false; // 应用启动完成标志
+  bool _launchReady = false;
+  bool _skipOnboardingForEntry = false;
   Timer? _launchTimer;
   late final OnboardingStore _onboarding;
+  late final Future<void> _onboardingLoad;
   bool _onboardingLoaded = false;
   bool _onboardingCompleted = true;
   bool _onboardingSaving = false;
@@ -266,6 +272,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _deviceEventChannel.setMethodCallHandler(_handleDeviceEvent);
     widget.services.closeFrontend = _closeFrontend;
     final attachments = widget.services._attachments;
     final attachmentStore = widget.services._attachmentStore;
@@ -287,7 +294,8 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     );
     _device = createAppDevice();
     _onboarding = createOnboardingStore();
-    unawaited(_loadOnboarding());
+    _onboardingLoad = _loadOnboarding();
+    unawaited(_onboardingLoad);
     _motionSettings = createMotionSettings();
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       _motionSettings.addListener(_syncDesktopOverlayMotion);
@@ -325,21 +333,8 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       unawaited(_notificationInitialization!);
     });
     // 首帧先呈现品牌页；短暂过渡后才装载四个主页面。
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await motionLoaded;
-      if (!mounted) return;
-      final reduced = _motionSettings.reduceMotion(
-        WidgetsBinding
-            .instance
-            .platformDispatcher
-            .accessibilityFeatures
-            .disableAnimations,
-      );
-      if (_launchComplete) return;
-      _launchTimer = Timer(
-        reduced ? Duration.zero : _launchHold,
-        _completeLaunch,
-      );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_prepareLaunch(motionLoaded));
     });
     WidgetsBinding.instance.addObserver(this);
     _evidenceDeadlines = EvidenceDeadlineScheduler(
@@ -365,10 +360,64 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     }());
   }
 
-  void _completeLaunch() {
-    if (!mounted || _launchComplete) return;
+  Future<void> _prepareLaunch(Future<void> motionLoaded) async {
+    final externalEntry = _readExternalLaunch();
+    await Future.wait([motionLoaded, _onboardingLoad]);
+    if (!mounted) return;
+    setState(() => _launchReady = true);
+    final enteredFromOutside = await externalEntry;
+    if (!mounted) return;
+    final returningAndroidUser =
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        _onboardingCompleted;
+    if (enteredFromOutside || returningAndroidUser) {
+      _completeLaunch(externalEntry: enteredFromOutside);
+      return;
+    }
+    final reduced = _motionSettings.reduceMotion(
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .disableAnimations,
+    );
+    _launchTimer = Timer(
+      reduced ? Duration.zero : _launchHold,
+      _completeLaunch,
+    );
+  }
+
+  Future<bool> _readExternalLaunch() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _launchChannel
+              .invokeMethod<bool>('consumeExternalLaunch')
+              .timeout(const Duration(milliseconds: 700)) ??
+          false;
+    } on MissingPluginException {
+      // Flutter 测试和非 Android 宿主没有 Android 启动来源通道。
+    } on PlatformException catch (error) {
+      debugPrint('读取 Android 启动来源失败：${error.code}');
+    } on TimeoutException {
+      debugPrint('读取 Android 启动来源超时，按普通启动继续');
+    }
+    return false;
+  }
+
+  void _completeLaunch({bool externalEntry = false}) {
+    if (!mounted) return;
+    if (_launchComplete) {
+      if (externalEntry && !_skipOnboardingForEntry) {
+        setState(() => _skipOnboardingForEntry = true);
+      }
+      return;
+    }
     _launchTimer?.cancel();
-    setState(() => _launchComplete = true);
+    setState(() {
+      _launchComplete = true;
+      if (externalEntry) _skipOnboardingForEntry = true;
+    });
     if (widget.notice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -378,6 +427,20 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
         }
       });
     }
+  }
+
+  Future<Object?> _handleDeviceEvent(MethodCall call) async {
+    if (call.method == 'externalEntryOpened') {
+      _completeLaunch(externalEntry: true);
+      return null;
+    }
+    if (call.method != 'launcherOpened') {
+      throw MissingPluginException('设备事件不可用：${call.method}');
+    }
+    if (_skipOnboardingForEntry && !_onboardingCompleted && mounted) {
+      setState(() => _skipOnboardingForEntry = false);
+    }
+    return null;
   }
 
   Future<void> _loadOnboarding() async {
@@ -421,6 +484,14 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       return false;
     }
   }
+
+  Future<void> _openPermissionSetup() => showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => const AndroidPermissionSetupSheet(),
+  );
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -509,6 +580,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
             NotificationResponseType.notificationDismissed) {
       return;
     }
+    _completeLaunch(externalEntry: true);
     if (_notifications == null || !_notificationsReady) {
       if (_pendingNotificationResponses.length >= 64) {
         _pendingNotificationResponses.removeAt(0);
@@ -678,6 +750,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       debugPrint('资源释放失败 [$name]：${error.runtimeType}\n$stack');
 
   Future<void> _closeFrontend() async {
+    _deviceEventChannel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     _launchTimer?.cancel();
     if (_restoreShutdown == null) _plannedBridge?.dispose();
@@ -756,15 +829,21 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       home: Builder(
         builder: (context) => AnimatedSwitcher(
           duration: AppMotion.resolve(context, AppMotion.quick),
-          child: !_launchComplete || !_onboardingLoaded
+          child: !_launchReady
+              ? const ColoredBox(color: AppColors.background)
+              : !_launchComplete
               ? LaunchPage(
                   key: const ValueKey('launch-page'),
                   onContinue: _onboardingLoaded ? _completeLaunch : null,
                 )
-              : !_onboardingCompleted
+              : !_onboardingCompleted && !_skipOnboardingForEntry
               ? OnboardingPage(
                   key: const ValueKey('onboarding-page'),
                   onFinish: _finishOnboarding,
+                  onSetupPermissions:
+                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? _openPermissionSetup
+                      : null,
                 )
               : AppShell(
                   key: const ValueKey('app-shell'),

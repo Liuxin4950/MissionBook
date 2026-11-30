@@ -8,7 +8,7 @@
 | --- | --- |
 | [提醒恢复与资源释放](提醒恢复与资源释放.md) | 损坏提醒归档、系统撤销、编号重建、有界队列、后台只读与关闭顺序 |
 | [Windows 桌面助手](Windows桌面助手.md) | 可选安装目录、启动恢复、悬浮球与共享会话 |
-| [Android 悬浮助手与离线语音统一实施计划](../../../设计/Android悬浮助手与离线语音统一实施计划.md) | 截图后恢复、圆形快捷入口、语音后端预检与原生录音状态；Android 已落地，设备验收待补 |
+| [Android 悬浮助手与离线语音统一实施计划](../../../设计/Android悬浮助手与离线语音统一实施计划.md) | 截图后恢复、圆形快捷入口、首次权限入口、语音后端预检与原生录音状态；Android 已落地，设备验收待补 |
 | [悬浮语音通道契约](../../../设计/悬浮语音通道契约.md) | beginVoice/voice/cancelVoice 协议、错误码、主题令牌与语音设置一次性路由；本轮冻结 |
 | [Android 桌面任务小组件](Android桌面任务小组件.md) | 三种尺寸、只读日程快照、日期刷新和点击导航 |
 
@@ -29,6 +29,9 @@
 | [app_notification_service.dart](../../../../lib/application/notifications/app_notification_service.dart) | 任务事实驱动提醒对账与通知动作 |
 | [reminder_store.dart](../../../../lib/application/notifications/reminder_store.dart) | 送达状态和通知编号契约 |
 | [planned_mission_background.dart](../../../../lib/planned_mission_background.dart) | Android 后台引擎装配入口 |
+| [app.dart](../../../../lib/app.dart) | 冷启动品牌页、外部通知/任务入口分流和工作区装配 |
+| [android_permission_setup_sheet.dart](../../../../lib/presentation/onboarding/android_permission_setup_sheet.dart) | 首次引导中的通知、准时提醒、悬浮助手及应用感知授权入口 |
+| [onboarding_page.dart](../../../../lib/presentation/onboarding/onboarding_page.dart) | 首次使用连续引导与可选权限设置入口 |
 | [android_notification_dispatcher.dart](../../../../lib/data/notifications/android_notification_dispatcher.dart) | 常驻标记、系统计时、通知动作与外观交接 |
 | [xiaomi_execution_payload.dart](../../../../lib/data/notifications/xiaomi_execution_payload.dart) | 由同一执行摘要生成澎湃 OS 3 计时模板 |
 | [NotificationAppearance.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/NotificationAppearance.kt) | 通知外观代次、原生秒表和超级岛图片/动作交接 |
@@ -39,7 +42,7 @@
 | [AssistantNativeTheme.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantNativeTheme.kt) | 原生自绘表面共用的颜色、字号、间距、圆角、触控与动效令牌 |
 | [AssistantCaptureConsentActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantCaptureConsentActivity.kt) | 每次截屏前启动系统 MediaProjection 授权 |
 | [AssistantScreenCaptureService.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt) | 普通单帧或自动轮询长截图捕获、重叠拼接、图片压缩、投影释放和助手交接 |
-| [MainActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/MainActivity.kt) | 系统桥、设备能力查询、备份/文件选择及助手截屏缓存交接与回收 |
+| [MainActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/MainActivity.kt) | 系统桥、冷/热启动来源、设备能力查询、备份/文件选择及助手截屏缓存交接与回收 |
 | [CaptureEditorView.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/CaptureEditorView.kt) | 顶部截图工具栏、局部/全屏及长截图入口 |
 | [CaptureSelectionView.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/CaptureSelectionView.kt) | 当前真实画面与遮罩、框选/移动/四角调整 |
 | [CaptureSelection.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/CaptureSelection.kt) | 可独立验证的矩形像素几何 |
@@ -92,18 +95,57 @@ DeviceCapabilities 以唯一的 DevicePlatform 标识平台；通知、准时提
 
 小米设备还分别返回 `islandSupported`、`focusPermission` 和 `focusConfigured`；最后一项仅说明包内配置了非空 App ID，不代表小米审核或系统展示已通过。原生能力查询在后台线程执行。
 
+## Android 启动与首次权限
+
+首次引导尚未完成的普通启动展示品牌页与现有 2.6 秒停留；已完成引导的普通启动直接进入工作区。MainActivity 把冷/热通知、小组件、悬浮入口和其它非桌面图标 intent 标记为外部入口，Flutter 一次性消费后直接交给 AppShell 处理；首次引导状态仍保留，后续桌面图标启动再显示引导。
+
+```mermaid
+flowchart TD
+  launcher[桌面图标启动] --> first{首次引导已完成?}
+  first -- 否 --> brand[品牌页与动效偏好]
+  brand --> intro[三步引导]
+  intro --> setup[可选系统权限面板]
+  setup --> intro
+  intro --> done[进入 AppShell]
+  first -- 是 --> platform{Android?}
+  platform -- 是 --> done
+  platform -- 否 --> brand
+  external[通知 / 小组件 / 助手入口] --> intent[MainActivity 保留目标任务]
+  intent --> workspace[跳过品牌停留，装载 AppShell]
+  workspace --> route[消费目标任务或会话]
+  route --> done
+```
+
+首次三步引导的最后一步提供可选权限面板，分别显示通知、准时提醒、悬浮助手和应用感知状态。权限只在用户点按时请求；从系统页面返回后重读授权。应用感知由本机开关与 Android 使用情况权限共同控制，允许暂停或关闭。
+
 ## Android 跨应用助手
 
 - [AssistantWorkspaceHost](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantWorkspaceHost.kt) 让 MainActivity、悬浮和监督服务按需持有同一个主 FlutterEngine。[App 工作区](../../../../lib/app_services.dart)在页面构建前装配同一份业务资源，与计划任务唤醒引擎分开。最后一个持有者释放时先等工作区关闭。备份恢复先禁用监督、撤掉旧桥接，再重建工作区；有代次的回调不能落到新工作区。
 - [悬浮服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayService.kt)由本机开关和系统悬浮权限控制。进入或离开 MissionBook 不隐藏头像；打开完整会话、任务或记录只收面板，手动截图才临时隐藏头像。[圆形动作层](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayQuickMenu.kt)是唯一入口：点头像先展开文字、语音、截图、更多四个动作球，更多层为会话、感知、关闭、返回，与 Windows 一致。「关闭」读屏名称为「关闭悬浮球」，与通知关闭动作共用 `closeOverlay`：保存本机开关为关闭并停止服务，由 `onDestroy` 移除窗口、释放工作区租约和常驻通知；重启保持关闭，从助手设置重新开启。空间不足时面板回退的更多菜单也提供完整名称的关闭入口。聊天内容按高度滚动，窗口在同一屏幕坐标内避开头像、系统栏和键盘。
-- 截图来源恢复：[AssistantOverlayService](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayService.kt) 的 `CaptureRestoreRules` 用发起来源（圆形动作层、会话、主动提醒）和结果（已投递或取消）算出恢复面：来源未知时只显示主球，绝不再自动创建矩形工具首页；会话来源回到原草稿，已投递时说明图片去向。主动提醒还要求当前不在截图中、没有待处理提醒且悬浮权限仍在，否则交回系统通知兜底。
 - 通知分流：`showNotice` 只接受带会话与文案的提示，展示失败立即清空待处理标记，不重试也不打开工具面板；任务提醒、执行通知仍由[应用通知服务](../../../../lib/application/notifications/app_notification_service.dart)负责。
-- [截图服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt)仅开放手动单次授权，保留原编辑器的选区、全屏、长截图及一次性草稿交付。Android 14+ 选择单应用后按系统回调尺寸同步调整虚拟屏与图像缓冲，首帧迟到时有限重试。主动画面授权和取样已搁置。原生临时图交付后删除，未消费缓存到期清理。
-- [应用使用情况](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageMonitorService.kt)需开启本机开关并授予 Android 使用情况访问。定时读取用于本地排期提醒，不调模型。发送悬浮消息时尝试现读，把当前 App 名称和估算连续时长交给本轮会话模型，不另选模型，不发送历史清单或截图。锁屏、暂停、无权限或查不到时不提供。授权偏好不进备份，前台信号不是任务执行事实。
+- [截图服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt)仅开放手动单次授权，保留原编辑器的选区、全屏、长截图及一次性草稿交付。Android 14+ 选择单应用后按系统回调尺寸同步调整虚拟屏与图像缓冲，首帧迟到时有限重试。原生临时图交付后删除，未消费缓存到期清理。
+- 截图来源恢复：`CaptureRestoreRules` 按来源和结果选择恢复面。圆形动作层截图成功后回到主球并显示 5 秒可点提示，点击进入收到该图片的悬浮聊天；取消或失败恢复圆形动作层；从会话截图则回到原草稿及聊天面板。图片仍由 capture ticket 交给发起时的草稿。
+
+```mermaid
+flowchart TD
+  ball[悬浮球] --> menu[圆形动作菜单]
+  menu --> consent[MediaProjection 系统授权]
+  consent --> edit[框选 / 全屏 / 长截图]
+  edit --> ticket[capture ticket 交图到原草稿]
+  ticket --> delivered{截图已交付?}
+  delivered -- 是，来自圆形菜单 --> hint[显示主球和 5 秒可点提示]
+  hint --> chat[打开收到截图的悬浮会话]
+  delivered -- 取消或失败 --> menu
+  panel[已有聊天面板] --> consent
+  delivered -- 是，来自聊天面板 --> panel
+```
+- [截图服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt)仅开放手动单次授权，保留原编辑器的选区、全屏、长截图及一次性草稿交付。Android 14+ 选择单应用后按系统回调尺寸同步调整虚拟屏与图像缓冲，首帧迟到时有限重试。原生临时图交付后删除，未消费缓存到期清理。
+- [应用使用情况](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageMonitorService.kt)需开启本机开关并授予 Android 使用情况访问。定时读取用于本地排期提醒，不调模型。悬浮聊天发送时现读，将当前 App 名称和估算连续时长提供给本轮模型；悬浮面板的“更多”也显示当前可读状态。锁屏、暂停、无权限或查不到时不提供。没有读取其它应用界面控件或自动点击的 Android 无障碍服务。
+- 屏幕能力边界：手动截图经 MediaProjection 系统授权后由用户选择画面并附到当前会话；UsageStatsManager 只提供前台 App 名称和估算持续时间。Android Manifest 当前没有注册 AccessibilityService，源码也没有读取其它 App 控件树、执行无障碍节点动作或接管导航的服务。
 - [可见录音窗口](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayVoiceActivity.kt)已改为票据化状态面板：只由点按开始，先 `beginVoice` 预检识别方式，`ready=true` 才申请麦克风并录短 PCM，`voice` 结果回填票据绑定的同一草稿，成功以 `ticket + draftKey` 调 `voiceDone` 回到原输入区，取消/返回/后台/超时都走幂等 `cancelVoice`，全程不自动发送。失败显示的 `message` 由 Dart 给出，原生只按错误码补「打开语音设置」「重试」「使用文字」等动作。原生 UI、投影、语音、系统手势和后台恢复仍以目标设备体验为准。
 - 原生主题：圆形动作层、聊天面板、截图工具栏/长截图控制条、录音面板和主动通知统一取 [AssistantNativeTheme](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantNativeTheme.kt) 的颜色、字号、间距、圆角、触控与动效令牌；色值来自全局语义色，不另建一套配色。截图预览的黑色媒体画布保留，其上的控制条用暖白加深森林绿。
 
-手动截图的授权/编辑 Activity 只负责申请投影、选择区域和结束自身；完成或取消时直接 `finish()` 返回截图前的应用，不调用 `MainActivity.assistantIntent()`。截图服务完成编码后仍通过 `AssistantOverlayService` 将图片交给当前悬浮草稿，并按来源恢复原会话或圆形动作层，因此截图不会强制打开 MissionBook AI 页面。
+手动截图的授权/编辑 Activity 只负责申请投影、选择区域和结束自身；完成或取消时直接 `finish()` 返回截图前的应用，不调用 `MainActivity.assistantIntent()`。截图服务完成编码后仍通过 `AssistantOverlayService` 将图片交给当前悬浮草稿，并按来源恢复原会话、圆形动作层或成功后的可点悬浮提示，因此截图不会强制打开 MissionBook AI 页面。
 
 ## 系统提醒调用链
 

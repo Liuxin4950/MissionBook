@@ -34,6 +34,7 @@ Future<void> _open(
   double scale = 1,
   bool reduced = false,
   Widget? home,
+  VoidCallback? onSetupPermissions,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -69,7 +70,12 @@ Future<void> _open(
         ),
         child: RepaintBoundary(key: _screen, child: child),
       ),
-      home: home ?? OnboardingPage(onFinish: onFinish ?? () async => true),
+      home:
+          home ??
+          OnboardingPage(
+            onFinish: onFinish ?? () async => true,
+            onSetupPermissions: onSetupPermissions,
+          ),
     ),
   );
   await tester.pumpAndSettle();
@@ -142,6 +148,23 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding-next')));
     await tester.pumpAndSettle();
     expect(finishes, 1);
+  });
+
+  testWidgets('首次引导最后一步提供可选权限入口', (tester) async {
+    _size(tester, const Size(390, 844));
+    var opened = 0;
+    await _open(tester, onSetupPermissions: () => opened++);
+    await tester.tap(find.byKey(const Key('onboarding-indicator-2')));
+    await tester.pumpAndSettle();
+    final setup = find.byKey(const Key('onboarding-permission-setup'));
+    expect(setup, findsOneWidget);
+    await tester.tap(setup);
+    expect(opened, 1);
+
+    await _open(tester);
+    await tester.tap(find.byKey(const Key('onboarding-indicator-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('onboarding-permission-setup')), findsNothing);
   });
 
   testWidgets('连续过渡保留同一卡片且有真实中间位置，支持反向返回', (tester) async {
