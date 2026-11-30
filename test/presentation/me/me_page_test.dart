@@ -256,8 +256,8 @@ void main() {
     await tester.tap(about);
     await tester.pumpAndSettle();
     expect(find.textContaining('0.2.2 (4)'), findsOneWidget);
-    expect(find.textContaining('系统提醒尚未接通'), findsNothing);
-    expect(find.textContaining('授权后也不会自动发送提醒'), findsNothing);
+    expect(find.text('MissionBook'), findsOneWidget);
+    expect(find.byKey(const Key('about-privacy-policy')), findsOneWidget);
   });
 
   testWidgets('已授权打开页面不显示授权入口，撤销通知权限后恢复对应入口', (tester) async {
@@ -410,7 +410,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(about);
     await tester.pumpAndSettle();
-    expect(find.textContaining('把目标落到行动，让记录忠于事实'), findsOneWidget);
+    expect(find.text('把目标落到行动，让记录忠于事实。'), findsOneWidget);
+    expect(find.byKey(const Key('about-source')), findsOneWidget);
     expect(find.byType(AnimatedSize), findsNothing);
     expect(tester.takeException(), isNull);
     semantics.dispose();

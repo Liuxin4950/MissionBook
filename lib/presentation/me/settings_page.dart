@@ -15,6 +15,7 @@ import 'data_backup_page.dart';
 import 'motion_style_sheet.dart';
 import 'motion_preferences_sheet.dart';
 import 'today_widget_appearance_sheet.dart';
+import 'about_page.dart';
 import '../onboarding/onboarding_page.dart';
 import '../assistant/entry/assistant_scope.dart';
 import '../assistant/settings/assistant_settings_page.dart';
@@ -50,7 +51,6 @@ class _SettingsPageState extends State<SettingsPage>
   bool _refreshAgain = false;
   bool _openingSettings = false;
   String? _capabilityError;
-  bool _about = false;
   bool _savingScheduleSettings = false;
   String? _scheduleSettingsError;
   bool _showTodayWidgetEditor = false;
@@ -666,37 +666,18 @@ class _SettingsPageState extends State<SettingsPage>
   );
 
   Widget _buildAboutSection(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     return _section(
       '关于',
-      child: Column(
-        children: [
-          Semantics(
-            expanded: _about,
-            child: AppSettingsRow(
-              key: const Key('about-toggle'),
-              icon: Icons.info_outline,
-              title: '关于 Mission Book',
-              subtitle: _capabilities?.version ?? '版本读取中…',
-              trailing: Icon(
-                _about ? Icons.expand_less : Icons.expand_more,
-                size: AppMetrics.iconMd,
-                color: AppColors.textSecondary,
-              ),
-              onTap: () => setState(() => _about = !_about),
-            ),
-          ),
-          if (_about)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppMetrics.spaceLg,
-                0,
-                AppMetrics.spaceLg,
-                AppMetrics.spaceLg,
-              ),
-              child: Text('把目标落到行动，让记录忠于事实。数据保存在当前设备。', style: text.bodyMedium),
-            ),
-        ],
+      child: AppSettingsRow(
+        key: const Key('about-toggle'),
+        icon: Icons.info_outline,
+        title: '关于 MissionBook',
+        subtitle: _capabilities?.version ?? '版本读取中…',
+        onTap: () => openDetailPane<void>(
+          context,
+          label: '关于 MissionBook',
+          builder: (_) => AboutPage(version: _capabilities?.version),
+        ),
       ),
     );
   }

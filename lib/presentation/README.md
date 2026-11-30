@@ -36,7 +36,7 @@
 | 目标卡/详情的真实节点记录摘要 | [goals/shared/goal_record_summary.dart](goals/shared/goal_record_summary.dart) | 读取有效节点与直接完成报告，去重显示，不保存进度 |
 | 添加和编辑节点 | [goals/outline/goal_node_editor.dart](goals/outline/goal_node_editor.dart) | 原位底部填写框，固定创建请求、失败重试和草稿保护 |
 | 浏览已结束与已取消任务 | [missions/history/mission_history_page.dart](missions/history/mission_history_page.dart) | 查询历史列表，打开对应记录或详情 |
-| 我的：系统权限、本地备份、关于 | [me/me_page.dart](me/me_page.dart) | 查询设备能力，发起正式备份，展示保存反馈和安装版本 |
+| 我的：系统权限、本地备份、关于 | [me/me_page.dart](me/me_page.dart)、[me/about_page.dart](me/about_page.dart)、[me/privacy_policy_page.dart](me/privacy_policy_page.dart) | 查询设备能力，发起正式备份；关于页展示版本、GitHub 源码、MIT 许可和隐私政策 |
 | 动效强度、页面切换与预览 | [me/settings_page.dart](me/settings_page.dart)、[me/motion_style_sheet.dart](me/motion_style_sheet.dart) | 保存本机偏好，提供七种风格及真实导航预览，主导航与快捷菜单共用全局动效节奏 |
 | 助手主页面、对话、快捷本地查询与输入 | [assistant/chat/assistant_page.dart](assistant/chat/assistant_page.dart) | 读取控制器快照，组合会话、提案/回执与输入；已接入主导航 |
 | 助手可编辑操作卡片与只读查询结果 | [assistant/operations/assistant_operation_card.dart](assistant/operations/assistant_operation_card.dart) | 按真实工具状态显示确认、取消、失败、未知结果和对象入口 |
@@ -108,7 +108,9 @@ goals/
 ## 个人资料与设置
 
 - [me/me_page.dart](me/me_page.dart)：本机资料、资料编辑草稿保护、真实目标与已结束任务概览；右上角设置入口。
-- [me/settings_page.dart](me/settings_page.dart)：按实际平台和提醒能力展示权限、执行通知与计划提醒，提供备份及关于；返回个人页。
+- [me/settings_page.dart](me/settings_page.dart)：按实际平台和提醒能力展示权限、执行通知与计划提醒，提供备份及关于入口；返回个人页。
+- [me/about_page.dart](me/about_page.dart)：展示版本、项目简介、GitHub 源码、MIT 许可、问题反馈和隐私政策入口。
+- [me/privacy_policy_page.dart](me/privacy_policy_page.dart)：按当前客户端能力说明本机保存、模型请求、远程语音、系统权限、备份和用户控制边界。
 - [local_profile.dart](../application/settings/local_profile.dart)：本机资料值对象；[AppDevice](../application/settings/app_device.dart) 提供资料读写和系统能力，平台实现在 `data/settings`，不增加领域表。
 
 ## 助手与记录页面的当前组织
