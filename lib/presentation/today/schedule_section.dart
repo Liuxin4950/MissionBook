@@ -363,7 +363,7 @@ class ScheduleMissionRow extends StatelessWidget {
       '计划 ${item.plannedDurationMinutes} 分钟',
       if (item.timeZoneLabel != null) item.timeZoneLabel!,
       status,
-      if (current) '计划时段剩余 $remaining 分钟',
+      if (current) '剩余 $remaining 分钟',
     ].join('，');
     final titleLineHeight = _lineHeight(
       titleStyle,

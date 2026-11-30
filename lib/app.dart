@@ -375,6 +375,11 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       _completeLaunch(externalEntry: enteredFromOutside);
       return;
     }
+    // Web 预览在准备完成后直接进入，避免调试浏览器中的封面拦住首次交互。
+    if (kIsWeb) {
+      _completeLaunch();
+      return;
+    }
     final reduced = _motionSettings.reduceMotion(
       WidgetsBinding
           .instance
