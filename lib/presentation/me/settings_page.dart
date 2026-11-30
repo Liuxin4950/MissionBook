@@ -17,6 +17,7 @@ import 'motion_preferences_sheet.dart';
 import 'today_widget_appearance_sheet.dart';
 import 'about_page.dart';
 import '../onboarding/onboarding_page.dart';
+import '../onboarding/android_permission_setup_sheet.dart';
 import '../assistant/entry/assistant_scope.dart';
 import '../assistant/settings/assistant_settings_page.dart';
 
@@ -143,6 +144,14 @@ class _SettingsPageState extends State<SettingsPage>
       if (mounted) setState(() => _openingSettings = false);
     }
   }
+
+  Future<void> _openAndroidPermissionManager() => showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => AndroidPermissionSetupSheet(),
+  );
 
   @override
   void dispose() {
@@ -565,6 +574,19 @@ class _SettingsPageState extends State<SettingsPage>
                       : _refreshNotifications,
                   child: const Text('刷新'),
                 ),
+        ),
+      );
+    }
+    if (platform == DevicePlatform.android) {
+      rows.add(_rowDivider);
+      rows.add(
+        AppSettingsRow(
+          key: const Key('settings-android-permission-manager'),
+          icon: Icons.tune_rounded,
+          title: '更多系统权限',
+          subtitle: '悬浮助手和应用感知',
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: _openAndroidPermissionManager,
         ),
       );
     }

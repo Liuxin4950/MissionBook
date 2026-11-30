@@ -71,6 +71,7 @@ import 'package:path_provider/path_provider.dart';
 import 'presentation/launch/launch_page.dart';
 import 'presentation/onboarding/onboarding_page.dart';
 import 'presentation/onboarding/android_permission_setup_sheet.dart';
+import 'presentation/onboarding/android_permission_gateway.dart';
 import 'core/theme/app_metrics.dart';
 import 'core/theme/app_motion.dart';
 
@@ -243,6 +244,8 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
   bool _onboardingLoaded = false;
   bool _onboardingCompleted = true;
   bool _onboardingSaving = false;
+  bool _onboardingPermissionSetupPending = false;
+  bool _onboardingPermissionSetupSaving = false;
   // late 表示这些属性稍后初始化。
   // final 表示初始化后不再换成另一个对象。
   AssistantController get _assistant => widget.services._assistant;
@@ -450,10 +453,14 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
 
   Future<void> _loadOnboarding() async {
     try {
-      final completed = await _onboarding.readCompleted();
+      final values = await Future.wait<bool>([
+        _onboarding.readCompleted(),
+        _onboarding.readPermissionSetupPending(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _onboardingCompleted = completed;
+        _onboardingCompleted = values[0];
+        _onboardingPermissionSetupPending = !values[0] && values[1];
         _onboardingLoaded = true;
       });
     } catch (error, stack) {
@@ -462,9 +469,32 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _onboardingCompleted = true;
+        _onboardingPermissionSetupPending = false;
         _onboardingLoaded = true;
       });
     }
+  }
+
+  Future<bool> _startOnboardingPermissionSetup() async {
+    if (_onboardingPermissionSetupSaving || _onboardingCompleted) return false;
+    _onboardingPermissionSetupSaving = true;
+    try {
+      await _onboarding.markPermissionSetupPending();
+      if (!mounted) return false;
+      setState(() => _onboardingPermissionSetupPending = true);
+      return true;
+    } catch (error, stack) {
+      debugPrint('保存首次权限设置进度失败：$error\n$stack');
+      return false;
+    } finally {
+      _onboardingPermissionSetupSaving = false;
+    }
+  }
+
+  Future<void> _returnToOnboardingIntroduction() async {
+    await _onboarding.clearPermissionSetupPending();
+    if (!mounted) return;
+    setState(() => _onboardingPermissionSetupPending = false);
   }
 
   Future<bool> _finishOnboarding() async {
@@ -477,6 +507,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       if (!mounted) return true;
       setState(() {
         _onboardingCompleted = true;
+        _onboardingPermissionSetupPending = false;
         _onboardingSaving = false;
       });
       return true;
@@ -495,7 +526,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => const AndroidPermissionSetupSheet(),
+    builder: (_) => AndroidPermissionSetupSheet(),
   );
 
   @override
@@ -845,7 +876,17 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
               ? OnboardingPage(
                   key: const ValueKey('onboarding-page'),
                   onFinish: _finishOnboarding,
-                  onSetupPermissions:
+                  permissionGateway:
+                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? createAndroidPermissionGateway()
+                      : null,
+                  permissionSetupPending: _onboardingPermissionSetupPending,
+                  onStartPermissionSetup:
+                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? _startOnboardingPermissionSetup
+                      : null,
+                  onBackFromPermissionSetup: _returnToOnboardingIntroduction,
+                  onOpenFullPermissionSettings:
                       !kIsWeb && defaultTargetPlatform == TargetPlatform.android
                       ? _openPermissionSetup
                       : null,

@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/colors.dart';
 import '../widgets/app_section_card.dart';
+import 'android_permission_gateway.dart';
 
-/// 首次引导中的 Android 权限入口。系统授权只在用户点按对应动作后请求。
+/// Android 系统权限维护面板。授权操作只在用户点按对应动作后发起。
 class AndroidPermissionSetupSheet extends StatefulWidget {
-  const AndroidPermissionSetupSheet({super.key});
+  AndroidPermissionSetupSheet({super.key, AndroidPermissionGateway? gateway})
+    : gateway = gateway ?? createAndroidPermissionGateway();
+
+  final AndroidPermissionGateway gateway;
 
   @override
   State<AndroidPermissionSetupSheet> createState() =>
@@ -20,11 +22,7 @@ class AndroidPermissionSetupSheet extends StatefulWidget {
 class _AndroidPermissionSetupSheetState
     extends State<AndroidPermissionSetupSheet>
     with WidgetsBindingObserver {
-  static const _device = MethodChannel('mission_book/device');
-  final _notifications = FlutterLocalNotificationsPlugin();
-  Map<String, Object?>? _capabilities;
-  Map<String, Object?>? _usage;
-  bool? _overlayEnabled;
+  AndroidPermissionSnapshot? _snapshot;
   bool _busy = false;
   String? _error;
   int _readRevision = 0;
@@ -50,25 +48,15 @@ class _AndroidPermissionSetupSheetState
   Future<void> _refresh() async {
     final revision = ++_readRevision;
     try {
-      final values = await Future.wait<Object?>([
-        _device.invokeMapMethod<String, Object?>('capabilities'),
-        _device.invokeMethod<bool>('assistantOverlayEnabled'),
-        _device.invokeMapMethod<String, Object?>('observationStatus'),
-      ]);
+      final snapshot = await widget.gateway.read();
       if (!mounted || revision != _readRevision) return;
       setState(() {
-        _capabilities = values[0] as Map<String, Object?>?;
-        _overlayEnabled = values[1] as bool?;
-        _usage = values[2] as Map<String, Object?>?;
+        _snapshot = snapshot;
         _error = null;
       });
-    } on PlatformException catch (error) {
+    } catch (error) {
       if (mounted && revision == _readRevision) {
-        setState(() => _error = error.message ?? '无法读取权限状态');
-      }
-    } on MissingPluginException {
-      if (mounted && revision == _readRevision) {
-        setState(() => _error = '当前 Android 权限入口尚未就绪');
+        setState(() => _error = '无法读取权限状态：$error');
       }
     }
   }
@@ -81,12 +69,8 @@ class _AndroidPermissionSetupSheetState
     });
     try {
       await action();
-    } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? '权限操作未完成');
-    } on MissingPluginException {
-      if (mounted) setState(() => _error = '当前权限操作不可用，请从系统设置中开启');
-    } on StateError catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = '权限操作未完成：$error');
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -96,80 +80,65 @@ class _AndroidPermissionSetupSheetState
   }
 
   Future<void> _requestNotifications() async {
-    final android = _notifications
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    if (android == null) throw StateError('通知权限服务尚未初始化');
-    await android.requestNotificationsPermission();
+    await widget.gateway.request(AndroidPermissionKind.notifications);
   }
 
   Future<void> _requestExactAlarms() async {
-    final android = _notifications
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    if (android == null) throw StateError('闹钟权限服务尚未初始化');
-    await android.requestExactAlarmsPermission();
+    await widget.gateway.request(AndroidPermissionKind.exactAlarms);
   }
 
   Future<void> _toggleUsage() async {
-    final enabled = _usage?['enabled'] == true;
-    final granted = _usage?['granted'] == true;
-    final paused = _usage?['paused'] == true;
+    final enabled = _snapshot?.usageEnabled == true;
+    final granted = _snapshot?.usageGranted == true;
+    final paused = _snapshot?.usagePaused == true;
     if (enabled && granted) {
-      await _device.invokeMethod<void>('configureObservation', {
-        'paused': !paused,
-      });
+      await widget.gateway.configureUsage(paused: !paused);
       return;
     }
-    if (!enabled) {
-      await _device.invokeMethod<void>('configureObservation', {
-        'enabled': true,
-      });
-    }
-    if (!granted) await _device.invokeMethod<void>('requestUsageAccess');
+    if (!enabled) await widget.gateway.configureUsage(enabled: true);
+    if (!granted) await widget.gateway.request(AndroidPermissionKind.usage);
   }
 
   String _notificationStatus() {
-    if (_capabilities == null) return '正在读取';
-    if (_capabilities!['notifications'] != true) return '尚未允许';
-    if (_capabilities!['executionNotifications'] == false) {
+    final snapshot = _snapshot;
+    if (snapshot == null) return '正在读取';
+    if (snapshot.notifications == null) return '通知状态未知';
+    if (snapshot.notifications != true) return '尚未允许';
+    if (snapshot.executionNotifications == null) return '任务通知频道状态未知';
+    if (snapshot.executionNotifications == false) {
       return '任务通知频道已关闭';
     }
     return '已允许';
   }
 
   String _usageStatus() {
-    final usage = _usage;
-    if (usage == null) return '正在读取';
-    if (usage['enabled'] != true) return '未开启';
-    if (usage['granted'] != true) return '等待系统授权';
-    if (usage['paused'] == true) return '已暂停';
-    if (usage['running'] != true) return '当前未运行';
-    final app = usage['app'] as String?;
-    final seconds = usage['seconds'] as int?;
-    if (app == null || seconds == null) return '正在等待前台应用';
-    final hours = seconds ~/ 3600;
-    final minutes = seconds % 3600 ~/ 60;
-    final duration = hours > 0 ? '$hours 小时 $minutes 分钟' : '$minutes 分钟';
-    return '正在使用$app，约 $duration';
+    final snapshot = _snapshot;
+    if (snapshot == null) return '正在读取';
+    if (snapshot.usageEnabled == null || snapshot.usageGranted == null) {
+      return '应用感知状态未知';
+    }
+    if (snapshot.usageEnabled != true) return '未开启';
+    if (snapshot.usageGranted != true) return '等待系统授权';
+    if (snapshot.usagePaused == true) return '已暂停';
+    return '已允许';
   }
 
   String _usageAction() {
-    final usage = _usage;
-    if (usage == null || usage['enabled'] != true) return '开启并授权';
-    if (usage['granted'] != true) return '继续授权';
-    return usage['paused'] == true ? '恢复读取' : '暂停读取';
+    final snapshot = _snapshot;
+    if (snapshot == null || snapshot.usageEnabled != true) return '开启并授权';
+    if (snapshot.usageGranted != true) return '继续授权';
+    return snapshot.usagePaused == true ? '恢复读取' : '暂停读取';
   }
 
   @override
   Widget build(BuildContext context) {
+    final snapshot = _snapshot;
     final notificationsReady =
-        _capabilities?['notifications'] == true &&
-        _capabilities?['executionNotifications'] != false;
-    final exactAlarmsReady = _capabilities?['exactAlarms'] == true;
-    final usageEnabled = _usage?['enabled'] == true;
+        snapshot?.notifications == true &&
+        snapshot?.executionNotifications == true;
+    final exactAlarmsReady = snapshot?.exactAlarms == true;
+    final overlayEnabled = snapshot?.overlayEnabled == true;
+    final usageEnabled = snapshot?.usageEnabled == true;
     return Material(
       color: AppColors.background,
       child: ConstrainedBox(
@@ -210,8 +179,8 @@ class _AndroidPermissionSetupSheetState
                     onPressed: _busy
                         ? null
                         : () => _run(
-                            () => _device.invokeMethod<void>(
-                              'notificationSettings',
+                            () => widget.gateway.openSettings(
+                              AndroidPermissionKind.notifications,
                             ),
                           ),
                     child: const Text('设置'),
@@ -222,7 +191,7 @@ class _AndroidPermissionSetupSheetState
               _PermissionItem(
                 icon: Icons.alarm_outlined,
                 title: '准时提醒',
-                status: _capabilities == null
+                status: snapshot == null
                     ? '正在读取'
                     : exactAlarmsReady
                     ? '已允许'
@@ -240,20 +209,20 @@ class _AndroidPermissionSetupSheetState
               _PermissionItem(
                 icon: Icons.bubble_chart_outlined,
                 title: '悬浮助手',
-                status: _overlayEnabled == null
+                status: snapshot?.overlayEnabled == null
                     ? '正在读取'
-                    : _overlayEnabled!
+                    : overlayEnabled
                     ? '已开启'
                     : '未开启',
                 actions: [
                   TextButton(
-                    onPressed: _busy || _overlayEnabled == true
+                    onPressed: _busy || overlayEnabled
                         ? null
-                        : () => _run(() async {
-                            await _device.invokeMethod<bool>(
-                              'toggleAssistantOverlay',
-                            );
-                          }),
+                        : () => _run(
+                            () => widget.gateway.request(
+                              AndroidPermissionKind.overlay,
+                            ),
+                          ),
                     child: const Text('开启'),
                   ),
                 ],
@@ -273,10 +242,8 @@ class _AndroidPermissionSetupSheetState
                       onPressed: _busy
                           ? null
                           : () => _run(
-                              () => _device.invokeMethod<void>(
-                                'configureObservation',
-                                {'enabled': false},
-                              ),
+                              () =>
+                                  widget.gateway.configureUsage(enabled: false),
                             ),
                       child: const Text('关闭'),
                     ),

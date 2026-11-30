@@ -124,6 +124,21 @@ void main() {
     expect(find.text('小林'), findsOneWidget);
   });
 
+  testWidgets('Android 提醒与权限设置提供完整系统权限入口', (tester) async {
+    await open(tester);
+    await tap(tester, 'me-settings');
+    await tester.ensureVisible(
+      find.byKey(const Key('settings-android-permission-manager')),
+    );
+    await tester.tap(
+      find.byKey(const Key('settings-android-permission-manager')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('系统权限'), findsOneWidget);
+    expect(find.text('悬浮助手'), findsOneWidget);
+    expect(find.text('应用感知'), findsOneWidget);
+  });
+
   testWidgets('保存失败保留资料草稿，保存期间阻止重复提交及返回', (tester) async {
     await open(tester, scale: 2);
     await tap(tester, 'profile-edit');

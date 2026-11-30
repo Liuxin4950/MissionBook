@@ -4,5 +4,11 @@
 abstract interface class OnboardingStore {
   Future<bool> readCompleted();
 
+  Future<bool> readPermissionSetupPending();
+
+  Future<void> markPermissionSetupPending();
+
+  Future<void> clearPermissionSetupPending();
+
   Future<void> markCompleted();
 }

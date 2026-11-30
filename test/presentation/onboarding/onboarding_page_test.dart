@@ -14,6 +14,7 @@ import 'package:mission_book/presentation/me/settings_page.dart';
 import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_page.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_scene.dart';
+import 'package:mission_book/presentation/onboarding/android_permission_gateway.dart';
 import 'package:mission_book/presentation/widgets/detail_pane.dart';
 
 import '../../support/me_fakes.dart';
@@ -35,6 +36,10 @@ Future<void> _open(
   bool reduced = false,
   Widget? home,
   VoidCallback? onSetupPermissions,
+  AndroidPermissionGateway? permissionGateway,
+  bool permissionSetupPending = false,
+  Future<bool> Function()? onStartPermissionSetup,
+  Future<void> Function()? onBackFromPermissionSetup,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -75,10 +80,86 @@ Future<void> _open(
           OnboardingPage(
             onFinish: onFinish ?? () async => true,
             onSetupPermissions: onSetupPermissions,
+            permissionGateway: permissionGateway,
+            permissionSetupPending: permissionSetupPending,
+            onStartPermissionSetup: onStartPermissionSetup,
+            onBackFromPermissionSetup: onBackFromPermissionSetup,
           ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _FakePermissionGateway implements AndroidPermissionGateway {
+  AndroidPermissionSnapshot snapshot = const AndroidPermissionSnapshot(
+    notifications: false,
+    executionNotifications: true,
+    exactAlarms: false,
+    overlayEnabled: false,
+    usageEnabled: false,
+    usageGranted: false,
+  );
+  final requests = <AndroidPermissionKind>[];
+  var grantRequests = true;
+
+  @override
+  Future<AndroidPermissionSnapshot> read() async => snapshot;
+
+  @override
+  Future<void> request(AndroidPermissionKind kind) async {
+    requests.add(kind);
+    if (!grantRequests) return;
+    snapshot = switch (kind) {
+      AndroidPermissionKind.notifications => AndroidPermissionSnapshot(
+        notifications: true,
+        executionNotifications: true,
+        exactAlarms: snapshot.exactAlarms,
+        overlayEnabled: snapshot.overlayEnabled,
+        usageEnabled: snapshot.usageEnabled,
+        usageGranted: snapshot.usageGranted,
+      ),
+      AndroidPermissionKind.exactAlarms => AndroidPermissionSnapshot(
+        notifications: snapshot.notifications,
+        executionNotifications: snapshot.executionNotifications,
+        exactAlarms: true,
+        overlayEnabled: snapshot.overlayEnabled,
+        usageEnabled: snapshot.usageEnabled,
+        usageGranted: snapshot.usageGranted,
+      ),
+      AndroidPermissionKind.overlay => AndroidPermissionSnapshot(
+        notifications: snapshot.notifications,
+        executionNotifications: snapshot.executionNotifications,
+        exactAlarms: snapshot.exactAlarms,
+        overlayEnabled: true,
+        usageEnabled: snapshot.usageEnabled,
+        usageGranted: snapshot.usageGranted,
+      ),
+      AndroidPermissionKind.usage => AndroidPermissionSnapshot(
+        notifications: snapshot.notifications,
+        executionNotifications: snapshot.executionNotifications,
+        exactAlarms: snapshot.exactAlarms,
+        overlayEnabled: snapshot.overlayEnabled,
+        usageEnabled: true,
+        usageGranted: true,
+      ),
+    };
+  }
+
+  @override
+  Future<void> openSettings(AndroidPermissionKind kind) => request(kind);
+
+  @override
+  Future<void> configureUsage({bool? enabled, bool? paused}) async {
+    snapshot = AndroidPermissionSnapshot(
+      notifications: snapshot.notifications,
+      executionNotifications: snapshot.executionNotifications,
+      exactAlarms: snapshot.exactAlarms,
+      overlayEnabled: snapshot.overlayEnabled,
+      usageEnabled: enabled ?? snapshot.usageEnabled,
+      usageGranted: snapshot.usageGranted,
+      usagePaused: paused ?? snapshot.usagePaused,
+    );
+  }
 }
 
 Future<void> _capture(WidgetTester tester, String name) async {
@@ -123,6 +204,49 @@ void main() {
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
 
+  test('通知及执行通知渠道都明确开启后才算就绪', () {
+    expect(
+      const AndroidPermissionSnapshot(
+        notifications: true,
+      ).isReady(AndroidPermissionKind.notifications),
+      isFalse,
+    );
+    expect(
+      const AndroidPermissionSnapshot(
+        notifications: true,
+        executionNotifications: false,
+      ).isReady(AndroidPermissionKind.notifications),
+      isFalse,
+    );
+    expect(
+      const AndroidPermissionSnapshot(
+        notifications: true,
+        executionNotifications: true,
+      ).isReady(AndroidPermissionKind.notifications),
+      isTrue,
+    );
+  });
+
+  test('悬浮窗系统设置入口不会复用开启助手动作', () async {
+    final calls = <String>[];
+    const channel = MethodChannel('mission_book/device');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    await MethodChannelAndroidPermissionGateway().openSettings(
+      AndroidPermissionKind.overlay,
+    );
+
+    expect(calls, ['overlaySettings']);
+  });
+
   testWidgets('三步引导只在结束时保存', (tester) async {
     _size(tester, const Size(390, 844));
     var finishes = 0;
@@ -150,21 +274,98 @@ void main() {
     expect(finishes, 1);
   });
 
-  testWidgets('首次引导最后一步提供可选权限入口', (tester) async {
+  testWidgets('Android 首次引导在介绍后进入可选权限步骤', (tester) async {
     _size(tester, const Size(390, 844));
-    var opened = 0;
-    await _open(tester, onSetupPermissions: () => opened++);
+    final gateway = _FakePermissionGateway();
+    var started = 0;
+    var finishes = 0;
+    await _open(
+      tester,
+      permissionGateway: gateway,
+      onStartPermissionSetup: () async {
+        started++;
+        return true;
+      },
+      onFinish: () async {
+        finishes++;
+        return true;
+      },
+    );
     await tester.tap(find.byKey(const Key('onboarding-indicator-2')));
     await tester.pumpAndSettle();
-    final setup = find.byKey(const Key('onboarding-permission-setup'));
-    expect(setup, findsOneWidget);
-    await tester.tap(setup);
-    expect(opened, 1);
+    await tester.tap(find.byKey(const Key('onboarding-next')));
+    await tester.pumpAndSettle();
+    expect(started, 1);
+    expect(finishes, 0);
+    expect(find.text('选择你想用到的功能'), findsOneWidget);
+    expect(
+      find.byKey(const Key('onboarding-permissions-skip')),
+      findsOneWidget,
+    );
 
-    await _open(tester);
+    await tester.tap(find.byKey(const Key('permission-feature-reminders')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-permissions-start')));
+    await tester.pumpAndSettle();
+    expect(find.text('允许任务通知'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding-permission-open')));
+    await tester.pumpAndSettle();
+    expect(gateway.requests, [AndroidPermissionKind.notifications]);
+    expect(find.text('让固定任务提醒更准'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding-permission-skip-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('权限准备完成'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding-permissions-finish')));
+    await tester.pumpAndSettle();
+    expect(finishes, 1);
+  });
+
+  testWidgets('用户拒绝权限后保留当前项并可以跳过', (tester) async {
+    _size(tester, const Size(390, 844));
+    final gateway = _FakePermissionGateway()..grantRequests = false;
+    await _open(
+      tester,
+      permissionGateway: gateway,
+      onStartPermissionSetup: () async => true,
+    );
     await tester.tap(find.byKey(const Key('onboarding-indicator-2')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('onboarding-permission-setup')), findsNothing);
+    await tester.tap(find.byKey(const Key('onboarding-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('permission-feature-reminders')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-permissions-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-permission-open')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('允许任务通知'), findsOneWidget);
+    expect(find.text('还没有检测到这项权限，可以重试或暂时跳过。'), findsOneWidget);
+    expect(
+      find.byKey(const Key('onboarding-permission-settings')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('onboarding-permission-skip-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('让固定任务提醒更准'), findsOneWidget);
+  });
+
+  testWidgets('未完成权限设置会恢复并可返回助手介绍', (tester) async {
+    _size(tester, const Size(390, 844));
+    final gateway = _FakePermissionGateway();
+    var cleared = 0;
+    await _open(
+      tester,
+      permissionGateway: gateway,
+      permissionSetupPending: true,
+      onBackFromPermissionSetup: () async => cleared++,
+    );
+    expect(find.text('选择你想用到的功能'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding-permissions-back')));
+    await tester.pumpAndSettle();
+    expect(cleared, 1);
+    expect(find.text('有想法，交给书栖'), findsOneWidget);
   });
 
   testWidgets('连续过渡保留同一卡片且有真实中间位置，支持反向返回', (tester) async {

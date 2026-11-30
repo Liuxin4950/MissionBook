@@ -30,8 +30,10 @@
 | [reminder_store.dart](../../../../lib/application/notifications/reminder_store.dart) | 送达状态和通知编号契约 |
 | [planned_mission_background.dart](../../../../lib/planned_mission_background.dart) | Android 后台引擎装配入口 |
 | [app.dart](../../../../lib/app.dart) | 冷启动品牌页、外部通知/任务入口分流和工作区装配 |
-| [android_permission_setup_sheet.dart](../../../../lib/presentation/onboarding/android_permission_setup_sheet.dart) | 首次引导中的通知、准时提醒、悬浮助手及应用感知授权入口 |
-| [onboarding_page.dart](../../../../lib/presentation/onboarding/onboarding_page.dart) | 首次使用连续引导与可选权限设置入口 |
+| [android_permission_gateway.dart](../../../../lib/presentation/onboarding/android_permission_gateway.dart) | 查询 Android 权限事实并发起对应系统授权操作 |
+| [onboarding_permission_step.dart](../../../../lib/presentation/onboarding/onboarding_permission_step.dart) | 首次引导的功能选择、逐项授权、状态回读与结果汇总 |
+| [android_permission_setup_sheet.dart](../../../../lib/presentation/onboarding/android_permission_setup_sheet.dart) | 设置页复用的完整 Android 系统权限维护面板 |
+| [onboarding_page.dart](../../../../lib/presentation/onboarding/onboarding_page.dart) | 首次使用连续引导及 Android 首次权限流程入口 |
 | [android_notification_dispatcher.dart](../../../../lib/data/notifications/android_notification_dispatcher.dart) | 常驻标记、系统计时、通知动作与外观交接 |
 | [xiaomi_execution_payload.dart](../../../../lib/data/notifications/xiaomi_execution_payload.dart) | 由同一执行摘要生成澎湃 OS 3 计时模板 |
 | [NotificationAppearance.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/NotificationAppearance.kt) | 通知外观代次、原生秒表和超级岛图片/动作交接 |
@@ -103,10 +105,16 @@ DeviceCapabilities 以唯一的 DevicePlatform 标识平台；通知、准时提
 flowchart TD
   launcher[桌面图标启动] --> first{首次引导已完成?}
   first -- 否 --> brand[品牌页与动效偏好]
-  brand --> intro[三步引导]
-  intro --> setup[可选系统权限面板]
-  setup --> intro
-  intro --> done[进入 AppShell]
+  brand --> intro[今天 / 目标 / 助手介绍]
+  intro --> choose[选择需要的功能]
+  choose --> grant[逐项请求系统权限]
+  grant --> reread[返回应用后重读系统状态]
+  reread --> grant
+  grant --> summary[权限结果汇总]
+  choose --> summary
+  summary --> done[进入 AppShell]
+  grant -. 进程结束后 .-> resume[下次启动恢复权限步骤]
+  resume --> choose
   first -- 是 --> platform{Android?}
   platform -- 是 --> done
   platform -- 否 --> brand
@@ -114,9 +122,12 @@ flowchart TD
   intent --> workspace[跳过品牌停留，装载 AppShell]
   workspace --> route[消费目标任务或会话]
   route --> done
+  settings[设置中的更多系统权限] --> manager[完整权限维护面板]
 ```
 
-首次三步引导的最后一步提供可选权限面板，分别显示通知、准时提醒、悬浮助手和应用感知状态。权限只在用户点按时请求；从系统页面返回后重读授权。应用感知由本机开关与 Android 使用情况权限共同控制，允许暂停或关闭。
+Android 普通首次启动在产品介绍后先由用户选择任务提醒、悬浮助手或应用感知。任务提醒再按通知和准时提醒逐项处理，只有 Android 查询明确返回开启时才显示为就绪。跳过功能选择或完成结果页都可进入 AppShell；系统授权返回后重新读取状态，未知值保持未确认。
+
+权限步骤进行中会保存独立的本机标记。进程结束后恢复到功能选择页，已由系统授予的权限会在重新选择后自动略过。设置页的“更多系统权限”继续提供完整维护入口。应用感知由本机开关与 Android 使用情况权限共同控制，允许暂停或关闭。
 
 ## Android 跨应用助手
 

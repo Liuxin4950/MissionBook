@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,18 +8,31 @@ import '../../core/theme/app_metrics.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/app_typography.dart';
+import 'android_permission_gateway.dart';
 import 'onboarding_scene.dart';
+import 'onboarding_permission_step.dart';
 
 /// 用同一块连续画布介绍今天、目标与助手，只持久化完成标记。
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
     super.key,
     required this.onFinish,
+    this.permissionGateway,
+    this.permissionSetupPending = false,
+    this.onStartPermissionSetup,
+    this.onBackFromPermissionSetup,
+    this.onOpenFullPermissionSettings,
     this.onSetupPermissions,
   });
 
   /// 保存成功后才离开；重看引导时由调用方关闭当前路由。
   final Future<bool> Function() onFinish;
+  final AndroidPermissionGateway? permissionGateway;
+  final bool permissionSetupPending;
+  final Future<bool> Function()? onStartPermissionSetup;
+  final Future<void> Function()? onBackFromPermissionSetup;
+  final VoidCallback? onOpenFullPermissionSettings;
+  @Deprecated('Use onOpenFullPermissionSettings for the full Android list.')
   final VoidCallback? onSetupPermissions;
 
   @override
@@ -37,11 +51,23 @@ class _OnboardingPageState extends State<OnboardingPage>
   )..addListener(_updateStep);
   var _page = 0;
   var _destination = 0;
+  var _showPermissions = false;
   var _saving = false;
   var _reduceMotion = false;
   var _dragStart = 0.0;
   var _dragDistance = 0.0;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.permissionSetupPending && widget.permissionGateway != null) {
+      _showPermissions = true;
+      _page = _steps.length - 1;
+      _destination = _page;
+      _progress.value = _destination.toDouble();
+    }
+  }
 
   static const _steps = [
     (
@@ -105,6 +131,51 @@ class _OnboardingPageState extends State<OnboardingPage>
     });
   }
 
+  Future<void> _startPermissionSetup() async {
+    if (_saving || widget.permissionGateway == null) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    bool started = false;
+    try {
+      started = await widget.onStartPermissionSetup?.call() ?? false;
+    } catch (_) {
+      started = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _showPermissions = started;
+      if (!started) _error = '无法保存当前进度，请重试。';
+    });
+  }
+
+  Future<void> _backFromPermissionSetup() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onBackFromPermissionSetup?.call();
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _showPermissions = false;
+        _page = _steps.length - 1;
+        _destination = _page;
+        _progress.value = _destination.toDouble();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '无法返回上一步，请重试。';
+      });
+    }
+  }
+
   void _goTo(int page) {
     if (_saving) return;
     _destination = page.clamp(0, _steps.length - 1);
@@ -123,7 +194,12 @@ class _OnboardingPageState extends State<OnboardingPage>
   void _next() {
     if (_saving || _progress.isAnimating) return;
     if (_page == _steps.length - 1) {
-      _finish();
+      if (widget.permissionGateway != null &&
+          widget.onStartPermissionSetup != null) {
+        unawaited(_startPermissionSetup());
+      } else {
+        unawaited(_finish());
+      }
     } else {
       _goTo(_page + 1);
     }
@@ -149,6 +225,14 @@ class _OnboardingPageState extends State<OnboardingPage>
 
   @override
   Widget build(BuildContext context) {
+    if (_showPermissions) {
+      return OnboardingPermissionStep(
+        gateway: widget.permissionGateway!,
+        onFinish: widget.onFinish,
+        onBack: _backFromPermissionSetup,
+        onOpenFullSettings: widget.onOpenFullPermissionSettings,
+      );
+    }
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -505,7 +589,14 @@ class _OnboardingPageState extends State<OnboardingPage>
                           : Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(_page == 2 ? '开始使用' : '下一步'),
+                                Text(
+                                  _page == 2 &&
+                                          (widget.permissionGateway == null ||
+                                              widget.onStartPermissionSetup ==
+                                                  null)
+                                      ? '开始使用'
+                                      : '下一步',
+                                ),
                                 const SizedBox(width: 10),
                                 const Icon(
                                   Icons.arrow_forward_rounded,

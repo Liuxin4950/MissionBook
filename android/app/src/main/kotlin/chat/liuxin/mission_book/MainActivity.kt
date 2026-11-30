@@ -165,6 +165,10 @@ class MainActivity : FlutterActivity() {
                             startActivity(intent)
                             result.success(null)
                         }
+                        "overlaySettings" -> {
+                            openOverlaySettings()
+                            result.success(null)
+                        }
                         "syncAssistantOverlayPersona" -> {
                             val prefs = getSharedPreferences(AssistantOverlayService.PREFS, MODE_PRIVATE)
                             val name = call.argument<String>("name") ?: "书祺"
@@ -182,6 +186,7 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "toggleAssistantOverlay" -> toggleAssistantOverlay(result)
+                        "requestAssistantOverlay" -> requestAssistantOverlay(result)
                         "assistantOverlayEnabled" -> result.success(overlayEnabled() && Settings.canDrawOverlays(this))
                         "observationStatus" -> result.success(AssistantUsageMonitorService.status(this))
                         "configureObservation" -> {
@@ -317,23 +322,35 @@ class MainActivity : FlutterActivity() {
             result.success(false)
             return
         }
-        if (!Settings.canDrawOverlays(this)) {
-            check(pendingOverlayResult == null) { "已有悬浮窗权限设置正在打开" }
-            pendingOverlayResult = result
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName"),
-            )
-            try {
-                startActivityForResult(intent, OVERLAY_PERMISSION_REQUEST_CODE)
-            } catch (error: Exception) {
-                pendingOverlayResult = null
-                result.error("overlay_settings_failed", error.message, null)
-            }
+        requestAssistantOverlay(result)
+    }
+
+    private fun requestAssistantOverlay(result: MethodChannel.Result) {
+        if (Settings.canDrawOverlays(this)) {
+            enableAssistantOverlay(result)
             return
         }
-        enableAssistantOverlay(result)
+        check(pendingOverlayResult == null) { "已有悬浮窗权限设置正在打开" }
+        pendingOverlayResult = result
+        try {
+            startActivityForResult(
+                overlaySettingsIntent(),
+                OVERLAY_PERMISSION_REQUEST_CODE,
+            )
+        } catch (error: Exception) {
+            pendingOverlayResult = null
+            result.error("overlay_settings_failed", error.message, null)
+        }
     }
+
+    private fun openOverlaySettings() {
+        startActivity(overlaySettingsIntent())
+    }
+
+    private fun overlaySettingsIntent() = Intent(
+        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:$packageName"),
+    )
 
     private fun enableAssistantOverlay(result: MethodChannel.Result) {
         getSharedPreferences(AssistantOverlayService.PREFS, MODE_PRIVATE)
