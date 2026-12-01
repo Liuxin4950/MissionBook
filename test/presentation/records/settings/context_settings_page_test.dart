@@ -428,12 +428,12 @@ void main() {
     failing.forgetFailures = 1;
     await tester.tap(find.byTooltip('忘记记忆'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, '忘记').last);
+    await tester.tap(find.widgetWithText(OutlinedButton, '彻底清除').last);
     await tester.pumpAndSettle();
     expect(find.text('这条记忆仍被任务引用，不能忘记'), findsOneWidget);
     await tester.tap(find.byTooltip('忘记记忆'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, '忘记').last);
+    await tester.tap(find.widgetWithText(OutlinedButton, '彻底清除').last);
     await tester.pumpAndSettle();
     expect(find.text('这条记忆仍被任务引用，不能忘记'), findsNothing);
     expect(find.text('需要保留的偏好'), findsNothing);

@@ -123,10 +123,13 @@ class _MemoryPageState extends State<MemoryPage> {
   Future<void> forget(Map<String, Object?> entry) async {
     final yes = await AppConfirmDialog.show(
       context: context,
-      title: '忘记这条记忆？',
-      message: entry['content'] as String,
+      title: '彻底清除这条记忆？',
+      message:
+          '${entry['content'] as String}\n\n'
+          '清除后正文、版本历史与附加信息一并删除，无法恢复。'
+          '已导出的旧备份、模型服务商侧日志和助手已生成的回复不在追溯范围内。',
       cancelText: '保留',
-      confirmText: '忘记',
+      confirmText: '彻底清除',
     );
     if (!yes || !mounted) return;
     setState(() => _error = null);
@@ -136,7 +139,7 @@ class _MemoryPageState extends State<MemoryPage> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => _error = userErrorMessage(error, fallback: '未能忘记这条记忆，请重试'),
+          () => _error = userErrorMessage(error, fallback: '未能清除这条记忆，请重试'),
         );
       }
     }
@@ -257,7 +260,7 @@ class _MemoryPageState extends State<MemoryPage> {
           onPressed: () => showAppInfoSheet(
             context,
             'AI 日记本',
-            '保存助手的偏好、事实、约束和观察。未验证观察会标注，过期内容不再自动载入。可查看来源、更正或忘记。',
+            '保存助手的偏好、事实、约束和观察。未验证观察会标注，过期内容不再自动载入。可查看来源、更正或彻底清除。',
           ),
         ),
         FutureBuilder<Map<String, Object?>>(

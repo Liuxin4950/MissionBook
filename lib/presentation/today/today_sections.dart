@@ -304,7 +304,9 @@ class _ScheduleOverview extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) => Padding(
         key: const Key('today-summary'),
-        padding: EdgeInsets.symmetric(horizontal: todaySectionInset(box.maxWidth)),
+        padding: EdgeInsets.symmetric(
+          horizontal: todaySectionInset(box.maxWidth),
+        ),
         child: Text(
           '${items.length} 项 · 计划 $duration',
           style: Theme.of(context).textTheme.bodySmall,

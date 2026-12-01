@@ -69,9 +69,9 @@ void main() {
       throwsArgumentError,
     );
     expect(
-      (await repo.findDetail(creation.mission.id))!
-          .schedule
-          .plannedDurationMinutes,
+      (await repo.findDetail(
+        creation.mission.id,
+      ))!.schedule.plannedDurationMinutes,
       maxPlannedDurationMinutes,
     );
   });
@@ -84,16 +84,19 @@ void main() {
       plannedDurationMinutes: 60,
     );
     await service.createPrepared(creation);
-    await (db.update(db.missionScheduleRevisions)
-          ..where((row) => row.id.equals(creation.schedule.id)))
-        .write(
-          const MissionScheduleRevisionsCompanion(
-            plannedDurationMinutes: Value(maxPlannedDurationMinutes + 1),
-          ),
-        );
+    await (db.update(
+      db.missionScheduleRevisions,
+    )..where((row) => row.id.equals(creation.schedule.id))).write(
+      const MissionScheduleRevisionsCompanion(
+        plannedDurationMinutes: Value(maxPlannedDurationMinutes + 1),
+      ),
+    );
 
     final legacy = (await repo.findDetail(creation.mission.id))!;
-    expect(legacy.schedule.plannedDurationMinutes, maxPlannedDurationMinutes + 1);
+    expect(
+      legacy.schedule.plannedDurationMinutes,
+      maxPlannedDurationMinutes + 1,
+    );
     await service.edit(
       original: legacy,
       title: '既有排期可编辑其他字段',
@@ -105,7 +108,10 @@ void main() {
     );
     final afterEdit = (await repo.findDetail(creation.mission.id))!;
     expect(afterEdit.mission.title, '既有排期可编辑其他字段');
-    expect(afterEdit.schedule.plannedDurationMinutes, maxPlannedDurationMinutes + 1);
+    expect(
+      afterEdit.schedule.plannedDurationMinutes,
+      maxPlannedDurationMinutes + 1,
+    );
 
     await expectLater(
       service.edit(
@@ -137,19 +143,26 @@ void main() {
         commandId: 'legacy-start',
       ),
     );
-    await db.into(db.executionEvents).insert(
-      ExecutionEventsCompanion.insert(
-        id: 'legacy-extend',
-        missionId: creation.mission.id,
-        sequence: 2,
-        type: 'EXTEND',
-        occurredAt: now.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
-        grantedDurationMinutes: const Value(maxPlannedDurationMinutes + 1),
-      ),
-    );
+    await db
+        .into(db.executionEvents)
+        .insert(
+          ExecutionEventsCompanion.insert(
+            id: 'legacy-extend',
+            missionId: creation.mission.id,
+            sequence: 2,
+            type: 'EXTEND',
+            occurredAt: now
+                .add(const Duration(minutes: 1))
+                .millisecondsSinceEpoch,
+            grantedDurationMinutes: const Value(maxPlannedDurationMinutes + 1),
+          ),
+        );
 
     detail = (await repo.findDetail(creation.mission.id))!;
-    expect(detail.events.last.grantedDurationMinutes, maxPlannedDurationMinutes + 1);
+    expect(
+      detail.events.last.grantedDurationMinutes,
+      maxPlannedDurationMinutes + 1,
+    );
     await expectLater(
       service.execute(
         service.prepareExecution(
@@ -172,13 +185,13 @@ void main() {
       plannedDurationMinutes: 60,
     );
     await service.createPrepared(creation);
-    await (db.update(db.missionScheduleRevisions)
-          ..where((row) => row.id.equals(creation.schedule.id)))
-        .write(
-          const MissionScheduleRevisionsCompanion(
-            plannedDurationMinutes: Value(maxPlannedDurationMinutes + 1),
-          ),
-        );
+    await (db.update(
+      db.missionScheduleRevisions,
+    )..where((row) => row.id.equals(creation.schedule.id))).write(
+      const MissionScheduleRevisionsCompanion(
+        plannedDurationMinutes: Value(maxPlannedDurationMinutes + 1),
+      ),
+    );
 
     final scheduler = AssistantScheduleService(
       missions: service,
@@ -196,7 +209,11 @@ void main() {
         },
       ],
     });
-    final proposal = scheduler.build(draft.input, draft.originals, 'legacy-plan');
+    final proposal = scheduler.build(
+      draft.input,
+      draft.originals,
+      'legacy-plan',
+    );
     expect(
       proposal.items.single.schedule.plannedDurationMinutes,
       maxPlannedDurationMinutes + 1,
@@ -204,7 +221,10 @@ void main() {
     await service.applyPlan(proposal);
     final saved = (await repo.findDetail(creation.mission.id))!;
     expect(saved.schedule.scheduledDate, '2026-11-11');
-    expect(saved.schedule.plannedDurationMinutes, maxPlannedDurationMinutes + 1);
+    expect(
+      saved.schedule.plannedDurationMinutes,
+      maxPlannedDurationMinutes + 1,
+    );
   });
 
   test('EXTEND 超限在事务内拒绝，不产生事件', () async {

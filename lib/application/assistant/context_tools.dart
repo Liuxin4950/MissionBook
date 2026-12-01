@@ -527,7 +527,7 @@ List<AgentTool> contextTools({
     ),
     tool(
       'manageMemory',
-      '用户明确要求清理已查询清单时，使用 getMemory 返回的 selectionId 和编号 itemId 批量忘记；不得将闲聊视为授权。清单发生变化时整批不执行。',
+      '用户明确要求清理已查询清单时，使用 getMemory 返回的 selectionId 和编号 itemId 批量彻底清除正文与版本历史，不可恢复；不得将闲聊视为授权。清单发生变化时整批不执行。',
       {
         'action': {
           'type': 'string',

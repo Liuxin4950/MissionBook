@@ -49,6 +49,13 @@ class DataBackupPage extends StatelessWidget {
                       '可选助手设置（含 API Key）、个人偏好和语音模型；未选项保留本机值。',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
+                    const SizedBox(height: AppMetrics.spaceSm),
+                    Text(
+                      '备份 ZIP 未加密，请勿公开分享或上传到不受控的位置。',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                 ),
               ),

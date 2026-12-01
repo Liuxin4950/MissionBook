@@ -18,6 +18,7 @@ import 'tables/assistant_sessions.dart';
 import 'tables/operation_receipts.dart';
 import 'tables/record_analysis_tables.dart';
 import 'tables/memory_tables.dart';
+import 'memory_tombstone.dart';
 import 'analysis_triggers.dart';
 
 part 'app_database.g.dart';
@@ -86,7 +87,7 @@ class AppDatabase extends _$AppDatabase {
 
   // 当前开发结构：任务材料保存快照，来源记录独立维护。
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   /// v19 是首个允许进入正式使用的数据基座。
   /// 从这里开始只维护增量迁移，不能再通过删表重建丢用户数据。
@@ -122,7 +123,14 @@ class AppDatabase extends _$AppDatabase {
     // 低于基座的旧库没有可保留的业务语义，明确拒绝并保留原文件，避免静默丢数据。
     onUpgrade: (migrator, from, to) async {
       if (from < initialSchemaVersion) {
-        throw StateError('不支持从 v$from 升级：v$initialSchemaVersion 是初始数据基座，请备份后重新安装');
+        throw StateError(
+          '不支持从 v$from 升级：v$initialSchemaVersion 是初始数据基座，请备份后重新安装',
+        );
+      }
+      if (from == 19 && to == 20) {
+        await migrator.addColumn(memoryItems, memoryItems.contentHash);
+        await _purgeForgottenMemory();
+        return;
       }
       // 新增 schemaVersion 时必须在这里补对应版本的增量迁移，不能复用删表重建。
       throw StateError('缺少 v$from → v$to 的数据库迁移');
@@ -134,4 +142,32 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// v19 的忘记只是软删除，正文仍留在行、版本与派生表中；v20 改为彻底清除。
+  /// 迁移按与仓储相同的哈希规则改写旧 forgotten 行，且不保留任何可读正文。
+  Future<void> _purgeForgottenMemory() async {
+    final rows = await customSelect(
+      'SELECT id,content FROM memory_items WHERE forgotten=1',
+    ).get();
+    final forgotten = <String>[];
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      forgotten.add(id);
+      await customStatement(
+        'UPDATE memory_items SET content=?,content_hash=? WHERE id=?',
+        ['', memoryContentHash(row.read<String>('content')), id],
+      );
+      await customStatement('DELETE FROM memory_versions WHERE item_id=?', [
+        id,
+      ]);
+      await customStatement('DELETE FROM memory_episodes WHERE item_id=?', [
+        id,
+      ]);
+      await customStatement('DELETE FROM memory_procedures WHERE item_id=?', [
+        id,
+      ]);
+    }
+    // 旧回执可能保存了已忘记条目的正文或摘要，迁移时一并清掉。
+    await scrubMemoryReceipts(this, forgotten);
+  }
 }

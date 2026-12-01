@@ -35,11 +35,8 @@ import '../support/assistant_fakes.dart';
 final _enabled = Platform.environment['MEMORY_EVAL'] == '1';
 
 /// 评测集不进入默认门禁：前基线阶段有意失败，避免掩盖真实回归。
-void evalTest(String name, Future<void> Function() body) => test(
-  name,
-  body,
-  skip: _enabled ? false : '设置 MEMORY_EVAL=1 运行记忆效果评测场景集',
-);
+void evalTest(String name, Future<void> Function() body) =>
+    test(name, body, skip: _enabled ? false : '设置 MEMORY_EVAL=1 运行记忆效果评测场景集');
 
 void main() {
   late AppDatabase db;
@@ -115,11 +112,7 @@ void main() {
     await ai.send('我一般几点起床？');
 
     final delivered = requestText(model.requests.last);
-    expect(
-      delivered,
-      contains('每天早上七点起床'),
-      reason: '新会话的模型请求必须带上上一会话写入的偏好',
-    );
+    expect(delivered, contains('每天早上七点起床'), reason: '新会话的模型请求必须带上上一会话写入的偏好');
     final rows = await db.select(db.memoryItems).get();
     expect(rows.single.content, '每天早上七点起床');
     expect(rows.single.certainty, 'stated');
@@ -163,15 +156,12 @@ void main() {
 
     final rows = await db.select(db.memoryItems).get();
     final old = rows.singleWhere((row) => row.id == 'old');
-    expect(
-      old.content,
-      '我晚上学习效率更高',
-      reason: '同主题新说法不得覆盖已有事实，否则是静默数据丢失',
-    );
+    expect(old.content, '我晚上学习效率更高', reason: '同主题新说法不得覆盖已有事实，否则是静默数据丢失');
     expect(old.certainty, 'stated');
     final all = (await repository.queryMemory())['items'] as List;
     final contents = [
-      for (final item in all) (item as Map<String, Object?>)['content'] as String,
+      for (final item in all)
+        (item as Map<String, Object?>)['content'] as String,
     ];
     expect(contents, containsAll(['我晚上学习效率更高', '我早上学习效率更高']));
     final added = rows.singleWhere((row) => row.id == 'new');
@@ -295,9 +285,11 @@ void main() {
       'topic': '运动习惯',
       'aliases': ['晨跑', '早上跑步'],
     });
-    final exact = (await repository.queryMemory(search: '早上跑步'))['items'] as List;
+    final exact =
+        (await repository.queryMemory(search: '早上跑步'))['items'] as List;
     expect(exact, hasLength(1), reason: '字面命中应当可召回');
-    final synonym = (await repository.queryMemory(search: '晨跑'))['items'] as List;
+    final synonym =
+        (await repository.queryMemory(search: '晨跑'))['items'] as List;
     expect(
       [for (final item in synonym) (item as Map)['content']],
       contains('我习惯早上跑步'),
@@ -316,7 +308,8 @@ void main() {
       'sourceKind': 'user',
       'topic': '运动习惯',
     });
-    final synonym = (await repository.queryMemory(search: '晨跑'))['items'] as List;
+    final synonym =
+        (await repository.queryMemory(search: '晨跑'))['items'] as List;
     expect(
       [for (final item in synonym) (item as Map)['content']],
       contains('我习惯早上跑步'),
@@ -347,11 +340,7 @@ void main() {
     final receipts = await db.select(db.operationReceipts).get();
     expect(receipts, hasLength(1));
     expect(receipts.single.kind, 'memory_save');
-    expect(
-      receipts.single.entityId,
-      row.id,
-      reason: '回执 entityId 必须等于最终记忆 id',
-    );
+    expect(receipts.single.entityId, row.id, reason: '回执 entityId 必须等于最终记忆 id');
     expect((jsonDecode(result.text) as Map)['status'], 'created');
   });
 

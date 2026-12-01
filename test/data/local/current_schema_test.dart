@@ -48,7 +48,15 @@ void main() {
 
     test('当前版本新装二十五表与索引符合当前定义', () async {
       expect(await _version(database), database.schemaVersion);
-      expect(database.schemaVersion, 19);
+      expect(database.schemaVersion, 20);
+      final memoryColumns = await database
+          .customSelect('PRAGMA table_info(memory_items)')
+          .get();
+      final contentHash = memoryColumns.singleWhere(
+        (row) => row.read<String>('name') == 'content_hash',
+      );
+      // 墓碑哈希必须可空：活动记忆不存哈希，彻底清除后才写入。
+      expect(contentHash.read<int>('notnull'), 0);
       final columns = await database
           .customSelect('PRAGMA table_info(missions)')
           .get();

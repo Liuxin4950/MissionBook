@@ -23,7 +23,7 @@ class _MissionScheduling {
     final windows = List.filled(
       fixed.length,
       '(s.fixed_start_at < ? AND s.fixed_start_at + '
-          '(s.planned_duration_minutes + $extension) * 60000 > ?)',
+      '(s.planned_duration_minutes + $extension) * 60000 > ?)',
     ).join(' OR ');
     final rows = await _repository.database
         .customSelect(

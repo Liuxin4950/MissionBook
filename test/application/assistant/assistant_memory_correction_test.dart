@@ -152,10 +152,7 @@ void main() {
       input,
       sessionId: 'session',
     );
-    expect(
-      (proposal.snapshot['memoryVersion'] as Map)['content'],
-      '我习惯晚上跑步',
-    );
+    expect((proposal.snapshot['memoryVersion'] as Map)['content'], '我习惯晚上跑步');
     prepared['corr-1'] = proposal;
     final output = await tools.tools
         .singleWhere((t) => t.definition.name == 'saveMemory')
@@ -170,9 +167,9 @@ void main() {
     expect((jsonDecode(output.text) as Map)['status'], 'updated');
     final page = await memory.query(search: '跑步');
     expect(
-      (page['items'] as List)
-          .cast<Map<String, Object?>>()
-          .firstWhere((item) => item['id'] == 'mem-1')['content'],
+      (page['items'] as List).cast<Map<String, Object?>>().firstWhere(
+        (item) => item['id'] == 'mem-1',
+      )['content'],
       '我习惯早上跑步',
     );
   });
@@ -194,9 +191,9 @@ void main() {
     expect(result['reason'], 'changed');
     final page = await memory.query(search: '页面');
     expect(
-      (page['items'] as List)
-          .cast<Map<String, Object?>>()
-          .firstWhere((item) => item['id'] == 'mem-1')['content'],
+      (page['items'] as List).cast<Map<String, Object?>>().firstWhere(
+        (item) => item['id'] == 'mem-1',
+      )['content'],
       '用户自己在页面改成的内容',
     );
   });
@@ -204,33 +201,29 @@ void main() {
   test('更正缺少读取清单或清单引用缺少id时拒绝', () async {
     await seed();
     await expectLater(
-      tools.prepare(
-        'saveMemory',
-        {
-          'id': 'mem-1',
-          'content': '我习惯早上跑步',
-          'layer': 'semantic',
-          'certainty': 'stated',
-          'basis': statement,
-        },
-        sessionId: 'session',
+      tools.prepare('saveMemory', {
+        'id': 'mem-1',
+        'content': '我习惯早上跑步',
+        'layer': 'semantic',
+        'certainty': 'stated',
+        'basis': statement,
+      }, sessionId: 'session'),
+      throwsA(
+        isA<ToolRejected>().having((e) => e.code, 'code', 'stale_proposal'),
       ),
-      throwsA(isA<ToolRejected>().having((e) => e.code, 'code', 'stale_proposal')),
     );
     await expectLater(
-      tools.prepare(
-        'saveMemory',
-        {
-          'selectionId': 'memory-selection:sel-no-id',
-          'itemId': '1',
-          'content': '我习惯早上跑步',
-          'layer': 'semantic',
-          'certainty': 'stated',
-          'basis': statement,
-        },
-        sessionId: 'session',
+      tools.prepare('saveMemory', {
+        'selectionId': 'memory-selection:sel-no-id',
+        'itemId': '1',
+        'content': '我习惯早上跑步',
+        'layer': 'semantic',
+        'certainty': 'stated',
+        'basis': statement,
+      }, sessionId: 'session'),
+      throwsA(
+        isA<ToolRejected>().having((e) => e.code, 'code', 'invalid_selection'),
       ),
-      throwsA(isA<ToolRejected>().having((e) => e.code, 'code', 'invalid_selection')),
     );
   });
 
@@ -238,37 +231,29 @@ void main() {
     await seed();
     final itemId = await selection('memory-selection:sel-3');
     await expectLater(
-      tools.prepare(
-        'saveMemory',
-        {
-          'id': 'mem-1',
-          'selectionId': 'memory-selection:missing',
-          'itemId': itemId,
-          'content': '我习惯早上跑步',
-          'layer': 'semantic',
-          'certainty': 'stated',
-          'basis': statement,
-        },
-        sessionId: 'session',
-      ),
+      tools.prepare('saveMemory', {
+        'id': 'mem-1',
+        'selectionId': 'memory-selection:missing',
+        'itemId': itemId,
+        'content': '我习惯早上跑步',
+        'layer': 'semantic',
+        'certainty': 'stated',
+        'basis': statement,
+      }, sessionId: 'session'),
       throwsA(
         isA<ToolRejected>().having((e) => e.code, 'code', 'invalid_selection'),
       ),
     );
     await expectLater(
-      tools.prepare(
-        'saveMemory',
-        {
-          'id': 'mem-1',
-          'selectionId': 'memory-selection:sel-3',
-          'itemId': itemId,
-          'content': '我习惯早上跑步',
-          'layer': 'semantic',
-          'certainty': 'stated',
-          'basis': statement,
-        },
-        sessionId: 'other-session',
-      ),
+      tools.prepare('saveMemory', {
+        'id': 'mem-1',
+        'selectionId': 'memory-selection:sel-3',
+        'itemId': itemId,
+        'content': '我习惯早上跑步',
+        'layer': 'semantic',
+        'certainty': 'stated',
+        'basis': statement,
+      }, sessionId: 'other-session'),
       throwsA(
         isA<ToolRejected>().having((e) => e.code, 'code', 'invalid_selection'),
       ),
@@ -279,22 +264,20 @@ void main() {
       search: '咖啡',
     );
     final otherItemId =
-        (otherPage['items'] as List).cast<Map<String, Object?>>().single['itemId']
+        (otherPage['items'] as List)
+                .cast<Map<String, Object?>>()
+                .single['itemId']
             as String;
     await expectLater(
-      tools.prepare(
-        'saveMemory',
-        {
-          'id': 'mem-1',
-          'selectionId': 'memory-selection:sel-4',
-          'itemId': otherItemId,
-          'content': '我习惯早上跑步',
-          'layer': 'semantic',
-          'certainty': 'stated',
-          'basis': statement,
-        },
-        sessionId: 'session',
-      ),
+      tools.prepare('saveMemory', {
+        'id': 'mem-1',
+        'selectionId': 'memory-selection:sel-4',
+        'itemId': otherItemId,
+        'content': '我习惯早上跑步',
+        'layer': 'semantic',
+        'certainty': 'stated',
+        'basis': statement,
+      }, sessionId: 'session'),
       throwsA(
         isA<ToolRejected>().having((e) => e.code, 'code', 'invalid_selection'),
       ),

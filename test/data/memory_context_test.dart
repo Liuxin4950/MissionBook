@@ -206,7 +206,7 @@ void main() {
     expect(await db.select(db.memoryItems).get(), isEmpty);
   });
 
-  test('墓碑阻止同范围同内容恢复，忘记写入版本', () async {
+  test('墓碑阻止同范围同内容恢复，忘记彻底清除正文与版本', () async {
     await repository.saveMemory(entry('tomb', '已经忘记的事实', topic: '旧主题'));
     await repository.forgetMemory('tomb');
     final blocked = await repository.saveMemory(
@@ -215,9 +215,11 @@ void main() {
     expect(blocked['status'], 'blocked');
     expect(blocked['id'], 'tomb');
     expect(blocked['reason'], 'protected_memory');
-    final history = await versions();
-    expect(history.map((row) => row.changeKind), contains('forget'));
-    expect((await db.select(db.memoryItems).get()).single.forgotten, true);
+    final row = (await db.select(db.memoryItems).get()).single;
+    expect(row.forgotten, true);
+    expect(row.content, isEmpty);
+    expect(row.contentHash, isNotNull);
+    expect(await versions(), isEmpty);
   });
 
   test('时间衰减单位正确：365 天前的偏好让位于 1 天内的事实', () async {
@@ -642,8 +644,14 @@ void main() {
     );
     expect(result['status'], 'success');
     expect(
-      (await versions()).where((row) => row.changeKind == 'forget'),
-      hasLength(1),
+      (await versions()).where((row) => row.itemId == first['id'] as String),
+      isEmpty,
+    );
+    expect(
+      (await db.select(db.memoryItems).get())
+          .singleWhere((row) => row.id == first['id'])
+          .content,
+      isEmpty,
     );
   });
 

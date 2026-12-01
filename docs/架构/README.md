@@ -32,7 +32,7 @@
 | --- | --- |
 | [app.dart](../../lib/app.dart) | 数据库、任务、目标、记录、记忆、助手与平台服务装配和释放 |
 | [app_shell.dart](../../lib/app_shell.dart) | 主导航、自适应工作区与未访问页面的按需挂载 |
-| [app_database.dart](../../lib/data/local/app_database.dart) | 当前开发结构（schemaVersion 19；新装 25 表，以 current_schema_test 为准）、建库与连接约束 |
+| [app_database.dart](../../lib/data/local/app_database.dart) | 当前开发结构（schemaVersion 20；新装 25 表，以 current_schema_test 为准）、建库、v19→20 增量迁移与连接约束 |
 | [mission_detail.dart](../../lib/domain/entities/mission_detail.dart) | 不可变完整快照，构造时由唯一核心推导阶段 |
 | [execution_event_rules.dart](../../lib/domain/rules/execution_event_rules.dart) | 完整阶段派生与执行合法性规则 |
 | [mission_service.dart](../../lib/application/missions/mission_service.dart) | 命令、显式维护和通知页面重读 |
@@ -57,7 +57,7 @@ AppShell 仍保留四个 IndexedStack 位置以维持导航状态，但未访问
 
 不带 AndReconcile 的 MissionService 查询保持纯读取；带该后缀的方法明确执行材料截止维护后再查。定时调度的开始/停止仍从专门维护入口进入，不在阶段 getter 内写库。
 
-开发阶段只维护当前数据库结构，不保留历史版本转换代码与结构快照副本。v19 是初始数据基座：`AppDatabase.migration.onUpgrade` 对低于 v19 的库明确拒绝升级并保留原文件，v19 之后的结构变化必须按版本补增量迁移，不能再删表重建；旧 schema 备份仍严格拒绝。Windows 安装器仅保留 AppData 目录，不改变该数据库策略；升级前仍建议退出应用并备份。记录归属与材料提交使用独立入口和操作回执。详见[记录边界](前端/任务与材料/记录独立维护与材料快照.md)。
+开发阶段只维护当前数据库结构，不保留历史版本转换代码与结构快照副本。v19 是初始数据基座：`AppDatabase.migration.onUpgrade` 对低于 v19 的库明确拒绝升级并保留原文件，v19 之后的结构变化必须按版本补增量迁移，不能再删表重建。现行 v19→v20 迁移只新增 `memory_items.content_hash` 并把旧 `forgotten=1` 行清成只含哈希的墓碑（正文置空，版本、派生行与含正文回执删除）。备份恢复只额外兼容 v19：行数据先按同一哈希规则升级到 v20，再走当前结构的完整校验；更旧的 schema 备份仍严格拒绝。Windows 安装器仅保留 AppData 目录，不改变该数据库策略；升级前仍建议退出应用并备份。记录归属与材料提交使用独立入口和操作回执。详见[记录边界](前端/任务与材料/记录独立维护与材料快照.md)。
 
 完整备份恢复先使用当前结构的隔离库校验，再以新附件键和数据库事务替换业务快照；App 暂停服务后执行恢复并重建工作区。版本要求和失败边界见[数据备份与恢复](前端/数据备份与恢复/README.md)。
 

@@ -17,9 +17,12 @@ class MemoryItems extends Table {
   TextColumn get layer => text().customConstraint(
     "NOT NULL CHECK (layer IN ('identity', 'semantic', 'episodic', 'procedural', 'observation'))",
   )();
-  TextColumn get topicId =>
-      text().nullable().references(MemoryTopics, #id)();
+  TextColumn get topicId => text().nullable().references(MemoryTopics, #id)();
   TextColumn get content => text()();
+
+  /// 墓碑哈希：彻底清除后 content 置空，只保留原正文归一化后的 sha256，
+  /// 用于阻止同作用域的同内容被助手立即重新写入。
+  TextColumn get contentHash => text().nullable()();
   TextColumn get certainty => text().customConstraint(
     "NOT NULL CHECK (certainty IN ('stated', 'inferred', 'unverified'))",
   )();
@@ -72,7 +75,8 @@ class MemoryTopicAliases extends Table {
   Set<Column> get primaryKey => {topicId, normalizedAlias};
 }
 
-/// 追加式版本历史；每次实际写入或忘记都在同一事务内记录前后快照。
+/// 追加式版本历史；每次实际写入在同一事务内记录前后快照。
+/// 条目被彻底清除时，其版本行随正文一并删除，不再保留任何可读历史。
 @DataClassName('MemoryVersionRow')
 @TableIndex.sql(
   'CREATE INDEX memory_versions_item ON memory_versions(item_id, created_at)',

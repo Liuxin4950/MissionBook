@@ -41,9 +41,7 @@ void main() {
         MemoryItemsCompanion.insert(
           id: 'm$index',
           layer: target ? 'identity' : 'semantic',
-          content: target
-              ? '第$index条：我习惯早上跑步'
-              : '第$index条无关记录：周末喜欢整理房间',
+          content: target ? '第$index条：我习惯早上跑步' : '第$index条无关记录：周末喜欢整理房间',
           certainty: 'stated',
           createdAt: now.millisecondsSinceEpoch - index * 1000,
           updatedAt: now.millisecondsSinceEpoch - index * 1000,
@@ -97,7 +95,9 @@ void main() {
       for (final item in result['items'] as List)
         (item as Map<String, Object?>)['content'] as String,
     ];
-    final recall = contents.where((content) => content.contains(_keyword)).length;
+    final recall = contents
+        .where((content) => content.contains(_keyword))
+        .length;
     final assembled = await assembler.assemble(topic: _keyword);
     final injected = assembled.text.contains(_keyword);
 
@@ -113,11 +113,7 @@ void main() {
     );
 
     expect(recall, _targets, reason: '$count 条规模下目标召回不应退化');
-    expect(
-      injected,
-      isTrue,
-      reason: '$count 条规模下目标记忆应仍能进入注入上下文',
-    );
+    expect(injected, isTrue, reason: '$count 条规模下目标记忆应仍能进入注入上下文');
     expect(
       percentile(query, 0.95),
       lessThan(20),

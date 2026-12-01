@@ -118,6 +118,7 @@ void main() {
 
   testWidgets('真实备份校验、取消与确认恢复进入同一业务事务', (tester) async {
     await mount(tester);
+    expect(find.text('备份 ZIP 未加密，请勿公开分享或上传到不受控的位置。'), findsOneWidget);
     await tap(tester, 'backup-select-import');
     await waitFor(tester, find.byKey(const Key('backup-confirm-import')));
     expect(find.text('任务：2（当前 1）'), findsOneWidget);

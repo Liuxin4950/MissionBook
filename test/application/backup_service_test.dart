@@ -16,7 +16,9 @@ import 'package:mission_book/application/missions/mission_service.dart';
 import 'package:mission_book/application/attachments/attachment_coordinator.dart';
 import 'package:mission_book/data/local/app_database.dart';
 import 'package:mission_book/data/assistant/drift_session_store.dart';
+import 'package:mission_book/data/local/memory_tombstone.dart';
 import 'package:mission_book/data/repositories/drift_goal_repository.dart';
+import 'package:mission_book/data/repositories/drift_memory_repository.dart';
 import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/domain/entities/mission_maintenance.dart';
 import 'package:mission_book/domain/entities/user_execution_report.dart';
@@ -99,6 +101,10 @@ void main() {
       imageKey,
     });
     expect(zip.findFile(imageKey)!.content, original);
+    expect(
+      utf8.decode(zip.findFile('README.txt')!.content as List<int>),
+      contains('本 ZIP 未加密'),
+    );
     final conversations =
         jsonDecode(
               utf8.decode(
@@ -286,6 +292,37 @@ void main() {
     }
   });
 
+  test('导出备份不含已彻底清除的记忆正文，只保留哈希墓碑', () async {
+    final repository = DriftMemoryRepository(
+      db,
+      clock: () => DateTime.utc(2030, 1, 1),
+    );
+    await repository.saveMemory({
+      'id': 'cleared',
+      'content': '绝不会出现在备份里的正文',
+      'layer': 'semantic',
+      'certainty': 'stated',
+      'topic': '备份隐私',
+      'sourceKind': 'user',
+    });
+    await repository.forgetMemory('cleared');
+    final bytes = await DatabaseBackupService(
+      database: db,
+      readAttachment: (_) async => Uint8List(0),
+    ).create();
+    final zip = ZipDecoder().decodeBytes(bytes);
+    for (final file in zip.files) {
+      expect(
+        utf8.decode(file.content, allowMalformed: true),
+        isNot(contains('绝不会出现在备份里的正文')),
+        reason: file.name,
+      );
+    }
+    final row = backupTables(bytes)['memory_items']!.single;
+    expect(row['content'], isEmpty);
+    expect(row['content_hash'], memoryContentHash('绝不会出现在备份里的正文'));
+  });
+
   test('缺失正式附件时失败，不修改源数据库', () async {
     final backup = DatabaseBackupService(
       database: db,
@@ -350,7 +387,8 @@ void main() {
             )
             as Map;
     expect(
-      (local['assistantSettings'] as Map)['assistant_credential_DEEPSEEK_API_KEY'],
+      (local['assistantSettings']
+          as Map)['assistant_credential_DEEPSEEK_API_KEY'],
       'sk-测试密钥',
     );
     expect(local['localProfile'], '{"name":"本机资料"}');
@@ -367,9 +405,14 @@ void main() {
       await backup.create(resources: const {}),
       verify: true,
     );
-    expect(bare.files.map((file) => file.name), isNot(contains(localResourcesEntry)));
     expect(
-      (jsonDecode(utf8.decode(bare.findFile('manifest.json')!.content as List<int>))
+      bare.files.map((file) => file.name),
+      isNot(contains(localResourcesEntry)),
+    );
+    expect(
+      (jsonDecode(
+            utf8.decode(bare.findFile('manifest.json')!.content as List<int>),
+          )
           as Map)['resources'],
       isEmpty,
     );
@@ -385,6 +428,9 @@ void main() {
     final decoded = decodeBackupArchive(
       Uint8List.fromList(ZipEncoder().encode(full)),
     );
-    expect((decoded['resourceKinds'] as List).toSet(), BackupResource.values.toSet());
+    expect(
+      (decoded['resourceKinds'] as List).toSet(),
+      BackupResource.values.toSet(),
+    );
   });
 }

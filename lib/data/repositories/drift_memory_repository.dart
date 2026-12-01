@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/repositories/memory_repository.dart';
 import '../local/app_database.dart';
+import '../local/memory_tombstone.dart';
 import 'drift_repository_support.dart';
 
 /// 记忆条目、主题、别名与版本历史的唯一写入入口；与记录仓储共享数据库连接。
@@ -19,12 +20,15 @@ class DriftMemoryRepository extends DriftRepositorySupport
 
   @override
   Future<String> contextRevision() async {
+    // 彻底清除会删除该条目的版本行，因此遗忘本身改为统计 forgotten 行；
+    // 三项分开计数，任一事件都不会与旧快照重合。
     final row = (await rows(
-      "SELECT (SELECT COUNT(*) FROM memory_versions WHERE change_kind IN ('update','forget')) changes, "
+      "SELECT (SELECT COUNT(*) FROM memory_versions WHERE change_kind='update') changes, "
+      '(SELECT COUNT(*) FROM memory_items WHERE forgotten=1) forgotten, '
       '(SELECT COUNT(*) FROM memory_items WHERE expires_at IS NOT NULL AND expires_at<=?) expired',
       [clock().millisecondsSinceEpoch],
     )).single;
-    return '${row['changes']}:${row['expired']}';
+    return '${row['changes']}:${row['forgotten']}:${row['expired']}';
   }
 
   static const _layerWeight = {
@@ -278,12 +282,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
         final selected = (checked['items'] as List)
             .cast<Map<String, Object?>>();
         final ids = selected.map((item) => item['id'] as String).toList();
-        await _forgetItems(
-          ids,
-          reason: 'user_requested_batch',
-          actor: 'user',
-          operationId: operationId,
-        );
+        await _forgetItems(ids);
         return {
           'status': 'success',
           'operationId': operationId,
@@ -389,7 +388,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
       clauses.add(
         'mi.topic_id IN (SELECT a.topic_id FROM memory_topic_aliases a '
         "WHERE a.normalized_alias LIKE ${_literal(aliasPattern)} ESCAPE '\\' "
-        'OR instr(${_literal(_normalize(keyword).toLowerCase())}, a.normalized_alias)>0)',
+        'OR instr(${_literal(normalizeMemoryContent(keyword).toLowerCase())}, a.normalized_alias)>0)',
       );
       where.add('(${clauses.join(' OR ')})');
     }
@@ -946,19 +945,18 @@ class DriftMemoryRepository extends DriftRepositorySupport
     if (existing != null && existing['forgotten'] == 1) {
       return {'status': 'blocked', 'id': id, 'reason': 'forgotten_memory'};
     }
-    final normalized = _normalize(content);
+    final normalized = normalizeMemoryContent(content);
     if (existing == null) {
+      // 彻底清除后的条目只保留正文哈希，墓碑按哈希比对，不读取也不依赖正文。
+      final tombstoneHash = memoryContentHash(content);
       final forgotten = await rows(
-        'SELECT id,content FROM memory_items WHERE forgotten=1 AND goal_id IS ?',
-        [goal],
+        'SELECT id FROM memory_items WHERE forgotten=1 AND goal_id IS ? AND content_hash=?',
+        [goal, tombstoneHash],
       );
-      final tombstone = forgotten
-          .where((row) => _normalize(row['content'] as String) == normalized)
-          .firstOrNull;
-      if (tombstone != null) {
+      if (forgotten.isNotEmpty) {
         return {
           'status': 'blocked',
-          'id': tombstone['id'],
+          'id': forgotten.first['id'],
           'reason': 'protected_memory',
         };
       }
@@ -998,7 +996,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
         };
       }
       if (existing['forgotten'] == 0 &&
-          _normalize(existing['content'] as String) == normalized &&
+          normalizeMemoryContent(existing['content'] as String) == normalized &&
           existing['layer'] == layer &&
           existing['certainty'] == certainty &&
           existing['expires_at'] == expiresAtMs &&
@@ -1052,7 +1050,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
     final sameContent = live
         .where(
           (row) =>
-              _normalize(row['content'] as String) == normalized &&
+              normalizeMemoryContent(row['content'] as String) == normalized &&
               row['layer'] == layer,
         )
         .firstOrNull;
@@ -1104,14 +1102,16 @@ class DriftMemoryRepository extends DriftRepositorySupport
     required String? goalId,
     required List<String> aliases,
   }) async {
-    final normalized = _normalize(name).toLowerCase();
+    final normalized = normalizeMemoryContent(name).toLowerCase();
     final topics = await rows(
       'SELECT * FROM memory_topics WHERE goal_id IS ?',
       [goalId],
     );
     String? topicId;
     for (final topic in topics) {
-      if (_normalize(topic['canonical_name'] as String).toLowerCase() ==
+      if (normalizeMemoryContent(
+            topic['canonical_name'] as String,
+          ).toLowerCase() ==
           normalized) {
         topicId = topic['id'] as String;
         break;
@@ -1135,7 +1135,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
           .insertOnConflictUpdate(
             MemoryTopicsCompanion.insert(
               id: topicId,
-              canonicalName: _normalize(name),
+              canonicalName: normalizeMemoryContent(name),
               kind: kind,
               goalId: Value(goalId),
               createdAt: clock().millisecondsSinceEpoch,
@@ -1143,8 +1143,8 @@ class DriftMemoryRepository extends DriftRepositorySupport
           );
     }
     final names = {
-      _normalize(name),
-      for (final alias in aliases) _normalize(alias),
+      normalizeMemoryContent(name),
+      for (final alias in aliases) normalizeMemoryContent(alias),
     };
     for (final alias in names) {
       if (alias.isEmpty) continue;
@@ -1297,44 +1297,56 @@ class DriftMemoryRepository extends DriftRepositorySupport
     id,
     {'id': id},
     {'forgotten': true},
-    () => _forgetItems(
-      [id],
-      reason: 'user_forgot',
-      actor: 'user',
-      operationId: operationId,
-    ),
+    () => _forgetItems([id]),
   );
 
-  Future<void> _forgetItems(
-    List<String> ids, {
-    required String reason,
-    required String actor,
-    required String? operationId,
-  }) async {
+  /// 彻底清除：置墓碑、清空正文、删除版本与派生行，并清理仍含正文的回执。
+  /// 整个批次在同一事务内完成；已清除的条目直接跳过，避免把空串重复当成原文。
+  Future<void> _forgetItems(List<String> ids) async {
     final now = clock().millisecondsSinceEpoch;
-    for (final id in ids) {
-      final before = await rows('SELECT * FROM memory_items WHERE id=?', [id]);
-      if (before.isEmpty) continue;
-      await (db.update(db.memoryItems)..where((t) => t.id.equals(id))).write(
-        MemoryItemsCompanion(
-          forgotten: const Value(true),
-          userEdited: const Value(true),
-          updatedAt: Value(now),
-        ),
-      );
-      await _recordVersion(
-        itemId: id,
-        changeKind: 'forget',
-        before: _version(before.single),
-        after: (await rows('SELECT * FROM memory_items WHERE id=?', [
+    await db.transaction(() async {
+      for (final id in ids) {
+        final before = await rows(
+          'SELECT content,forgotten FROM memory_items WHERE id=?',
+          [id],
+        );
+        if (before.isEmpty || before.single['forgotten'] == 1) continue;
+        await _tombstone(
           id,
-        ])).single,
-        reason: reason,
-        actor: actor,
-        operationId: operationId,
-        now: now,
-      );
-    }
+          before.single['content'] as String,
+          now,
+          userEdited: true,
+        );
+      }
+      await scrubMemoryReceipts(db, ids);
+    });
+  }
+
+  /// 唯一清除入口：用户忘记与自动衰减都只留下不含正文的墓碑。
+  Future<void> _tombstone(
+    String id,
+    String content,
+    int now, {
+    required bool userEdited,
+  }) async {
+    await (db.update(db.memoryItems)..where((t) => t.id.equals(id))).write(
+      MemoryItemsCompanion(
+        forgotten: const Value(true),
+        userEdited: Value(userEdited),
+        content: const Value(''),
+        contentHash: Value(memoryContentHash(content)),
+        updatedAt: Value(now),
+      ),
+    );
+    await (db.delete(
+      db.memoryVersions,
+    )..where((t) => t.itemId.equals(id))).go();
+    await (db.delete(
+      db.memoryEpisodes,
+    )..where((t) => t.itemId.equals(id))).go();
+    await (db.delete(
+      db.memoryProcedures,
+    )..where((t) => t.itemId.equals(id))).go();
   }
 
   @override
@@ -1419,7 +1431,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
     'add_episode' => _addDerived(action, operationId, episodic: true),
     'add_procedure' => _addDerived(action, operationId, episodic: false),
     'adjust_item' => _adjustItem(action, operationId),
-    'decay_item' => _decayItem(action, operationId),
+    'decay_item' => _decayItem(action),
     _ => null,
   };
 
@@ -1602,10 +1614,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
     return {'action': 'adjust_item', 'id': id};
   }
 
-  Future<Map<String, Object?>?> _decayItem(
-    Map<String, Object?> action,
-    String? operationId,
-  ) async {
+  Future<Map<String, Object?>?> _decayItem(Map<String, Object?> action) async {
     final id = action['id'] as String?;
     if (id == null) return null;
     final item = (await rows('SELECT * FROM memory_items WHERE id=?', [
@@ -1623,20 +1632,9 @@ class DriftMemoryRepository extends DriftRepositorySupport
         const Duration(days: 90).inMilliseconds) {
       return null;
     }
-    await (db.update(db.memoryItems)..where((t) => t.id.equals(id))).write(
-      MemoryItemsCompanion(forgotten: const Value(true), updatedAt: Value(now)),
-    );
-    final after = await rows('SELECT * FROM memory_items WHERE id=?', [id]);
-    await _recordVersion(
-      itemId: id,
-      changeKind: 'decay',
-      before: _version(item),
-      after: after.single,
-      reason: 'decay',
-      actor: 'reflection',
-      operationId: operationId,
-      now: now,
-    );
+    // 自动衰减同样属于“不再保留正文”，与用户忘记共用墓碑规则。
+    await _tombstone(id, item['content'] as String, now, userEdited: false);
+    await scrubMemoryReceipts(db, [id]);
     return {'action': 'decay_item', 'id': id};
   }
 
@@ -1731,7 +1729,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
         aliasPattern,
         aliasPattern,
         aliasPattern,
-        _normalize(keyword).toLowerCase(),
+        normalizeMemoryContent(keyword).toLowerCase(),
       ]);
     }
     final result = await rows(
@@ -1754,9 +1752,6 @@ class DriftMemoryRepository extends DriftRepositorySupport
     }
     return result;
   }
-
-  static String _normalize(String value) =>
-      value.trim().replaceAll(RegExp(r'\s+'), ' ');
 
   static String _summary(String content) {
     final runes = content.runes.toList();

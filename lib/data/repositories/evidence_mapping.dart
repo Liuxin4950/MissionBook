@@ -49,13 +49,15 @@ Future<void> insertEvidence(
           ),
         );
   }
-  await database.into(database.evidenceRecords).insert(
-    payload.copyWith(
-      recordId: Value(
-        sharedAttachment ? null : (existingRecordId ?? item.id),
-      ),
-    ),
-  );
+  await database
+      .into(database.evidenceRecords)
+      .insert(
+        payload.copyWith(
+          recordId: Value(
+            sharedAttachment ? null : (existingRecordId ?? item.id),
+          ),
+        ),
+      );
 }
 
 /// 存储层把稳定文本/UTC 毫秒转换成业务类型，未知值立即报错。

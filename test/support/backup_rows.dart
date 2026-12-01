@@ -10,7 +10,11 @@ import 'package:mission_book/data/local/app_database.dart';
 Map<String, List<Map<String, Object?>>> backupTables(Uint8List bytes) {
   final zip = ZipDecoder().decodeBytes(bytes, verify: true);
   final database =
-      jsonDecode(utf8.decode(zip.findFile(backupDatabaseEntry)!.content as List<int>))
+      jsonDecode(
+            utf8.decode(
+              zip.findFile(backupDatabaseEntry)!.content as List<int>,
+            ),
+          )
           as Map;
   return {
     for (final entry in (database['tables'] as Map).entries)

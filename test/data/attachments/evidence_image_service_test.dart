@@ -210,8 +210,9 @@ void main() {
 
     // 超过 image 包自身尺寸上限时同样明确拒绝，不把原始异常抛给用户。
     await expectLater(
-      service(selection(_oversizedPngHeader(100000, 100000)))
-          .pickAndPrepare('mission-a'),
+      service(
+        selection(_oversizedPngHeader(100000, 100000)),
+      ).pickAndPrepare('mission-a'),
       throwsA(isA<ArgumentError>()),
     );
     expect(await store.listKeys(), isEmpty);
@@ -234,7 +235,14 @@ Uint8List _oversizedPngHeader(int width, int height) {
     8, 2, 0, 0, 0, // 8 位真彩色，无压缩/滤波/隔行
   ];
   return Uint8List.fromList([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
     ...u32(13),
     ...chunk,
     ...u32(getCrc32(chunk)),

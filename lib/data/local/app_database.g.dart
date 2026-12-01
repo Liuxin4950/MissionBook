@@ -10121,6 +10121,17 @@ class $MemoryItemsTable extends MemoryItems
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _contentHashMeta = const VerificationMeta(
+    'contentHash',
+  );
+  @override
+  late final GeneratedColumn<String> contentHash = GeneratedColumn<String>(
+    'content_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _certaintyMeta = const VerificationMeta(
     'certainty',
   );
@@ -10253,6 +10264,7 @@ class $MemoryItemsTable extends MemoryItems
     layer,
     topicId,
     content,
+    contentHash,
     certainty,
     importance,
     createdAt,
@@ -10302,6 +10314,15 @@ class $MemoryItemsTable extends MemoryItems
       );
     } else if (isInserting) {
       context.missing(_contentMeta);
+    }
+    if (data.containsKey('content_hash')) {
+      context.handle(
+        _contentHashMeta,
+        contentHash.isAcceptableOrUnknown(
+          data['content_hash']!,
+          _contentHashMeta,
+        ),
+      );
     }
     if (data.containsKey('certainty')) {
       context.handle(
@@ -10396,6 +10417,10 @@ class $MemoryItemsTable extends MemoryItems
         DriftSqlType.string,
         data['${effectivePrefix}content'],
       )!,
+      contentHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_hash'],
+      ),
       certainty: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}certainty'],
@@ -10450,6 +10475,10 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
   final String layer;
   final String? topicId;
   final String content;
+
+  /// 墓碑哈希：彻底清除后 content 置空，只保留原正文归一化后的 sha256，
+  /// 用于阻止同作用域的同内容被助手立即重新写入。
+  final String? contentHash;
   final String certainty;
   final int importance;
   final int createdAt;
@@ -10465,6 +10494,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
     required this.layer,
     this.topicId,
     required this.content,
+    this.contentHash,
     required this.certainty,
     required this.importance,
     required this.createdAt,
@@ -10485,6 +10515,9 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
       map['topic_id'] = Variable<String>(topicId);
     }
     map['content'] = Variable<String>(content);
+    if (!nullToAbsent || contentHash != null) {
+      map['content_hash'] = Variable<String>(contentHash);
+    }
     map['certainty'] = Variable<String>(certainty);
     map['importance'] = Variable<int>(importance);
     map['created_at'] = Variable<int>(createdAt);
@@ -10512,6 +10545,9 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
           ? const Value.absent()
           : Value(topicId),
       content: Value(content),
+      contentHash: contentHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentHash),
       certainty: Value(certainty),
       importance: Value(importance),
       createdAt: Value(createdAt),
@@ -10541,6 +10577,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
       layer: serializer.fromJson<String>(json['layer']),
       topicId: serializer.fromJson<String?>(json['topicId']),
       content: serializer.fromJson<String>(json['content']),
+      contentHash: serializer.fromJson<String?>(json['contentHash']),
       certainty: serializer.fromJson<String>(json['certainty']),
       importance: serializer.fromJson<int>(json['importance']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
@@ -10561,6 +10598,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
       'layer': serializer.toJson<String>(layer),
       'topicId': serializer.toJson<String?>(topicId),
       'content': serializer.toJson<String>(content),
+      'contentHash': serializer.toJson<String?>(contentHash),
       'certainty': serializer.toJson<String>(certainty),
       'importance': serializer.toJson<int>(importance),
       'createdAt': serializer.toJson<int>(createdAt),
@@ -10579,6 +10617,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
     String? layer,
     Value<String?> topicId = const Value.absent(),
     String? content,
+    Value<String?> contentHash = const Value.absent(),
     String? certainty,
     int? importance,
     int? createdAt,
@@ -10594,6 +10633,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
     layer: layer ?? this.layer,
     topicId: topicId.present ? topicId.value : this.topicId,
     content: content ?? this.content,
+    contentHash: contentHash.present ? contentHash.value : this.contentHash,
     certainty: certainty ?? this.certainty,
     importance: importance ?? this.importance,
     createdAt: createdAt ?? this.createdAt,
@@ -10611,6 +10651,9 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
       layer: data.layer.present ? data.layer.value : this.layer,
       topicId: data.topicId.present ? data.topicId.value : this.topicId,
       content: data.content.present ? data.content.value : this.content,
+      contentHash: data.contentHash.present
+          ? data.contentHash.value
+          : this.contentHash,
       certainty: data.certainty.present ? data.certainty.value : this.certainty,
       importance: data.importance.present
           ? data.importance.value
@@ -10637,6 +10680,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
           ..write('layer: $layer, ')
           ..write('topicId: $topicId, ')
           ..write('content: $content, ')
+          ..write('contentHash: $contentHash, ')
           ..write('certainty: $certainty, ')
           ..write('importance: $importance, ')
           ..write('createdAt: $createdAt, ')
@@ -10657,6 +10701,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
     layer,
     topicId,
     content,
+    contentHash,
     certainty,
     importance,
     createdAt,
@@ -10676,6 +10721,7 @@ class MemoryItemRow extends DataClass implements Insertable<MemoryItemRow> {
           other.layer == this.layer &&
           other.topicId == this.topicId &&
           other.content == this.content &&
+          other.contentHash == this.contentHash &&
           other.certainty == this.certainty &&
           other.importance == this.importance &&
           other.createdAt == this.createdAt &&
@@ -10693,6 +10739,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
   final Value<String> layer;
   final Value<String?> topicId;
   final Value<String> content;
+  final Value<String?> contentHash;
   final Value<String> certainty;
   final Value<int> importance;
   final Value<int> createdAt;
@@ -10709,6 +10756,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
     this.layer = const Value.absent(),
     this.topicId = const Value.absent(),
     this.content = const Value.absent(),
+    this.contentHash = const Value.absent(),
     this.certainty = const Value.absent(),
     this.importance = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -10726,6 +10774,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
     required String layer,
     this.topicId = const Value.absent(),
     required String content,
+    this.contentHash = const Value.absent(),
     required String certainty,
     this.importance = const Value.absent(),
     required int createdAt,
@@ -10749,6 +10798,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
     Expression<String>? layer,
     Expression<String>? topicId,
     Expression<String>? content,
+    Expression<String>? contentHash,
     Expression<String>? certainty,
     Expression<int>? importance,
     Expression<int>? createdAt,
@@ -10766,6 +10816,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
       if (layer != null) 'layer': layer,
       if (topicId != null) 'topic_id': topicId,
       if (content != null) 'content': content,
+      if (contentHash != null) 'content_hash': contentHash,
       if (certainty != null) 'certainty': certainty,
       if (importance != null) 'importance': importance,
       if (createdAt != null) 'created_at': createdAt,
@@ -10785,6 +10836,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
     Value<String>? layer,
     Value<String?>? topicId,
     Value<String>? content,
+    Value<String?>? contentHash,
     Value<String>? certainty,
     Value<int>? importance,
     Value<int>? createdAt,
@@ -10802,6 +10854,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
       layer: layer ?? this.layer,
       topicId: topicId ?? this.topicId,
       content: content ?? this.content,
+      contentHash: contentHash ?? this.contentHash,
       certainty: certainty ?? this.certainty,
       importance: importance ?? this.importance,
       createdAt: createdAt ?? this.createdAt,
@@ -10830,6 +10883,9 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
     }
     if (content.present) {
       map['content'] = Variable<String>(content.value);
+    }
+    if (contentHash.present) {
+      map['content_hash'] = Variable<String>(contentHash.value);
     }
     if (certainty.present) {
       map['certainty'] = Variable<String>(certainty.value);
@@ -10874,6 +10930,7 @@ class MemoryItemsCompanion extends UpdateCompanion<MemoryItemRow> {
           ..write('layer: $layer, ')
           ..write('topicId: $topicId, ')
           ..write('content: $content, ')
+          ..write('contentHash: $contentHash, ')
           ..write('certainty: $certainty, ')
           ..write('importance: $importance, ')
           ..write('createdAt: $createdAt, ')
@@ -22021,6 +22078,7 @@ typedef $$MemoryItemsTableCreateCompanionBuilder =
       required String layer,
       Value<String?> topicId,
       required String content,
+      Value<String?> contentHash,
       required String certainty,
       Value<int> importance,
       required int createdAt,
@@ -22039,6 +22097,7 @@ typedef $$MemoryItemsTableUpdateCompanionBuilder =
       Value<String> layer,
       Value<String?> topicId,
       Value<String> content,
+      Value<String?> contentHash,
       Value<String> certainty,
       Value<int> importance,
       Value<int> createdAt,
@@ -22186,6 +22245,11 @@ class $$MemoryItemsTableFilterComposer
 
   ColumnFilters<String> get content => $composableBuilder(
     column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -22405,6 +22469,11 @@ class $$MemoryItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get certainty => $composableBuilder(
     column: $table.certainty,
     builder: (column) => ColumnOrderings(column),
@@ -22514,6 +22583,11 @@ class $$MemoryItemsTableAnnotationComposer
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get certainty =>
       $composableBuilder(column: $table.certainty, builder: (column) => column);
@@ -22734,6 +22808,7 @@ class $$MemoryItemsTableTableManager
                 Value<String> layer = const Value.absent(),
                 Value<String?> topicId = const Value.absent(),
                 Value<String> content = const Value.absent(),
+                Value<String?> contentHash = const Value.absent(),
                 Value<String> certainty = const Value.absent(),
                 Value<int> importance = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
@@ -22750,6 +22825,7 @@ class $$MemoryItemsTableTableManager
                 layer: layer,
                 topicId: topicId,
                 content: content,
+                contentHash: contentHash,
                 certainty: certainty,
                 importance: importance,
                 createdAt: createdAt,
@@ -22768,6 +22844,7 @@ class $$MemoryItemsTableTableManager
                 required String layer,
                 Value<String?> topicId = const Value.absent(),
                 required String content,
+                Value<String?> contentHash = const Value.absent(),
                 required String certainty,
                 Value<int> importance = const Value.absent(),
                 required int createdAt,
@@ -22784,6 +22861,7 @@ class $$MemoryItemsTableTableManager
                 layer: layer,
                 topicId: topicId,
                 content: content,
+                contentHash: contentHash,
                 certainty: certainty,
                 importance: importance,
                 createdAt: createdAt,

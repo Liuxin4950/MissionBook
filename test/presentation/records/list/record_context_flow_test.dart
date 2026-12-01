@@ -265,10 +265,16 @@ void main() {
     expect(find.text('更喜欢晚上学习'), findsOneWidget);
     await tester.tap(find.byTooltip('忘记记忆'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, '忘记').last);
+    expect(find.text('彻底清除这条记忆？'), findsOneWidget);
+    expect(find.textContaining('版本历史与附加信息一并删除，无法恢复'), findsOneWidget);
+    expect(find.textContaining('已导出的旧备份'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, '彻底清除').last);
     await tester.pumpAndSettle();
     expect(((await memory.query())['items'] as List), isEmpty);
-    expect((await db.select(db.memoryItems).get()).single.forgotten, true);
+    final cleared = (await db.select(db.memoryItems).get()).single;
+    expect(cleared.forgotten, true);
+    expect(cleared.content, isEmpty);
+    expect(cleared.contentHash, isNotNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

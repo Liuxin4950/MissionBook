@@ -59,10 +59,13 @@ class DatabaseBackupRestorer implements BackupRestorer {
   @override
   Future<BackupRestorePlan> prepareRestore(Uint8List bytes) async {
     final payload = await compute(decodeBackupArchive, bytes);
-    if (payload['version'] != database.schemaVersion) {
+    final version = payload['version'] as int;
+    // 只额外接受 v19 备份：行数据先升级到当前结构，再走同一套完整校验。
+    if (version != database.schemaVersion && version != legacyBackupVersion) {
       throw const FormatException('备份数据库版本与当前应用不一致，请使用对应版本导出或恢复');
     }
-    if (payload['schemaFingerprint'] != await schemaFingerprint(database)) {
+    if (payload['schemaFingerprint'] !=
+        await restoreSchemaFingerprint(database, version)) {
       throw const FormatException('备份结构指纹与当前应用不一致，请重新导出备份');
     }
     final rows = (payload['tables'] as Map).map(
@@ -73,6 +76,9 @@ class DatabaseBackupRestorer implements BackupRestorer {
             .toList(),
       ),
     );
+    if (version != database.schemaVersion) {
+      upgradeBackupRows(rows, version);
+    }
     final names = database.allTables
         .map((table) => table.actualTableName)
         .toSet();

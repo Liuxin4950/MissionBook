@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/application/attachments/attachment_coordinator.dart';
@@ -11,6 +12,8 @@ import 'package:mission_book/data/backup/database_backup_service.dart';
 import 'package:mission_book/application/backup/backup_service.dart';
 import 'package:mission_book/data/backup/local_resources_base.dart';
 import 'package:mission_book/data/backup/backup_archive.dart';
+import 'package:mission_book/data/backup/backup_schema.dart';
+import 'package:mission_book/data/local/memory_tombstone.dart';
 import '../support/local_resources_fake.dart';
 import 'package:mission_book/data/local/app_database.dart';
 import 'package:mission_book/data/repositories/drift_mission_repository.dart';
@@ -474,6 +477,109 @@ void main() {
     }
     return Uint8List.fromList(ZipEncoder().encode(changed));
   }
+
+  test('v19 备份恢复时把 forgotten 行升级为墓碑，不把旧正文带回', () async {
+    const legacyContent = '旧备份里仍保留的正文  ';
+    final legacyFingerprint = await restoreSchemaFingerprint(source, 19);
+    final legacy = modifyZip(
+      manifest: (m) {
+        m['databaseVersion'] = 19;
+        m['schemaFingerprint'] = legacyFingerprint;
+      },
+      database: (d) {
+        d['schemaVersion'] = 19;
+        final tables = d['tables'] as Map;
+        for (final raw in tables['memory_items'] as List) {
+          final row = raw as Map<String, Object?>;
+          row.remove('content_hash');
+          if (row['id'] == 'memory') {
+            row['forgotten'] = 1;
+            row['user_edited'] = 1;
+            row['content'] = legacyContent;
+          }
+        }
+        (tables['memory_versions'] as List).add({
+          'id': 'legacy-version',
+          'item_id': 'memory',
+          'change_kind': 'forget',
+          'before_json': jsonEncode({'content': legacyContent}),
+          'after_json': jsonEncode({'content': legacyContent}),
+          'reason': 'user_forgot',
+          'operation_id': null,
+          'actor': 'user',
+          'created_at': 1,
+        });
+        (tables['memory_episodes'] as List).add({
+          'item_id': 'memory',
+          'source_refs_json': '["conversation:session:0"]',
+        });
+        (tables['memory_procedures'] as List).add({
+          'item_id': 'memory',
+          'steps_json': '["旧步骤"]',
+          'trigger_context': '旧触发',
+          'source_refs_json': '[]',
+        });
+        (tables['operation_receipts'] as List).add({
+          'id': 'legacy-selection',
+          'kind': 'memory_selection',
+          'fingerprint': 'legacy',
+          'entity_id': 'conversation',
+          'result_json': jsonEncode({
+            'items': [
+              {'itemId': '1', 'id': 'memory', 'content': legacyContent},
+            ],
+          }),
+          'created_at': 1,
+        });
+      },
+    );
+    final plan = await importer.prepareRestore(legacy);
+    await importer.restore(plan);
+    final restored = (await target.select(target.memoryItems).get()).single;
+    expect(restored.forgotten, true);
+    expect(restored.content, isEmpty);
+    expect(restored.contentHash, memoryContentHash(legacyContent));
+    expect(await target.select(target.memoryVersions).get(), isEmpty);
+    expect(await target.select(target.memoryEpisodes).get(), isEmpty);
+    expect(await target.select(target.memoryProcedures).get(), isEmpty);
+    expect(
+      (await target.select(target.operationReceipts).get()).where(
+        (row) => row.kind.startsWith('memory_'),
+      ),
+      isEmpty,
+    );
+    // 升级后的恢复仍要落成当前结构，后续导出不会再把正文带出。
+    expect(await targetMissions.findAllDetails(), hasLength(2));
+  });
+
+  test('v19 结构指纹与旧导出算法逐字一致', () async {
+    // 用 v19 导出时的原始拼接口径重算，防止重构指纹函数时悄悄改变旧备份兼容性。
+    final tables = [
+      for (final table in source.allTables)
+        '${table.actualTableName}(${table.$columns.map((column) => column.$name).where((name) => !(table.actualTableName == 'memory_items' && name == 'content_hash')).toList()..sort()})',
+    ]..sort();
+    final objects = await source
+        .customSelect(
+          "SELECT type,name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND type IN ('index','trigger') ORDER BY type,name",
+        )
+        .get();
+    final expected = sha256
+        .convert(
+          utf8.encode(
+            jsonEncode({
+              'version': 19,
+              'tables': tables,
+              'objects': [
+                for (final row in objects)
+                  '${row.read<String>('type')}:${row.read<String>('name')}',
+              ],
+            }),
+          ),
+        )
+        .toString();
+    expect(await restoreSchemaFingerprint(source, 19), expected);
+    expect(await schemaFingerprint(source), isNot(expected));
+  });
 
   test('数据不满足当前约束时在准备阶段拒绝，目标零写入且不新增附件', () async {
     final broken = modifyZip(
