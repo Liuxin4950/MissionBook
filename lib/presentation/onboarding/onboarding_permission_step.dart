@@ -134,7 +134,9 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    unawaited(_refresh(fromSystemSettings: _awaitingReturn));
+    final requested = _awaitingReturn ? _current : null;
+    _awaitingReturn = false;
+    unawaited(_refresh(reportUnready: requested));
   }
 
   @override
@@ -147,26 +149,22 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
   AndroidPermissionKind? get _current =>
       _index < _items.length ? _items[_index] : null;
 
-  Future<void> _refresh({bool fromSystemSettings = false}) async {
+  Future<void> _refresh({AndroidPermissionKind? reportUnready}) async {
     final revision = ++_readRevision;
     try {
       final snapshot = await widget.gateway.read();
       if (!mounted || revision != _readRevision) return;
+      final current = _current;
+      final ready = current != null && snapshot.isReady(current);
+      if (ready) _awaitingReturn = false;
       setState(() {
         _snapshot = snapshot;
         _loading = false;
-        _error = null;
+        _error = current != null && current == reportUnready && !ready
+            ? '还没有检测到这项权限，可以重试或暂时跳过。'
+            : null;
       });
-      if (_started) {
-        if (fromSystemSettings && _awaitingReturn) {
-          _awaitingReturn = false;
-          if (_current case final current?
-              when !snapshot.isReady(current) && !_skipped.contains(current)) {
-            setState(() => _error = '还没有检测到这项权限，可以重试或暂时跳过。');
-          }
-        }
-        _advancePastReady();
-      }
+      _advancePastReady();
     } catch (_) {
       if (!mounted || revision != _readRevision) return;
       setState(() {
@@ -184,11 +182,12 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
   }
 
   void _begin() {
-    if (_busy || _loading || _snapshot == null) return;
+    if (_busy || _loading) return;
     if (_selected.isEmpty) {
       unawaited(_finish());
       return;
     }
+    if (_snapshot == null) return;
     final items = _permissionsFor(_selected);
     setState(() {
       _started = true;
@@ -226,17 +225,18 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
       _busy = true;
       _error = null;
     });
-    _awaitingReturn = true;
+    // App usage and notification-channel settings may open an Activity whose
+    // result arrives through the lifecycle rather than the request future.
+    final mayOpenSettings =
+        current == AndroidPermissionKind.usage ||
+        (current == AndroidPermissionKind.notifications &&
+            _snapshot?.notifications == true &&
+            _snapshot?.executionNotifications != true);
+    _awaitingReturn = mayOpenSettings;
     try {
       await widget.gateway.request(current);
-      if (!mounted) return;
-      if (current != AndroidPermissionKind.usage) {
-        await _refresh();
-        if (!mounted) return;
-        if (_snapshot?.isReady(current) != true) {
-          setState(() => _error = '还没有检测到这项权限，可以重试或暂时跳过。');
-        }
-      }
+      if (!mounted || (mayOpenSettings && !_awaitingReturn)) return;
+      await _refresh(reportUnready: mayOpenSettings ? null : current);
     } catch (_) {
       if (mounted) {
         _awaitingReturn = false;
@@ -270,6 +270,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
   void _skipCurrent() {
     final current = _current;
     if (current == null || _busy) return;
+    _awaitingReturn = false;
     setState(() {
       _skipped.add(current);
       _error = null;
@@ -368,6 +369,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
   );
 
   Widget _choices(BuildContext context) => SingleChildScrollView(
+    key: const Key('onboarding-permission-choices'),
     padding: const EdgeInsets.fromLTRB(
       AppMetrics.spaceXxl,
       AppMetrics.spaceXxl,
@@ -405,11 +407,31 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
           const SizedBox(height: AppMetrics.spaceMd),
           const LinearProgressIndicator(),
         ],
-        if (_error case final error?) _errorText(error),
+        if (_error case final error?) ...[
+          _errorText(error),
+          if (_snapshot == null)
+            TextButton.icon(
+              key: const Key('onboarding-permissions-refresh'),
+              onPressed: _busy || _loading
+                  ? null
+                  : () {
+                      setState(() {
+                        _loading = true;
+                        _error = null;
+                      });
+                      unawaited(_refresh());
+                    },
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('重新读取权限'),
+            ),
+        ],
         const SizedBox(height: AppMetrics.spaceXxl),
         FilledButton.icon(
           key: const Key('onboarding-permissions-start'),
-          onPressed: _busy || _loading ? null : _begin,
+          onPressed:
+              _busy || _loading || (_selected.isNotEmpty && _snapshot == null)
+              ? null
+              : _begin,
           icon: const Icon(Icons.arrow_forward_rounded),
           label: Text(_selected.isEmpty ? '进入 MissionBook' : '开启所选功能'),
         ),
@@ -450,6 +472,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
     final number = _index + 1;
     final count = _items.length;
     return SingleChildScrollView(
+      key: ValueKey(current),
       padding: const EdgeInsets.fromLTRB(
         AppMetrics.spaceXxl,
         AppMetrics.spaceXxl,
@@ -504,6 +527,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
   }
 
   Widget _summary(BuildContext context) => SingleChildScrollView(
+    key: const Key('onboarding-permission-summary'),
     padding: const EdgeInsets.fromLTRB(
       AppMetrics.spaceXxl,
       AppMetrics.spaceXxl,
@@ -514,12 +538,12 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Icon(
-          Icons.check_circle_outline_rounded,
+          Icons.fact_check_outlined,
           size: 48,
           color: AppColors.primary,
         ),
         const SizedBox(height: AppMetrics.spaceMd),
-        const Text('权限准备完成', style: AppTypography.pageTitle),
+        const Text('权限设置结果', style: AppTypography.pageTitle),
         const SizedBox(height: AppMetrics.spaceSm),
         Text('之后可以在设置里调整这些功能。', style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: AppMetrics.spaceXxl),
@@ -560,17 +584,17 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
         horizontal: AppMetrics.spaceLg,
       ),
       leading: Icon(
-        skipped || !ready
+        !ready
             ? Icons.remove_circle_outline_rounded
             : Icons.check_circle_outline_rounded,
-        color: skipped || !ready ? AppColors.textSecondary : AppColors.primary,
+        color: ready ? AppColors.primary : AppColors.textSecondary,
       ),
       title: Text(copy.title),
       subtitle: Text(
-        skipped
-            ? '已跳过，可在设置里开启'
-            : ready
+        ready
             ? '已开启'
+            : skipped
+            ? '已跳过，可在设置里开启'
             : '尚未开启，可稍后在设置里处理',
       ),
     );

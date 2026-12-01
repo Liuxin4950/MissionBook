@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:agent_core/agent_core.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -284,5 +286,122 @@ void main() {
     expect((finished as Map)['error'], isNull);
     expect(desktop.stops, 1);
     expect(assistant.draft, isEmpty);
+  });
+
+  test('Android 悬浮发送只注入原生返回的当前应用信息', () async {
+    final model = ScriptedModel([
+      (_) => textResponse('已收到当前应用信息'),
+      (_) => textResponse('当前没有可用的应用信息'),
+    ]);
+    await assistant.close();
+    assistant = AssistantController(
+      sessionStore: DriftSessionStore(database),
+      settingsStore: settings,
+      missions: missions,
+      goals: goals,
+      unifiedReader: DriftUnifiedReader(database),
+      configuration: AgentConfiguration.deepSeek(),
+      modelOverrides: {'deepseek-chat': model, 'deepseek': model},
+    );
+    await assistant.initialize();
+
+    var currentUseAvailable = true;
+    var currentUseReads = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(AssistantWorkspaceBridge.channel, (
+      call,
+    ) async {
+      if (call.method != 'currentUse') return null;
+      currentUseReads++;
+      return currentUseAvailable ? {'app': '便签', 'seconds': 135} : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        AssistantWorkspaceBridge.channel,
+        null,
+      ),
+    );
+    bridge = AssistantWorkspaceBridge(assistant)..install();
+
+    Future<void> send(String text, int expectedRequests) async {
+      final key = assistant.draftKey;
+      final previous = assistant.draft;
+      await dispatch('draft', {'key': key, 'previous': previous, 'text': text});
+      await dispatch('send', {'key': key});
+      for (var attempt = 0; attempt < 200; attempt++) {
+        if (model.requests.length == expectedRequests && !assistant.isBusy) {
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      fail('悬浮消息没有完成模型请求');
+    }
+
+    await send('这个应用里应该怎么做？', 1);
+    expect(currentUseReads, 1);
+    final withUse = model.requests.first.messages
+        .whereType<ContextMessage>()
+        .where((message) => message.source == 'mission_book_foreground_app');
+    expect(withUse, hasLength(1));
+    expect(withUse.single.text, contains('便签'));
+    expect(withUse.single.text, contains('135'));
+
+    currentUseAvailable = false;
+    await send('继续回答', 2);
+    expect(currentUseReads, 2);
+    final withoutUse = model.requests.last.messages
+        .whereType<ContextMessage>()
+        .where((message) => message.source == 'mission_book_foreground_app');
+    expect(withoutUse, isEmpty);
+  });
+
+  test('截图附件在未打开聊天时仍同步到悬浮球，移除后资源点归零', () async {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(AssistantWorkspaceBridge.channel, (
+      call,
+    ) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        AssistantWorkspaceBridge.channel,
+        null,
+      ),
+    );
+    bridge = AssistantWorkspaceBridge(assistant)..install();
+    await pumpEventQueue();
+
+    final ticket = await dispatch('beginCapture', {});
+    expect(ticket, isA<String>());
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+    );
+    expect(
+      await dispatch('capture', {
+        'ticket': ticket,
+        'bytes': Uint8List.fromList(png),
+      }),
+      isTrue,
+    );
+    await pumpEventQueue();
+    final published = calls.where((call) => call.method == 'attachmentState');
+    expect(published, isNotEmpty);
+    expect((published.last.arguments as Map)['count'], 1);
+
+    final snapshot = await dispatchMap('watch', {'compact': false});
+    final image = (snapshot['images'] as List).single as Map;
+    expect(snapshot['attachmentCount'], 1);
+    expect((snapshot['attachments'] as List).single['image'], isTrue);
+    await dispatch('removeImage', {
+      'key': assistant.draftKey,
+      'image': image['id'],
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    final removed = calls.where((call) => call.method == 'attachmentState');
+    expect((removed.last.arguments as Map)['count'], 0);
   });
 }

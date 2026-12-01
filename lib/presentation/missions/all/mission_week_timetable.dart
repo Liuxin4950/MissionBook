@@ -11,6 +11,7 @@ import '../../../domain/entities/mission_phase.dart';
 import '../../widgets/adaptive_sheet.dart';
 import '../../widgets/app_section_card.dart';
 import '../../widgets/app_visibility.dart';
+import '../shared/mission_location_label.dart';
 import '../shared/mission_phase_display.dart';
 import 'timetable_conflicts.dart';
 import 'timetable_layout.dart';
@@ -110,10 +111,12 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(slot.detail.mission.title),
-                  subtitle: Text(
-                    '${slot.detail.mission.location == null ? '' : '📍 ${slot.detail.mission.location}\n'}'
-                    '${slot.timeLabel} · ${phaseLabel(slot.detail.phase, schedule: slot.detail.schedule, now: widget.clock())}'
+                  subtitle: _daySubtitle(
+                    context,
+                    '${phaseLabel(slot.detail.phase, schedule: slot.detail.schedule, now: widget.clock())}'
                     '${slot.conflicts.isNotEmpty ? ' · 计划冲突 ${slot.conflictMinutes.ceil()} 分钟' : ''}',
+                    time: slot.timeLabel,
+                    location: slot.detail.mission.location,
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.pop(context, slot.id),
@@ -126,9 +129,14 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(detail.mission.title),
-                  subtitle: Text(
-                    '${detail.mission.location == null ? '' : '📍 ${detail.mission.location}\n'}'
-                    '${phaseLabel(detail.phase, schedule: detail.schedule, now: widget.clock())}',
+                  subtitle: _daySubtitle(
+                    context,
+                    phaseLabel(
+                      detail.phase,
+                      schedule: detail.schedule,
+                      now: widget.clock(),
+                    ),
+                    location: detail.mission.location,
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.pop(context, detail.mission.id),
@@ -139,6 +147,27 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
       ),
     );
     if (mounted && target != null) widget.onOpen(target);
+  }
+
+  Widget _daySubtitle(
+    BuildContext context,
+    String status, {
+    String? time,
+    String? location,
+  }) {
+    if (location == null) {
+      return Text(time == null ? status : '$time · $status');
+    }
+    final metadata = MissionLocationLabel(
+      location: location,
+      leadingText: time ?? status,
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+    if (time == null) return metadata;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [metadata, Text(status)],
+    );
   }
 
   @override
@@ -521,8 +550,6 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
     final title = multiple
         ? '${block.slots.length}项安排'
         : first.detail.mission.title;
-    final location = multiple ? null : first.detail.mission.location;
-    final titleAndLocation = location == null ? title : '$title\n📍 $location';
     final status = phaseLabel(
       first.detail.phase,
       schedule: first.detail.schedule,
@@ -581,8 +608,8 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                     padding: const EdgeInsets.fromLTRB(4, 2, 2, 2),
                     child: Text(
                       wide
-                          ? '$titleAndLocation\n${multiple ? '点击展开' : first.timeLabel}\n${multiple ? '' : status}'
-                          : titleAndLocation,
+                          ? '$title\n${multiple ? '点击展开' : '${first.timeLabel}\n$status'}'
+                          : title,
                       maxLines: titleLines,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelSmall,

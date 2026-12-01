@@ -15,6 +15,7 @@ import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_page.dart';
 import 'package:mission_book/presentation/onboarding/onboarding_scene.dart';
 import 'package:mission_book/presentation/onboarding/android_permission_gateway.dart';
+import 'package:mission_book/presentation/onboarding/android_permission_setup_sheet.dart';
 import 'package:mission_book/presentation/widgets/detail_pane.dart';
 
 import '../../support/me_fakes.dart';
@@ -98,16 +99,23 @@ class _FakePermissionGateway implements AndroidPermissionGateway {
     overlayEnabled: false,
     usageEnabled: false,
     usageGranted: false,
+    usagePaused: false,
   );
   final requests = <AndroidPermissionKind>[];
   var grantRequests = true;
+  var readFails = false;
+  var requestFails = false;
 
   @override
-  Future<AndroidPermissionSnapshot> read() async => snapshot;
+  Future<AndroidPermissionSnapshot> read() async {
+    if (readFails) throw StateError('permission channel unavailable');
+    return snapshot;
+  }
 
   @override
   Future<void> request(AndroidPermissionKind kind) async {
     requests.add(kind);
+    if (requestFails) throw StateError('permission request failed');
     if (!grantRequests) return;
     snapshot = switch (kind) {
       AndroidPermissionKind.notifications => AndroidPermissionSnapshot(
@@ -141,6 +149,7 @@ class _FakePermissionGateway implements AndroidPermissionGateway {
         overlayEnabled: snapshot.overlayEnabled,
         usageEnabled: true,
         usageGranted: true,
+        usagePaused: false,
       ),
     };
   }
@@ -314,10 +323,96 @@ void main() {
     expect(find.text('让固定任务提醒更准'), findsOneWidget);
     await tester.tap(find.byKey(const Key('onboarding-permission-skip-item')));
     await tester.pumpAndSettle();
-    expect(find.text('权限准备完成'), findsOneWidget);
+    expect(find.text('权限设置结果'), findsOneWidget);
+    expect(find.text('已跳过，可在设置里开启'), findsOneWidget);
     await tester.tap(find.byKey(const Key('onboarding-permissions-finish')));
     await tester.pumpAndSettle();
     expect(finishes, 1);
+  });
+
+  testWidgets('权限读取失败时可重试，已选功能后续可以继续', (tester) async {
+    _size(tester, const Size(390, 844));
+    final gateway = _FakePermissionGateway()..readFails = true;
+    await _open(
+      tester,
+      permissionGateway: gateway,
+      permissionSetupPending: true,
+    );
+    await tester.tap(find.byKey(const Key('permission-feature-reminders')));
+    await tester.pumpAndSettle();
+    final start = find.byKey(const Key('onboarding-permissions-start'));
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.text('暂时无法读取系统权限，请重试。'), findsOneWidget);
+
+    gateway.readFails = false;
+    await tester.tap(find.byKey(const Key('onboarding-permissions-refresh')));
+    await tester.pumpAndSettle();
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(find.text('允许任务通知'), findsOneWidget);
+    expect(gateway.requests, isEmpty);
+  });
+
+  testWidgets('设置权限面板显示读取和授权失败，并允许重新读取', (tester) async {
+    _size(tester, const Size(390, 844));
+    final gateway = _FakePermissionGateway()
+      ..readFails = true
+      ..requestFails = true;
+    await _open(
+      tester,
+      home: Scaffold(body: AndroidPermissionSetupSheet(gateway: gateway)),
+    );
+    expect(find.text('无法读取系统权限，请重新读取。'), findsOneWidget);
+    expect(find.text('正在读取'), findsNothing);
+
+    gateway.readFails = false;
+    final reload = find.text('重新读取');
+    await tester.ensureVisible(reload);
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    final request = find.text('授权');
+    await tester.ensureVisible(request);
+    await tester.tap(request);
+    await tester.pumpAndSettle();
+    expect(gateway.requests, [AndroidPermissionKind.notifications]);
+    expect(find.text('权限操作未完成，请重试。'), findsOneWidget);
+    expect(find.text('尚未允许'), findsOneWidget);
+  });
+
+  testWidgets('已获系统权限的应用感知可直接恢复，短屏进入新步骤时从顶部显示', (tester) async {
+    _size(tester, const Size(320, 420));
+    final gateway = _FakePermissionGateway()
+      ..snapshot = const AndroidPermissionSnapshot(
+        usageEnabled: true,
+        usageGranted: true,
+        usagePaused: true,
+      );
+    await _open(
+      tester,
+      permissionGateway: gateway,
+      permissionSetupPending: true,
+      scale: 2,
+    );
+    final feature = find.byKey(const Key('permission-feature-appAwareness'));
+    await tester.ensureVisible(feature);
+    await tester.tap(feature);
+    await tester.pumpAndSettle();
+    final start = find.byKey(const Key('onboarding-permissions-start'));
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+
+    final title = find.text('开启应用感知');
+    final viewport = find.byKey(const ValueKey(AndroidPermissionKind.usage));
+    expect(tester.getRect(viewport).contains(tester.getCenter(title)), isTrue);
+    final open = find.byKey(const Key('onboarding-permission-open'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(gateway.requests, [AndroidPermissionKind.usage]);
+    expect(find.text('权限设置结果'), findsOneWidget);
+    expect(find.text('已开启'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('用户拒绝权限后保留当前项并可以跳过', (tester) async {

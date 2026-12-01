@@ -272,8 +272,8 @@ String _missionSemanticsLabel(display.TodayMissionItem item) {
   final parts = [
     item.isFixed ? item.startTime : '自选时间',
     item.title,
-    if (item.location case final location?) '地点：$location',
     item.durationLabel,
+    if (item.location case final location?) '地点：$location',
     if (item.timeZoneLabel != null) item.timeZoneLabel!,
     if (!item.isCancelled && item.phase == MissionPhase.notStarted)
       phaseLabel(item.phase),

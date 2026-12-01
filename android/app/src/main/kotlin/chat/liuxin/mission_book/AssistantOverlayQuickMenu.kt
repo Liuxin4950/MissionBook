@@ -48,25 +48,36 @@ internal class AssistantOverlayQuickMenu(
     private val onClose: () -> Unit,
     private val usageTitle: () -> String,
 ) : FrameLayout(context) {
+    private var showingMore = false
+
     init {
         layoutDirection = LAYOUT_DIRECTION_LTR
         showPrimary()
     }
 
     private fun showPrimary() {
+        showingMore = false
         removeAllViews()
         primaryActions.forEach { action -> addItem(titleFor(action), iconFor(action), handlerFor(action)) }
     }
 
     fun showMoreActions(animate: Boolean = true) {
+        showingMore = true
         removeAllViews()
         moreActions.forEach { action ->
             addItem(titleFor(action), iconFor(action), handlerFor(action), animate,
-                description = if (action == QuickMenuAction.Close) "关闭悬浮球" else titleFor(action))
+                description = if (action == QuickMenuAction.Close) "关闭悬浮球" else descriptionFor(action))
         }
     }
 
+    fun refresh() {
+        if (showingMore) showMoreActions(animate = false) else showPrimary()
+    }
+
     private fun titleFor(action: QuickMenuAction): String =
+        action.label
+
+    private fun descriptionFor(action: QuickMenuAction): String =
         if (action == QuickMenuAction.Usage) usageTitle() else action.label
 
     private fun iconFor(action: QuickMenuAction): Int = when (action) {

@@ -75,33 +75,51 @@ Rect _rect(WidgetTester tester, Key key) => tester.getRect(find.byKey(key));
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  testWidgets('固定日程地点独立显示，长地点省略且读屏保留全文', (tester) async {
-    final location = List.filled(30, '第二教学楼 A203 ').join();
-    await pumpScheduleRows(
-      tester,
-      width: 260,
-      scale: 1.8,
-      now: DateTime.utc(2026, 10, 21),
-      missions: [
-        example('课程', fixed: true, location: location),
-        example('无地点', fixed: true),
-      ],
-    );
-    final text = tester.widget<Text>(
-      find.byKey(const ValueKey('schedule-location-课程')),
-    );
-    expect(text.data, '📍 $location');
-    expect(text.maxLines, 1);
-    expect(text.overflow, TextOverflow.ellipsis);
-    expect(find.byKey(const ValueKey('schedule-location-无地点')), findsNothing);
-    final semantics = tester.ensureSemantics();
-    expect(
-      find.bySemanticsLabel(RegExp('地点：${RegExp.escape(location)}')),
-      findsOneWidget,
-    );
-    semantics.dispose();
-    expect(tester.takeException(), isNull);
-  });
+  for (final (width, scale) in [(320.0, 1.0), (390.0, 2.0)]) {
+    testWidgets('固定日程 $width 宽、$scale 字号让长地点接在时段后面', (tester) async {
+      final location = List.filled(20, '第二教学楼 A203').join(' ');
+      await pumpScheduleRows(
+        tester,
+        width: width,
+        scale: scale,
+        now: DateTime.utc(2026, 10, 21),
+        missions: [
+          example('课程', fixed: true, location: location),
+          example('无地点', fixed: true),
+        ],
+      );
+      final address = find.byKey(const ValueKey('schedule-location-课程'));
+      final pin = find.descendant(
+        of: address,
+        matching: find.byIcon(Icons.place_outlined),
+      );
+      expect(pin, findsOneWidget);
+      final text = tester.widget<Text>(
+        find.descendant(of: address, matching: find.byType(Text)).first,
+      );
+      expect(text.textSpan?.toPlainText(includePlaceholders: false), location);
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      final time = _rect(tester, const ValueKey('schedule-meta-课程'));
+      final pinRect = tester.getRect(pin);
+      final status = _rect(tester, const ValueKey('schedule-status-课程'));
+      expect(pinRect.left, greaterThan(time.right));
+      expect(pinRect.center.dy, closeTo(time.center.dy, 2));
+      if (status.top < time.bottom) {
+        expect(tester.getRect(address).right, lessThanOrEqualTo(status.left));
+      }
+      expect(find.byKey(const ValueKey('schedule-location-无地点')), findsNothing);
+      final semantics = tester.ensureSemantics();
+      expect(
+        find.bySemanticsLabel(
+          RegExp('09:00–09:20，地点：${RegExp.escape(location)}'),
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('日程在失去输入焦点但仍可见时跨越计划边界继续刷新', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);

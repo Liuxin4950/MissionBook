@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/app_motion.dart';
 import '../../domain/entities/mission_phase.dart';
+import '../missions/shared/mission_location_label.dart';
 import '../missions/shared/mission_phase_display.dart';
 import '../widgets/app_animated_size.dart';
 import '../widgets/app_section_card.dart';
@@ -142,10 +143,7 @@ class _ScheduleSectionState extends State<ScheduleSection>
         titleHeight +
         metaHeight +
         AppMetrics.spaceSm * 2 +
-        AppMetrics.strokeThin +
-        (widget.items.any((item) => item.location != null)
-            ? metaHeight + AppMetrics.spaceXs
-            : 0);
+        AppMetrics.strokeThin;
     final visibleHeight =
         widget.visibleHeight ?? MediaQuery.sizeOf(context).height;
     return ((visibleHeight * .4 - 96) / rowExtent).floor().clamp(2, 4);
@@ -356,14 +354,15 @@ class ScheduleMissionRow extends StatelessWidget {
     // 计划时段只是排期；有执行事实后优先呈现真实执行阶段。
     final status = display.scheduleRowStatus(item, now);
     final remaining = display.plannedTimeSlotRemainingMinutes(item, now);
+    final remainingLabel = '计划剩余 $remaining 分钟';
     final label = [
-      item.startTime,
       item.title,
+      display.scheduleTimeRangeLabel(item),
       if (item.location case final location?) '地点：$location',
       '计划 ${item.plannedDurationMinutes} 分钟',
       if (item.timeZoneLabel != null) item.timeZoneLabel!,
       status,
-      if (current) '剩余 $remaining 分钟',
+      if (current) remainingLabel,
     ].join('，');
     final titleLineHeight = _lineHeight(
       titleStyle,
@@ -500,16 +499,6 @@ class ScheduleMissionRow extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (item.location case final location?) ...[
-                                Text(
-                                  '📍 $location',
-                                  key: ValueKey('schedule-location-${item.id}'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: metaStyle,
-                                ),
-                                const SizedBox(height: AppMetrics.spaceXs),
-                              ],
                               _ScheduleMetadata(
                                 item: item,
                                 status: status,
@@ -524,7 +513,7 @@ class ScheduleMissionRow extends StatelessWidget {
                                     item,
                                     now,
                                   ),
-                                  remainingLabel: '计划剩余 $remaining 分钟',
+                                  remainingLabel: remainingLabel,
                                   style: metaStyle,
                                 ),
                               ],
@@ -561,20 +550,10 @@ class _ScheduleMetadata extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final time = display.scheduleTimeRangeLabel(item);
-    final timeGroup = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(time, key: ValueKey('schedule-meta-${item.id}'), style: metaStyle),
-        if (item.timeZoneLabel case final zone?) ...[
-          const SizedBox(height: AppMetrics.spaceXs),
-          Text(
-            zone,
-            key: ValueKey('schedule-timezone-${item.id}'),
-            style: metaStyle,
-          ),
-        ],
-      ],
+    final timeLabel = Text(
+      time,
+      key: ValueKey('schedule-meta-${item.id}'),
+      style: metaStyle,
     );
     final statusGroup = Wrap(
       alignment: WrapAlignment.end,
@@ -594,14 +573,58 @@ class _ScheduleMetadata extends StatelessWidget {
       builder: (context, box) {
         final timeWidth = _singleLineWidth(context, time, metaStyle);
         final statusWidth = _singleLineWidth(context, status, statusStyle);
+        final location = item.location;
         const gap = AppMetrics.spaceSm;
-        if (timeWidth + gap + statusWidth <= box.maxWidth) {
+        // Give the pin and at least one scaled character room before keeping
+        // the status on this line. The address uses the remaining width.
+        final locationMinWidth = location == null
+            ? 0.0
+            : gap +
+                  AppMetrics.iconSm +
+                  AppMetrics.spaceXs +
+                  MediaQuery.textScalerOf(context).scale(metaStyle.fontSize!);
+        final inlineStatus =
+            timeWidth + locationMinWidth + gap + statusWidth <= box.maxWidth;
+        final timeGroupWidth =
+            box.maxWidth - (inlineStatus ? gap + statusWidth : 0);
+        final timeGroup = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (location != null &&
+                timeWidth + locationMinWidth <= timeGroupWidth)
+              Row(
+                children: [
+                  SizedBox(width: timeWidth, child: timeLabel),
+                  const SizedBox(width: gap),
+                  Flexible(
+                    child: MissionLocationLabel(
+                      key: ValueKey('schedule-location-${item.id}'),
+                      location: location,
+                      style: metaStyle,
+                    ),
+                  ),
+                ],
+              )
+            else
+              timeLabel,
+            if (item.timeZoneLabel case final zone?) ...[
+              const SizedBox(height: AppMetrics.spaceXs),
+              Text(
+                zone,
+                key: ValueKey('schedule-timezone-${item.id}'),
+                style: metaStyle,
+              ),
+            ],
+          ],
+        );
+        if (inlineStatus) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: timeWidth, child: timeGroup),
+              Expanded(child: timeGroup),
               const SizedBox(width: gap),
-              Expanded(child: statusGroup),
+              SizedBox(width: statusWidth, child: statusGroup),
             ],
           );
         }

@@ -472,7 +472,7 @@ void main() {
     await tester.tap(find.byTooltip('搜索设置说明'));
     await tester.pumpAndSettle();
     expect(find.textContaining('搜索词会发送给 Tavily'), findsOneWidget);
-    expect(find.textContaining('网页读取请求会发送给目标网站'), findsOneWidget);
+    expect(find.textContaining('网页读取会访问目标网站'), findsOneWidget);
     await close(tester);
   });
 

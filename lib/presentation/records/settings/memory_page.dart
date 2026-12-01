@@ -257,7 +257,7 @@ class _MemoryPageState extends State<MemoryPage> {
           onPressed: () => showAppInfoSheet(
             context,
             'AI 日记本',
-            '这里保存助手记住的偏好、事实、约束和未验证观察。每轮从有界候选中按相关性与预算选择全局记忆；引用目标时也可选择该目标的记忆，话题命中优先，不保证每条都载入。观察区明确标注不是事实。你可以检查来源、更正或忘记。过期内容不再自动载入；任务进度仍从任务事实与目标摘要读取。',
+            '保存助手的偏好、事实、约束和观察。未验证观察会标注，过期内容不再自动载入。可查看来源、更正或忘记。',
           ),
         ),
         FutureBuilder<Map<String, Object?>>(

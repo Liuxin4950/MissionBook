@@ -155,8 +155,8 @@ void main() {
     await open(tester);
     await tester.tap(find.byTooltip('日记本说明'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('每轮从有界候选中'), findsOneWidget);
-    Navigator.of(tester.element(find.textContaining('每轮从有界候选中'))).pop();
+    expect(find.textContaining('保存助手的偏好、事实'), findsOneWidget);
+    Navigator.of(tester.element(find.textContaining('保存助手的偏好、事实'))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加记忆'));
     await tester.pumpAndSettle();

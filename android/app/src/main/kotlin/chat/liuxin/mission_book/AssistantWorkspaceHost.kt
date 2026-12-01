@@ -15,9 +15,18 @@ internal object AssistantWorkspaceHost {
     private var bridge: MethodChannel? = null
     private var lifecycle: MethodChannel? = null
     private var closing = false
+    private var latestAttachmentState: Map<*, *>? = null
     var generation: Int? = null
         private set
     var onState: ((Map<*, *>) -> Unit)? = null
+    var onAttachmentState: ((Map<*, *>) -> Unit)? = null
+        set(value) {
+            field = value
+            val state = latestAttachmentState
+            if (value != null && state != null && state["generation"] == generation) {
+                value(state)
+            }
+        }
     var onReady: (() -> Unit)? = null
     var onUnavailable: (() -> Unit)? = null
     var onError: ((String) -> Unit)? = null
@@ -37,14 +46,22 @@ internal object AssistantWorkspaceHost {
                 when (call.method) {
                     "ready" -> if (!closing) {
                         generation = call.arguments as? Int
+                        latestAttachmentState = null
                         if (generation != null) onReady?.invoke()
                     }
                     "unavailable" -> if (generation == call.arguments) {
                         generation = null
+                        latestAttachmentState = null
                         onUnavailable?.invoke()
                     }
                     "state" -> (call.arguments as? Map<*, *>)?.let {
                         if (it["generation"] == generation) onState?.invoke(it)
+                    }
+                    "attachmentState" -> (call.arguments as? Map<*, *>)?.let {
+                        if (it["generation"] == generation) {
+                            latestAttachmentState = it
+                            onAttachmentState?.invoke(it)
+                        }
                     }
                     "error" -> if (!closing) (call.arguments as? String)?.let { onError?.invoke(it) }
                     "verifyObservation" -> {
@@ -87,6 +104,7 @@ internal object AssistantWorkspaceHost {
         if (clients.isNotEmpty() || closing) return@Runnable
         closing = true
         generation = null
+        latestAttachmentState = null
         onUnavailable?.invoke()
         lifecycle?.invokeMethod("close", null, object : MethodChannel.Result {
             override fun success(result: Any?) = finishedClose(owner)
@@ -102,6 +120,7 @@ internal object AssistantWorkspaceHost {
             lifecycle?.invokeMethod("open", null)
         } else {
             generation = null
+            latestAttachmentState = null
             bridge?.setMethodCallHandler(null)
             bridge = null
             lifecycle = null

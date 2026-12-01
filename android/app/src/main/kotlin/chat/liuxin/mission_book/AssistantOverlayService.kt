@@ -10,6 +10,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.graphics.PixelFormat
@@ -17,6 +18,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
@@ -101,6 +103,9 @@ class AssistantOverlayService : Service() {
     private val windowType get() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
     private var windowManager: WindowManager? = null
     private var bubble: FrameLayout? = null
+    private var attachmentIndicator: LinearLayout? = null
+    private var attachmentIndicatorParams: WindowManager.LayoutParams? = null
+    private var pendingAttachmentCount = 0
     private var captureHint: TextView? = null
     private var menu: View? = null
     private var docked = false
@@ -153,13 +158,24 @@ class AssistantOverlayService : Service() {
         active = this
         AssistantWorkspaceHost.acquire(this, workspaceLease)
         AssistantWorkspaceHost.onReady = { (menu as? AssistantOverlayPanel)?.let(::loadPanel) }
-        AssistantWorkspaceHost.onState = { (menu as? AssistantOverlayPanel)?.render(it) }
+        AssistantWorkspaceHost.onState = { state ->
+            (menu as? AssistantOverlayPanel)?.render(state)
+            updateAttachmentIndicator(
+                (state["attachmentCount"] as? Int)
+                    ?: (state["images"] as? List<*>)?.size
+                    ?: 0,
+            )
+        }
+        AssistantWorkspaceHost.onAttachmentState = { state ->
+            updateAttachmentIndicator(state["count"] as? Int ?: 0)
+        }
         AssistantWorkspaceHost.onError = { (menu as? AssistantOverlayPanel)?.showError(it) }
         AssistantWorkspaceHost.onUnavailable = {
             takingCapture = false
             capture = null
             voiceTicket = null
             latestNotice = null
+            updateAttachmentIndicator(0)
             removeMenu()
             showBubble()
         }
@@ -186,6 +202,12 @@ class AssistantOverlayService : Service() {
                 closeOverlay()
                 return START_NOT_STICKY
             }
+            ACTION_SHOW -> {
+                if (bubble == null) showBubble()
+                else if (menu is AssistantOverlayQuickMenu) {
+                    (menu as AssistantOverlayQuickMenu).refresh()
+                }
+            }
             else -> showBubble()
         }
         return START_STICKY
@@ -209,7 +231,8 @@ class AssistantOverlayService : Service() {
                 setStroke(dp(1), AssistantNativeTheme.hairline)
             }
             elevation = dp(4).toFloat()
-            clipToOutline = true
+            clipChildren = false
+            clipToOutline = false
             contentDescription = "$name，AI 助手"
             isClickable = true
         }
@@ -286,6 +309,7 @@ class AssistantOverlayService : Service() {
                         }
                         clampBall(layout, bounds)
                         windowManager?.updateViewLayout(view, layout)
+                        positionAttachmentIndicator()
                     }
                     true
                 }
@@ -303,18 +327,21 @@ class AssistantOverlayService : Service() {
                             clampBall(layout, bounds)
                             renderDock(label)
                             windowManager?.updateViewLayout(view, layout)
+                            positionAttachmentIndicator()
                         }
                         positionX = layout.x
                         positionY = layout.y
                     }
                     positionX = layout.x
                     positionY = layout.y
+                    positionAttachmentIndicator()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     // 取消手势只保留位置，不误开菜单或触发吸边。
                     positionX = layout.x
                     positionY = layout.y
+                    positionAttachmentIndicator()
                     true
                 }
                 else -> true
@@ -324,9 +351,11 @@ class AssistantOverlayService : Service() {
             if (menu == null) showMenu(layout) else removeMenu()
         }
         renderDock(label)
+        updateAttachmentIndicator(pendingAttachmentCount)
         try {
             windowManager?.addView(label, layout)
             bubble = label
+            updateAttachmentIndicator(pendingAttachmentCount)
         } catch (error: Exception) {
             bubble = null
             reportOverlayFailure("无法显示助手悬浮入口", error)
@@ -660,18 +689,19 @@ class AssistantOverlayService : Service() {
     private fun openUsageSettings() {
         try {
             startActivity(
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                Intent(this, AssistantUsageAccessActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (error: Exception) {
-            reportOverlayFailure("无法打开应用使用情况设置", error)
+            Log.e(TAG, "无法打开应用使用情况设置", error)
+            Toast.makeText(this, "无法打开应用使用情况设置", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun usageTitle(): String {
         val status = AssistantUsageMonitorService.status(this)
         return when {
-            status["enabled"] != true -> "开启感知"
+            status["enabled"] != true -> "未开启"
             status["paused"] == true -> "已暂停"
             status["granted"] != true -> "待授权"
             status["running"] == true -> "监督中"
@@ -683,7 +713,8 @@ class AssistantOverlayService : Service() {
         val status = AssistantUsageMonitorService.status(this)
         if (status["enabled"] != true) {
             AssistantUsageMonitorService.configure(this, mapOf("enabled" to true))
-            openUsageSettings()
+            if (status["granted"] != true) openUsageSettings()
+            (menu as? AssistantOverlayQuickMenu)?.refresh()
             return
         }
         if (status["granted"] != true) {
@@ -691,7 +722,114 @@ class AssistantOverlayService : Service() {
             return
         }
         AssistantUsageMonitorService.configure(this, mapOf("paused" to (status["paused"] != true)))
-        (menu as? AssistantOverlayQuickMenu)?.showMoreActions(animate = false)
+        (menu as? AssistantOverlayQuickMenu)?.refresh()
+    }
+
+    /** 悬浮球旁的资源点代表当前草稿中仍未发送的附件数量。 */
+    private fun updateAttachmentIndicator(count: Int) {
+        pendingAttachmentCount = count.coerceAtLeast(0)
+        if (pendingAttachmentCount <= 0 || bubble == null) {
+            removeAttachmentIndicator()
+            return
+        }
+        val indicator = attachmentIndicator ?: createAttachmentIndicator().also {
+            attachmentIndicator = it
+            try {
+                windowManager?.addView(it, attachmentIndicatorParams)
+            } catch (error: Exception) {
+                Log.w(TAG, "无法显示附件资源点", error)
+                attachmentIndicator = null
+                attachmentIndicatorParams = null
+                return
+            }
+        }
+        val countLabel = indicator.getChildAt(1) as? TextView
+        countLabel?.text = if (pendingAttachmentCount > 9) "9+" else pendingAttachmentCount.toString()
+        indicator.contentDescription = "待发送附件 $pendingAttachmentCount 个，点按打开悬浮聊天"
+        positionAttachmentIndicator()
+        val name = getSharedPreferences(PREFS, MODE_PRIVATE).getString("persona_name", "书祺") ?: "书祺"
+        bubble?.contentDescription = if (pendingAttachmentCount > 0) {
+            "$name，AI 助手，待发送附件 $pendingAttachmentCount 个"
+        } else "$name，AI 助手"
+    }
+
+    private fun createAttachmentIndicator(): LinearLayout {
+        val indicator = LinearLayout(overlayContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            background = AssistantNativeTheme.clickableSurface(
+                overlayContext,
+                AssistantNativeTheme.primarySoft,
+                AssistantNativeTheme.radiusXxl,
+            )
+            elevation = dp(3).toFloat()
+            setPadding(dp(5), 0, dp(5), 0)
+            setOnClickListener { if (pendingAttachmentCount > 0) openChat() }
+        }
+        indicator.addView(ImageView(overlayContext).apply {
+            setImageResource(R.drawable.assistant_attachment)
+            imageTintList = ColorStateList.valueOf(AssistantNativeTheme.primary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(15), dp(15)))
+        indicator.addView(TextView(overlayContext).apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(AssistantNativeTheme.primary)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(2) })
+        val width = dp(36)
+        val height = dp(24)
+        attachmentIndicatorParams = WindowManager.LayoutParams(
+            width,
+            height,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply { useScreenCoordinates(this) }
+        return indicator
+    }
+
+    private fun positionAttachmentIndicator() {
+        val indicator = attachmentIndicator ?: return
+        val params = attachmentIndicatorParams ?: return
+        val ball = bubble?.layoutParams as? WindowManager.LayoutParams ?: return
+        if (pendingAttachmentCount <= 0) {
+            removeAttachmentIndicator()
+            return
+        }
+        val frame = safeFrame()
+        val gap = dp(5)
+        val centeredX = ball.x + (ball.width - params.width) / 2
+        var x = centeredX
+        var y = ball.y - params.height - gap
+        if (y < frame.top) y = ball.y + ball.height + gap
+        x = x.coerceIn(frame.left, maxOf(frame.left, frame.right - params.width))
+        y = y.coerceIn(frame.top, maxOf(frame.top, frame.bottom - params.height))
+        params.x = x
+        params.y = y
+        try {
+            windowManager?.updateViewLayout(indicator, params)
+        } catch (_: Exception) {
+            removeAttachmentIndicator()
+        }
+    }
+
+    private fun removeAttachmentIndicator() {
+        attachmentIndicator?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) { }
+        }
+        attachmentIndicator = null
+        attachmentIndicatorParams = null
+    }
+
+    private fun refreshUsageViews() {
+        (menu as? AssistantOverlayQuickMenu)?.refresh()
+        (menu as? AssistantOverlayPanel)?.refreshUsageStatus()
     }
 
     private fun startCapture(origin: CaptureOrigin) {
@@ -916,6 +1054,7 @@ class AssistantOverlayService : Service() {
 
     private fun removeBubble() {
         removeCaptureHint()
+        removeAttachmentIndicator()
         removeMenu()
         bubble?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
@@ -944,6 +1083,7 @@ class AssistantOverlayService : Service() {
             active = null
             AssistantWorkspaceHost.onReady = null
             AssistantWorkspaceHost.onState = null
+            AssistantWorkspaceHost.onAttachmentState = null
             AssistantWorkspaceHost.onUnavailable = null
             AssistantWorkspaceHost.onError = null
         }
@@ -957,6 +1097,10 @@ class AssistantOverlayService : Service() {
 
     companion object {
         private var active: AssistantOverlayService? = null
+
+        internal fun refreshPermissionState() {
+            active?.refreshUsageViews()
+        }
 
         internal fun showNotice(notice: Map<*, *>): Boolean {
             val service = active ?: return false

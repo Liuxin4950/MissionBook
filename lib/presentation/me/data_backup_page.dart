@@ -41,12 +41,12 @@ class DataBackupPage extends StatelessWidget {
                     const AppSectionHeader('完整本地备份'),
                     const SizedBox(height: AppMetrics.spaceMd),
                     Text(
-                      '包含任务、目标、记录、正式材料原件、长期记忆和已保存的助手会话。',
+                      '任务、目标、记录、材料、记忆与助手会话',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                     const SizedBox(height: AppMetrics.spaceSm),
                     Text(
-                      '导出前可选择是否带走 API Key 与助手设置、本机资料与偏好、离线语音模型。恢复时包内存在的资源会一并写回，未包含的类别保留当前设备值。',
+                      '可选助手设置（含 API Key）、个人偏好和语音模型；未选项保留本机值。',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],

@@ -57,6 +57,10 @@
             android:taskAffinity="${applicationId}.voice"
             android:excludeFromRecents="true"
             android:theme="@style/AssistantCaptureTheme" />
+        <activity android:name=".AssistantUsageAccessActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/AssistantCaptureTheme" />
         <service android:name=".PlannedExecutionService" android:exported="false"
             android:foregroundServiceType="shortService" />
         <service android:name=".AssistantOverlayService" android:exported="false"

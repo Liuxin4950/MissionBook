@@ -31,6 +31,7 @@
 | [planned_mission_background.dart](../../../../lib/planned_mission_background.dart) | Android 后台引擎装配入口 |
 | [app.dart](../../../../lib/app.dart) | 冷启动品牌页、外部通知/任务入口分流和工作区装配 |
 | [android_permission_gateway.dart](../../../../lib/presentation/onboarding/android_permission_gateway.dart) | 查询 Android 权限事实并发起对应系统授权操作 |
+| [AssistantUsageAccessActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageAccessActivity.kt) | 承接应用感知 Usage Access 系统设置往返，返回后重读权限并刷新悬浮状态 |
 | [onboarding_permission_step.dart](../../../../lib/presentation/onboarding/onboarding_permission_step.dart) | 首次引导的功能选择、逐项授权、状态回读与结果汇总 |
 | [android_permission_setup_sheet.dart](../../../../lib/presentation/onboarding/android_permission_setup_sheet.dart) | 设置页复用的完整 Android 系统权限维护面板 |
 | [onboarding_page.dart](../../../../lib/presentation/onboarding/onboarding_page.dart) | 首次使用连续引导及 Android 首次权限流程入口 |
@@ -127,7 +128,7 @@ flowchart TD
 
 Android 普通首次启动在产品介绍后先由用户选择任务提醒、悬浮助手或应用感知。任务提醒再按通知和准时提醒逐项处理，只有 Android 查询明确返回开启时才显示为就绪。跳过功能选择或完成结果页都可进入 AppShell；系统授权返回后重新读取状态，未知值保持未确认。
 
-权限步骤进行中会保存独立的本机标记。进程结束后恢复到功能选择页，已由系统授予的权限会在重新选择后自动略过。设置页的“更多系统权限”继续提供完整维护入口。应用感知由本机开关与 Android 使用情况权限共同控制，允许暂停或关闭。
+权限步骤进行中会保存独立的本机标记。进程结束后恢复到功能选择页，已就绪的权限会在重新选择后自动略过。读取失败可在原页重新读取。应用感知的就绪状态取决于本机开关、系统授权和暂停状态，开启成功会立即回读，即使没有打开系统界面。结果页逐项显示已开启、已跳过或尚未开启。设置页的“更多系统权限”提供完整维护入口。
 
 ## Android 跨应用助手
 
@@ -136,6 +137,7 @@ Android 普通首次启动在产品介绍后先由用户选择任务提醒、悬
 - 通知分流：`showNotice` 只接受带会话与文案的提示，展示失败立即清空待处理标记，不重试也不打开工具面板；任务提醒、执行通知仍由[应用通知服务](../../../../lib/application/notifications/app_notification_service.dart)负责。
 - [截图服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt)仅开放手动单次授权，保留原编辑器的选区、全屏、长截图及一次性草稿交付。Android 14+ 选择单应用后按系统回调尺寸同步调整虚拟屏与图像缓冲，首帧迟到时有限重试。原生临时图交付后删除，未消费缓存到期清理。
 - 截图来源恢复：`CaptureRestoreRules` 按来源和结果选择恢复面。圆形动作层截图成功后回到主球并显示 5 秒可点提示，点击进入收到该图片的悬浮聊天；取消或失败恢复圆形动作层；从会话截图则回到原草稿及聊天面板。图片仍由 capture ticket 交给发起时的草稿。
+- 待发送资源点：`AssistantWorkspaceBridge` 监听当前草稿的附件变化，即使没有打开聊天面板也通过 `attachmentState` 推送附件数量。Android 悬浮服务把数量显示为悬浮球上方或下方的独立资源点，点按直接打开同一草稿的聊天面板；发送成功或移除附件后数量归零并移除资源点。聊天面板的待发送附件栏位于历史滚动区之外，长对话滚动到底部仍可预览和管理附件。
 
 ```mermaid
 flowchart TD
@@ -152,6 +154,7 @@ flowchart TD
 ```
 - [截图服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt)仅开放手动单次授权，保留原编辑器的选区、全屏、长截图及一次性草稿交付。Android 14+ 选择单应用后按系统回调尺寸同步调整虚拟屏与图像缓冲，首帧迟到时有限重试。原生临时图交付后删除，未消费缓存到期清理。
 - [应用使用情况](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageMonitorService.kt)需开启本机开关并授予 Android 使用情况访问。定时读取用于本地排期提醒，不调模型。悬浮聊天发送时现读，将当前 App 名称和估算连续时长提供给本轮模型；悬浮面板的“更多”也显示当前可读状态。锁屏、暂停、无权限或查不到时不提供。没有读取其它应用界面控件或自动点击的 Android 无障碍服务。
+- 应用感知授权返回：悬浮入口通过 `AssistantUsageAccessActivity` 中转系统 Usage Access 设置，用户返回时重新启动已授权的监督服务并刷新圆形菜单、聊天面板的状态描述，不重复把已有授权用户带回设置页。可见动作标签固定为「感知」，“未开启、待授权、已暂停”等状态只放在辅助描述中。
 - 屏幕能力边界：手动截图经 MediaProjection 系统授权后由用户选择画面并附到当前会话；UsageStatsManager 只提供前台 App 名称和估算持续时间。Android Manifest 当前没有注册 AccessibilityService，源码也没有读取其它 App 控件树、执行无障碍节点动作或接管导航的服务。
 - [可见录音窗口](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayVoiceActivity.kt)已改为票据化状态面板：只由点按开始，先 `beginVoice` 预检识别方式，`ready=true` 才申请麦克风并录短 PCM，`voice` 结果回填票据绑定的同一草稿，成功以 `ticket + draftKey` 调 `voiceDone` 回到原输入区，取消/返回/后台/超时都走幂等 `cancelVoice`，全程不自动发送。失败显示的 `message` 由 Dart 给出，原生只按错误码补「打开语音设置」「重试」「使用文字」等动作。原生 UI、投影、语音、系统手势和后台恢复仍以目标设备体验为准。
 - 原生主题：圆形动作层、聊天面板、截图工具栏/长截图控制条、录音面板和主动通知统一取 [AssistantNativeTheme](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantNativeTheme.kt) 的颜色、字号、间距、圆角、触控与动效令牌；色值来自全局语义色，不另建一套配色。截图预览的黑色媒体画布保留，其上的控制条用暖白加深森林绿。

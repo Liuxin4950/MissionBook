@@ -54,9 +54,9 @@ class _AndroidPermissionSetupSheetState
         _snapshot = snapshot;
         _error = null;
       });
-    } catch (error) {
+    } catch (_) {
       if (mounted && revision == _readRevision) {
-        setState(() => _error = '无法读取权限状态：$error');
+        setState(() => _error = '无法读取系统权限，请重新读取。');
       }
     }
   }
@@ -69,13 +69,11 @@ class _AndroidPermissionSetupSheetState
     });
     try {
       await action();
-    } catch (error) {
-      if (mounted) setState(() => _error = '权限操作未完成：$error');
+      if (mounted) await _refresh();
+    } catch (_) {
+      if (mounted) setState(() => _error = '权限操作未完成，请重试。');
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-        await _refresh();
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -101,7 +99,7 @@ class _AndroidPermissionSetupSheetState
 
   String _notificationStatus() {
     final snapshot = _snapshot;
-    if (snapshot == null) return '正在读取';
+    if (snapshot == null) return _unknownStatus;
     if (snapshot.notifications == null) return '通知状态未知';
     if (snapshot.notifications != true) return '尚未允许';
     if (snapshot.executionNotifications == null) return '任务通知频道状态未知';
@@ -113,7 +111,7 @@ class _AndroidPermissionSetupSheetState
 
   String _usageStatus() {
     final snapshot = _snapshot;
-    if (snapshot == null) return '正在读取';
+    if (snapshot == null) return _unknownStatus;
     if (snapshot.usageEnabled == null || snapshot.usageGranted == null) {
       return '应用感知状态未知';
     }
@@ -122,6 +120,9 @@ class _AndroidPermissionSetupSheetState
     if (snapshot.usagePaused == true) return '已暂停';
     return '已允许';
   }
+
+  String get _unknownStatus =>
+      _snapshot == null ? (_error == null ? '正在读取' : '未能读取') : '状态未知';
 
   String _usageAction() {
     final snapshot = _snapshot;
@@ -191,8 +192,8 @@ class _AndroidPermissionSetupSheetState
               _PermissionItem(
                 icon: Icons.alarm_outlined,
                 title: '准时提醒',
-                status: snapshot == null
-                    ? '正在读取'
+                status: snapshot?.exactAlarms == null
+                    ? _unknownStatus
                     : exactAlarmsReady
                     ? '已允许'
                     : '可能延迟',
@@ -210,7 +211,7 @@ class _AndroidPermissionSetupSheetState
                 icon: Icons.bubble_chart_outlined,
                 title: '悬浮助手',
                 status: snapshot?.overlayEnabled == null
-                    ? '正在读取'
+                    ? _unknownStatus
                     : overlayEnabled
                     ? '已开启'
                     : '未开启',

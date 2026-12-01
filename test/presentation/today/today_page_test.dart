@@ -256,7 +256,7 @@ Future<void> chooseMissionAction(WidgetTester tester, String action) async {
 }
 
 void main() {
-  testWidgets('自选任务直接显示地点，无地点隐藏地点行', (tester) async {
+  testWidgets('自选任务的地点图标和文字跟在计划时长后', (tester) async {
     final repo = ControlledQueryRepository();
     await tester.pumpWidget(testApp(repo));
     repo.requests.single.complete([
@@ -264,7 +264,19 @@ void main() {
       example('无地点'),
     ]);
     await tester.pumpAndSettle();
-    expect(find.text('📍 图书馆'), findsOneWidget);
+    final address = find.byKey(const ValueKey('mission-location-有地点'));
+    expect(
+      find.descendant(of: address, matching: find.byIcon(Icons.place_outlined)),
+      findsOneWidget,
+    );
+    final text = tester.widget<Text>(
+      find.descendant(of: address, matching: find.byType(Text)).first,
+    );
+    expect(
+      text.textSpan?.toPlainText(includePlaceholders: false),
+      '计划 20 分钟图书馆',
+    );
+    expect(text.maxLines, 1);
     expect(find.byKey(const ValueKey('mission-location-无地点')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -457,19 +469,13 @@ void main() {
         final row = find.byKey(ValueKey('mission-${item.mission.id}'));
         await tester.ensureVisible(row);
         await tester.pumpAndSettle();
-        final timeLabel = item.schedule.timePolicy == TimePolicy.fixed
-            ? '09:00'
-            : '自选时间';
-        // 固定行读屏用页面实际显示的计划状态；自选行仍沿用执行阶段文字。
-        final status = item.schedule.timePolicy == TimePolicy.fixed
-            ? '待到时'
-            : '待开始';
+        // 固定行读屏同时提供完整时段和计划状态。
+        final title = item.mission.title;
+        final label = item.schedule.timePolicy == TimePolicy.fixed
+            ? '$title，09:00–09:20，计划 20 分钟，待到时'
+            : '自选时间，$title，计划 20 分钟，待开始';
         // 从任务的完整语义标签定位按钮，避免取到时间轴内部的布局节点。
-        final node = tester.getSemantics(
-          find.bySemanticsLabel(
-            '$timeLabel，${item.mission.title}，计划 20 分钟，$status',
-          ),
-        );
+        final node = tester.getSemantics(find.bySemanticsLabel(label));
         expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
         expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
         if (item.mission.id == '固定入口') {
@@ -723,7 +729,7 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     final activeNode = tester.getSemantics(
-      find.bySemanticsLabel('09:00，$longTitle，计划 20 分钟，当前时段，计划时段剩余 20 分钟'),
+      find.bySemanticsLabel('$longTitle，09:00–09:20，计划 20 分钟，当前时段，计划剩余 20 分钟'),
     );
     expect(
       activeNode.getSemanticsData().hasAction(SemanticsAction.tap),
@@ -815,7 +821,10 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.text('计划 100 分钟'), findsNothing);
     expect(find.textContaining('已结束 ·'), findsNothing);
-    expect(find.bySemanticsLabel('09:00，已结束任务，计划 100 分钟，已结束'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('已结束任务，09:00–10:40，计划 100 分钟，已结束'),
+      findsOneWidget,
+    );
     final row = tester.getRect(find.byKey(const ValueKey('mission-已结束任务')));
     final title = tester.getRect(find.text('已结束任务'));
     final status = tester.getRect(find.text('已结束'));
@@ -860,7 +869,7 @@ void main() {
     expect(find.text('计划 210 分钟'), findsNothing);
     expect(find.textContaining('专注'), findsNothing);
     expect(
-      find.bySemanticsLabel('19:00，品牌与营销管理实务，计划 210 分钟，待到时'),
+      find.bySemanticsLabel('品牌与营销管理实务，19:00–22:30，计划 210 分钟，待到时'),
       findsOneWidget,
     );
     // 安排概览也会显示同一任务名，这里只量计划日程行内的标题。

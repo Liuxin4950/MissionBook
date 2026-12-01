@@ -41,11 +41,18 @@ internal class AssistantOverlayPanel(
         setTypeface(null, Typeface.BOLD); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
     }
     private val hint = textView("正在准备助手…", AssistantNativeTheme.textCaption, AssistantNativeTheme.textSecondary)
+    private val imageHeading = textView("待发送附件", AssistantNativeTheme.textCaption, AssistantNativeTheme.textSecondary)
     private val images = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val imageStrip = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         addView(images, LayoutParams(-2, -2))
         visibility = GONE
+    }
+    private val attachmentArea = LinearLayout(context).apply {
+        orientation = VERTICAL
+        visibility = GONE
+        addView(imageHeading, LayoutParams(-1, -2))
+        addView(imageStrip, LayoutParams(-1, -2))
     }
     private val timeline = LinearLayout(context).apply { orientation = VERTICAL }
     private val noticeArea = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
@@ -92,7 +99,7 @@ internal class AssistantOverlayPanel(
     private var stopping = false
     private var busy = false
     private var changingInput = false
-    private var photoIds = emptyList<String>()
+    private var attachmentIds = emptyList<String>()
     private var history: List<Map<*, *>> = emptyList()
     private var operations: List<Map<*, *>> = emptyList()
     private var partial = ""
@@ -140,10 +147,12 @@ internal class AssistantOverlayPanel(
         tools.addView(tool(R.drawable.assistant_chat, "文字") { openComposer(true) })
         body.addView(tools)
         body.addView(moreArea)
-        body.addView(imageStrip)
         body.addView(noticeArea)
         body.addView(timeline)
         body.addView(hint)
+        // 待发送附件属于当前草稿，不属于历史消息。放在滚动区外，
+        // 长对话滚到末尾后仍然可以预览、移除或发送。
+        addView(attachmentArea, LayoutParams(-1, -2))
         addView(scroll, LayoutParams(-1, -2, 1f))
         addView(composer, LayoutParams(-1, -2))
         timeline.visibility = GONE
@@ -240,6 +249,10 @@ internal class AssistantOverlayPanel(
         scroll.scrollTo(0, 0)
     }
 
+    fun refreshUsageStatus() {
+        if (moreArea.visibility == VISIBLE) showMore()
+    }
+
     fun load(onLoaded: (() -> Unit)? = null) = AssistantWorkspaceHost.call(
         "watch",
         failure = ::showError,
@@ -285,14 +298,18 @@ internal class AssistantOverlayPanel(
         applyHint(error)
         hint.text = error ?: if (busy && inConversation && (state["partial"] as? String).isNullOrBlank()) "正在处理…" else ""
         hint.visibility = if (hint.text.isEmpty()) GONE else VISIBLE
-        val photos = maps(state["images"])
-        val nextIds = photos.mapNotNull { it["id"] as? String }
-        if (nextIds != photoIds) {
-            photoIds = nextIds
+        val attachments = maps(state["attachments"]).ifEmpty { maps(state["images"]) }
+        val nextIds = attachments.mapNotNull { it["id"] as? String }
+        if (nextIds != attachmentIds) {
+            attachmentIds = nextIds
             images.removeAllViews()
-            photos.forEach { addPhoto(target, it) }
+            attachments.forEach { item ->
+                if (item["image"] == true || item["image"] == null) addPhoto(target, item)
+                else addFile(target, item)
+            }
             imageStrip.visibility = if (nextIds.isEmpty()) GONE else VISIBLE
-            if (previewId != null && previewId !in nextIds) { previewId = null; redrawConversation() }
+            attachmentArea.visibility = if (nextIds.isEmpty()) GONE else VISIBLE
+            if (previewId != null && previewId !in attachmentIds) { previewId = null; redrawConversation() }
         }
         val messages = maps(state["messages"])
         val pending = maps(state["operations"])
@@ -427,7 +444,7 @@ internal class AssistantOverlayPanel(
             if (android.os.Build.VERSION.SDK_INT >= 26) sendButton.tooltipText = label
         }
         val enabled = key != null && if (running) !stopping else
-            !busy && !sending && !sendPending && (input.text.isNotBlank() || photoIds.isNotEmpty())
+            !busy && !sending && !sendPending && (input.text.isNotBlank() || attachmentIds.isNotEmpty())
         sendButton.isEnabled = enabled
         // 禁用状态用语义色而不是只降透明度，按压/焦点由统一水波纹提供。
         sendButton.background = AssistantNativeTheme.clickableSurface(
@@ -482,13 +499,14 @@ internal class AssistantOverlayPanel(
 
     private fun addPhoto(target: String, photo: Map<*, *>) {
         val id = photo["id"] as? String ?: return
-        val thumb = icon(R.drawable.assistant_capture, photo["name"] as? String ?: "预览附件", AssistantNativeTheme.primarySoft) { preview(target, id) }
+        val name = photo["name"] as? String ?: "图片附件"
+        val thumb = icon(R.drawable.assistant_capture, "预览并管理附件 $name", AssistantNativeTheme.primarySoft) { preview(target, id) }
         thumb.setPadding(0, 0, 0, 0); thumb.clipToOutline = true
         images.addView(thumb, LayoutParams(dp(AssistantNativeTheme.minTouchDp), dp(AssistantNativeTheme.minTouchDp)).apply {
             setMargins(0, dp(AssistantNativeTheme.spaceXs), dp(AssistantNativeTheme.spaceXs), 0)
         })
         AssistantWorkspaceHost.call("image", mapOf("key" to target, "image" to id), failure = {}) { payload ->
-            if (key != target || id !in photoIds) return@call
+            if (key != target || id !in attachmentIds) return@call
             val bytes = payload as? ByteArray ?: return@call
             val bitmap = decode(bytes, 84) ?: return@call
             thumb.imageTintList = null
@@ -500,7 +518,7 @@ internal class AssistantOverlayPanel(
     private fun preview(target: String, id: String) {
         AssistantWorkspaceHost.call("image", mapOf("key" to target, "image" to id), ::showError) { payload ->
             val bytes = payload as? ByteArray ?: return@call
-            if (key != target || id !in photoIds || !isAttachedToWindow) return@call
+            if (key != target || id !in attachmentIds || !isAttachedToWindow) return@call
             val image = decode(bytes, 640) ?: return@call
             previewId = id
             timeline.removeAllViews()
@@ -575,6 +593,36 @@ internal class AssistantOverlayPanel(
                 if (user) dp(AssistantNativeTheme.spaceXl) else 0, dp(AssistantNativeTheme.spaceXs),
                 if (user) 0 else dp(AssistantNativeTheme.spaceXl), dp(AssistantNativeTheme.spaceXs),
             )
+        })
+    }
+
+    private fun addFile(target: String, file: Map<*, *>) {
+        val id = file["id"] as? String ?: return
+        val name = file["name"] as? String ?: "附件"
+        val chip = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            contentDescription = "附件 $name，点按移除"
+            background = touchSurface(AssistantNativeTheme.primarySoft, AssistantNativeTheme.radiusMd)
+            setPadding(dp(AssistantNativeTheme.spaceSm), 0, dp(AssistantNativeTheme.spaceSm), 0)
+            setOnClickListener {
+                command("removeImage", mapOf("image" to id))
+            }
+        }
+        chip.addView(ImageView(context).apply {
+            setImageResource(R.drawable.assistant_attachment)
+            imageTintList = ColorStateList.valueOf(AssistantNativeTheme.primary)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(dp(16), dp(16)))
+        chip.addView(textView(name, AssistantNativeTheme.textCaption, AssistantNativeTheme.textPrimary).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(dp(96), -2).apply { marginStart = dp(AssistantNativeTheme.spaceXs) })
+        images.addView(chip, LayoutParams(-2, dp(AssistantNativeTheme.minTouchDp)).apply {
+            setMargins(0, dp(AssistantNativeTheme.spaceXs), dp(AssistantNativeTheme.spaceXs), 0)
         })
     }
 

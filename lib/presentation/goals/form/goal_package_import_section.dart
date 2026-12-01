@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../../application/goals/goal_service.dart';
 import '../../../application/goals/goal_package_import_service.dart';
 import '../../../domain/entities/goal_package_import.dart';
+import '../../missions/shared/mission_location_label.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_expansion.dart';
 import '../../widgets/app_text_field.dart';
@@ -332,13 +333,15 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
         : _paths[raw['nodeKey']] ?? raw['nodeKey'];
     final at = value['fixedStartAt'];
     final deadline = value['evidenceDeadlineAt'];
+    final location = value['location'] as String?;
+    final timeLabel =
+        '${at == null ? value['scheduledDate']! as String : _time(at, value['timeZone'])} · ${value['plannedDurationMinutes']} 分钟';
     return AppExpansionTile(
       key: ValueKey(entry.id),
       title: Text(value['title']! as String),
-      subtitle: Text(
-        '${at == null ? value['scheduledDate']! as String : _time(at, value['timeZone'])} · ${value['plannedDurationMinutes']} 分钟'
-        '${value['location'] == null ? '' : '\n📍 ${value['location']}'}',
-      ),
+      subtitle: location == null
+          ? Text(timeLabel)
+          : MissionLocationLabel(location: location, leadingText: timeLabel),
       insetHeader: false,
       headerPadding: const EdgeInsets.symmetric(vertical: AppMetrics.spaceSm),
       childrenPadding: const EdgeInsets.only(bottom: AppMetrics.spaceLg),
@@ -438,7 +441,7 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
             ),
             const SizedBox(height: AppMetrics.spaceMd),
             Text(
-              '支持 MissionBook 目标大纲或目标计划 JSON。文件读取后先预览，确认后才保存。',
+              '支持目标大纲或计划 JSON，确认前可预览。',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppMetrics.spaceMd),

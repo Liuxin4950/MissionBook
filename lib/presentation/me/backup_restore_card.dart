@@ -75,7 +75,7 @@ class _BackupRestoreCardState extends State<BackupRestoreCard> {
       context: context,
       title: '用备份替换当前数据？',
       message:
-          '将恢复 ${plan.counts['missions'] ?? 0} 项任务、${plan.counts['records'] ?? 0} 条记录、${plan.counts['assistant_sessions'] ?? 0} 个会话及 ${plan.attachmentCount} 个附件。当前业务数据会被替换。${plan.resources.isEmpty ? 'API Key、本机资料和提醒偏好保留当前设备值。' : '包内的${plan.resources.map((r) => r.label).join('、')}会一并写回并替换当前值。'}确认前可先导出当前数据。',
+          '任务 ${plan.counts['missions'] ?? 0} · 记录 ${plan.counts['records'] ?? 0} · 会话 ${plan.counts['assistant_sessions'] ?? 0} · 附件 ${plan.attachmentCount}。将替换当前业务数据。${plan.resources.isEmpty ? '' : '同时覆盖${plan.resources.map((r) => r.label).join('、')}。'}',
       cancelText: '保留当前数据',
       confirmText: '替换并恢复',
     );

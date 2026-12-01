@@ -9,6 +9,7 @@ import '../../../application/assistant/assistant_schedule.dart';
 import '../../../core/theme/colors.dart';
 import '../../../domain/entities/mission_schedule_revision.dart';
 import '../../../core/theme/app_metrics.dart';
+import '../../missions/shared/mission_location_label.dart';
 import '../../widgets/app_expansion.dart';
 
 /// 一份真实计划的预览、逐项修改与保存结果；窄屏沿阅读顺序纵向排列。
@@ -337,10 +338,8 @@ class AssistantScheduleCard extends StatelessWidget {
         ),
         if (location != null && location.trim().isNotEmpty) ...[
           const SizedBox(height: AppMetrics.spaceXs),
-          Text(
-            '📍 $location',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          MissionLocationLabel(
+            location: location,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

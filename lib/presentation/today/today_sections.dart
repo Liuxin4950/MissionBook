@@ -237,17 +237,15 @@ class _MissionDetails extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppMetrics.spaceXs),
-        if (item.location case final location?) ...[
-          Text(
-            '📍 $location',
+        if (item.location case final location?)
+          MissionLocationLabel(
             key: ValueKey('mission-location-${item.id}'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            location: location,
+            leadingText: item.durationLabel,
             style: _todayMetadataStyle(context),
-          ),
-          const SizedBox(height: AppMetrics.spaceXs),
-        ],
-        Text(item.durationLabel, style: _todayMetadataStyle(context)),
+          )
+        else
+          Text(item.durationLabel, style: _todayMetadataStyle(context)),
         if (item.timeZoneLabel != null)
           Text(item.timeZoneLabel!, style: theme.textTheme.bodySmall),
       ],

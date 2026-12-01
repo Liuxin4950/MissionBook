@@ -1,6 +1,6 @@
 # Android 悬浮助手与离线语音统一实施计划
 
-> 状态：**已实施，分轮补强中**。原生悬浮助手、截图/聊天恢复和语音已接通；2026-11-30 增加首次普通启动品牌页、外部任务入口分流、首次引导权限面板、应用感知状态和截图成功提示。Android 实机窗口、权限往返、系统通知实际触发仍待设备验收，见[学习进度](../教学/学习进度.md)。本文原规划工作包仅作实现背景，当前行为以源码为准。
+> 状态：**已实施，分轮补强中**。原生悬浮助手、截图/聊天恢复和语音已接通；2026-12-01 补齐短标签「感知」、截图后独立资源点、待发送附件固定栏、发送/移除状态同步和感知授权返回刷新。Android 实机窗口、权限往返、系统通知实际触发仍待设备验收，见[学习进度](../教学/学习进度.md)。本文原规划工作包仅作实现背景，当前行为以源码为准。
 
 ## 目标与范围
 
@@ -16,6 +16,7 @@
 | 矩形工具首页 | 语音动作先经 `openVoice()` 创建 [AssistantOverlayPanel.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayPanel.kt)，等待面板加载后才启动录音 Activity。因此语音入口会短暂经过矩形工具首页。 |
 | 截图返回 | 截图完成及取消均由 [AssistantCaptureConsentActivity.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantCaptureConsentActivity.kt) 结束自身并返回原应用；服务回调 [AssistantOverlayService.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayService.kt) 的 `reopenAfterCapture()` 会恢复头像并调用 `showPanel()`，所以返回后出现的矩形工具首页是 App 自己重开的，不是 Android 系统面板。 |
 | 截图草稿 | [assistant_workspace_bridge.dart](../../lib/data/assistant/assistant_workspace_bridge.dart) 用 capture ticket 绑定截图开始时的助手草稿；成功后把图片加到该草稿，不自动发送。这个身份与交付语义必须保留。 |
+| 截图后资源提示 | Dart 桥在未打开聊天时也推送当前草稿附件数量；Android 服务在悬浮球周围显示可点击资源点。数量来自同一草稿事实，聊天面板发送或移除后回传归零。 |
 | 录音采集 | [AssistantOverlayVoiceActivity.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayVoiceActivity.kt) 使用 Android `AudioRecord` 采集 16 kHz、单声道、PCM16，最多 30 秒，然后把 PCM 交给 Flutter 工作区。它是麦克风采集 API，不是语音识别 API。 |
 | 语音识别 | 本轮源码检索未发现 `SpeechRecognizer`、`RecognizerIntent` 或 `ACTION_RECOGNIZE_SPEECH` 调用。实际识别由 [configured_assistant_speech.dart](../../lib/data/assistant/configured_assistant_speech.dart) 决定：默认 `useTranscription=false` 时走 Android [local_speech_backend_io.dart](../../lib/data/speech/local_speech_backend_io.dart) 与 sherpa-onnx SenseVoice；用户显式选择转写服务后才走独立 HTTP 服务。 |
 | 离线模型 | [speech_model_store_io.dart](../../lib/data/speech/speech_model_store_io.dart) 只检查/使用已安装模型；不会自动下载。模型需由用户在助手语音设置主动下载，固定版本、大小与校验值见 [SenseVoice 模型说明](../../assets/models/sensevoice/README.md)。 |

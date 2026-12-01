@@ -32,7 +32,8 @@ class AndroidPermissionSnapshot {
       notifications == true && executionNotifications == true,
     AndroidPermissionKind.exactAlarms => exactAlarms == true,
     AndroidPermissionKind.overlay => overlayEnabled == true,
-    AndroidPermissionKind.usage => usageEnabled == true && usageGranted == true,
+    AndroidPermissionKind.usage =>
+      usageEnabled == true && usageGranted == true && usagePaused == false,
   };
 }
 

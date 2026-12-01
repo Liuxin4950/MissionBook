@@ -8,6 +8,7 @@ import '../../../domain/entities/mission_phase.dart';
 import '../../widgets/app_visibility.dart';
 import '../../widgets/app_section_card.dart';
 import 'timetable_conflicts.dart';
+import '../shared/mission_location_label.dart';
 import '../shared/mission_phase_display.dart';
 import 'timetable_layout.dart';
 import '../../../core/theme/app_metrics.dart';
@@ -411,14 +412,14 @@ class _MissionTimetableState extends State<MissionTimetable>
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(slot.timeLabel, style: theme.textTheme.bodySmall),
                 if (slot.detail.mission.location case final location?)
-                  Text(
-                    '📍 $location',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  MissionLocationLabel(
+                    location: location,
+                    leadingText: slot.timeLabel,
                     style: theme.textTheme.bodySmall,
-                  ),
+                  )
+                else
+                  Text(slot.timeLabel, style: theme.textTheme.bodySmall),
                 if (slot.conflicts.isNotEmpty)
                   Text(
                     '计划冲突 ${slot.conflictMinutes.ceil()} 分钟',
@@ -493,16 +494,17 @@ class _MissionTimetableState extends State<MissionTimetable>
         : phase == MissionPhase.running
         ? AppColors.primarySoft
         : AppColors.surfaceMuted;
+    final location = slot.detail.mission.location;
     return Semantics(
       label:
           '${slot.detail.mission.title}，${slot.timeLabel}，$status'
-          '${slot.detail.mission.location == null ? '' : '，地点：${slot.detail.mission.location}'}'
+          '${location == null ? '' : '，地点：$location'}'
           '${hasConflict ? '，冲突 ${slot.conflictMinutes.ceil()} 分钟' : ''}',
       button: true,
       child: Tooltip(
         message:
             '${slot.timeLabel} ${slot.detail.mission.title} · $status'
-            '${slot.detail.mission.location == null ? '' : '\n📍 ${slot.detail.mission.location}'}',
+            '${location == null ? '' : '\n地点：$location'}',
         child: Material(
           color: color,
           borderRadius: BorderRadius.circular(AppMetrics.radiusXs),
@@ -538,26 +540,27 @@ class _MissionTimetableState extends State<MissionTimetable>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          slot.timeLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
+                        if (location != null)
+                          ExcludeSemantics(
+                            child: MissionLocationLabel(
+                              location: location,
+                              leadingText: slot.timeLabel,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          )
+                        else
+                          Text(
+                            slot.timeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
                         Text(
                           slot.detail.mission.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall,
                         ),
-                        if (slot.detail.mission.location case final location?
-                            when minutes * pixelsPerMinute >= 90 * scale)
-                          Text(
-                            '📍 $location',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall,
-                          ),
                         if (minutes * pixelsPerMinute >= 68 * scale) ...[
                           const SizedBox(height: 2),
                           Text(

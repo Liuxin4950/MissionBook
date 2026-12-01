@@ -52,10 +52,13 @@ class AssistantWorkspaceBridge {
   ({String id, String draft})? _capture;
   ({String id, Uint8List bytes, String? missionId})? _record;
   Timer? _push;
+  Timer? _draftPush;
   bool _watching = false;
   bool _compact = false;
   int _watchRevision = 0;
   int _snapshotRevision = 0;
+  String? _lastAttachmentDraftKey;
+  int _lastAttachmentCount = -1;
   bool _sending = false;
 
   bool get _current => identical(_active, this);
@@ -67,8 +70,12 @@ class AssistantWorkspaceBridge {
     assistant.addListener(_changed);
     assistant.liveActivity.addListener(_changed);
     desktopVoice?.addListener(_changed);
-    if (desktopVoice != null) assistant.draftChanges.addListener(_changed);
-    unawaited(_notifyHost('ready'));
+    if (desktopVoice == null) {
+      assistant.draftChanges.addListener(_draftChanged);
+    } else {
+      assistant.draftChanges.addListener(_changed);
+    }
+    unawaited(_announceReady());
   }
 
   void detach() {
@@ -80,12 +87,17 @@ class AssistantWorkspaceBridge {
     if (desktopVoiceActive) unawaited(_cancelDesktopVoice());
     _watching = false;
     _push?.cancel();
+    _draftPush?.cancel();
     if (!_current) return;
     _active = null;
     assistant.removeListener(_changed);
     assistant.liveActivity.removeListener(_changed);
     desktopVoice?.removeListener(_changed);
-    if (desktopVoice != null) assistant.draftChanges.removeListener(_changed);
+    if (desktopVoice == null) {
+      assistant.draftChanges.removeListener(_draftChanged);
+    } else {
+      assistant.draftChanges.removeListener(_changed);
+    }
     channel.setMethodCallHandler(null);
     unawaited(_notifyHost('unavailable'));
   }
@@ -114,17 +126,52 @@ class AssistantWorkspaceBridge {
     }
   }
 
+  Future<void> _announceReady() async {
+    await _notifyHost('ready');
+    _publishAttachmentState(force: true);
+  }
+
   void _changed() {
     if (_desktopVoiceDraft != null &&
         _desktopVoiceDraft != assistant.draftKey) {
       unawaited(_cancelDesktopVoice());
     }
+    _publishAttachmentState();
     if (!_watching || !_current || _push?.isActive == true) return;
     _push = Timer(const Duration(milliseconds: 140), () {
       if (_watching && _current) {
         unawaited(_notifyHost('state', _snapshot(compact: _compact)));
       }
     });
+  }
+
+  /// 附件草稿即使没有打开聊天面板也必须同步给原生悬浮球，
+  /// 否则截图完成后资源点无法持续显示，直到用户重新打开会话。
+  void _draftChanged() {
+    if (!_current || _draftPush?.isActive == true) return;
+    _draftPush = Timer(const Duration(milliseconds: 140), () {
+      if (_current) _publishAttachmentState();
+    });
+  }
+
+  void _publishAttachmentState({bool force = false}) {
+    if (!_current || desktopVoice != null) return;
+    final key = assistant.draftKey;
+    final count = assistant.attachmentsFor(key).length;
+    if (!force &&
+        key == _lastAttachmentDraftKey &&
+        count == _lastAttachmentCount) {
+      return;
+    }
+    _lastAttachmentDraftKey = key;
+    _lastAttachmentCount = count;
+    unawaited(
+      _notifyHost('attachmentState', {
+        'generation': generation,
+        'key': key,
+        'count': count,
+      }),
+    );
   }
 
   Future<Object?> _handle(MethodCall call) async {
@@ -469,6 +516,11 @@ class AssistantWorkspaceBridge {
         for (final file in assistant.attachmentsFor(null))
           if (file.isImage) {'id': _id(file), 'name': file.name},
       ],
+      'attachments': [
+        for (final file in assistant.attachmentsFor(null))
+          {'id': _id(file), 'name': file.name, 'image': file.isImage},
+      ],
+      'attachmentCount': assistant.attachmentsFor(null).length,
       'messages': [
         for (final message in recent)
           {

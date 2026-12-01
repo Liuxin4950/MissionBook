@@ -157,7 +157,7 @@ class _WebSettingsPageState extends State<WebSettingsPage> {
               onPressed: () => showAppInfoSheet(
                 context,
                 '搜索与额度',
-                '搜索使用独立的 Tavily Key。基础搜索每次预留 1 次额度，发出的请求取消或超时后仍保留预留数。本地上限不会替代服务商的实际账户额度，达到上限会停止搜索。搜索词会发送给 Tavily，网页读取请求会发送给目标网站；Key 仅保存在设备安全存储，不写入日志或备份。',
+                '搜索词会发送给 Tavily，网页读取会访问目标网站。Key 保存在设备安全存储，不进日志或备份。取消或超时仍计入本地额度，本地额度不代表服务商额度。',
               ),
             ),
           ],
