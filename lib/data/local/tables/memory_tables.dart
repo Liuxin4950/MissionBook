@@ -12,6 +12,9 @@ import 'goals.dart';
 @TableIndex.sql(
   'CREATE INDEX memory_items_content ON memory_items(forgotten, updated_at)',
 )
+@TableIndex.sql(
+  'CREATE INDEX memory_items_tombstone ON memory_items(forgotten, goal_id, content_hash)',
+)
 class MemoryItems extends Table {
   TextColumn get id => text()();
   TextColumn get layer => text().customConstraint(

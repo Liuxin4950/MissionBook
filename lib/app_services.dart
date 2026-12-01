@@ -2,10 +2,11 @@ part of 'app.dart';
 
 /// 一个工作区的一组服务；先于页面创建，悬浮窗可从同一 Dart 引擎访问。
 class _AppServices {
-  _AppServices() {
+  _AppServices({AppDatabase? database}) {
     // Flutter 创建这个 State 后调用一次 initState。
-    // 不传 executor，由 AppDatabase 按平台选择原生文件或浏览器存储。
-    _database = AppDatabase();
+    // 生产不传 database，由 AppDatabase 按平台选择原生文件或浏览器存储；
+    // 测试注入内存库，避免打开用户数据。
+    _database = database ?? AppDatabase();
     // 将同一个数据库交给真实仓储。
     final repository = DriftMissionRepository(_database);
     // 这里只创建一个共享的任务业务对象，不执行创建或查询。
@@ -148,6 +149,10 @@ class _AppServices {
 /// Android 引擎没有 View 时仍可启动/关闭唯一的助手工作区。
 class _AppRuntime extends ValueNotifier<_AppServices?> {
   _AppRuntime() : super(_AppServices());
+
+  /// 测试注入：首个工作区使用独立数据库；后续重建走生产默认装配。
+  _AppRuntime.forTesting(AppDatabase database)
+    : super(_AppServices(database: database));
 
   static const _lifecycle = MethodChannel('mission_book/workspace_lifecycle');
   Future<void>? _closing;

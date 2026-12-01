@@ -157,7 +157,7 @@ class DatabaseBackupService implements BackupExporter {
     );
     result['README.txt'] = Uint8List.fromList(
       utf8.encode(
-        'Mission Book 本地备份\n\n本 ZIP 未加密，包含 API Key 等敏感信息：请勿公开分享或上传到不受控的存储位置；已导出的旧备份无法追溯加密或清除。\n\ndatabase.json 是一致事务内导出的当前结构行数据，包含全部应用表与数据库版本；结构与版本由 manifest 的指纹校验。\nattachments/ 保存记录、任务材料与撤销历史引用的原件。\nassistant-conversations.json 提供同一快照中的会话索引和完整原始日志，包括已发送消息、引用、附件内容及工具结果。\nlocal-resources.json 按导出时的勾选保存 API Key、助手设置、本机资料、页面动效与提醒偏好。\nspeech/ 仅在勾选离线语音模型时出现，保存已下载并通过校验的模型原件。\nmanifest.json 记录格式、导出时间、附件清单与本次带走的本机资源。\n在应用的数据备份页选择 ZIP，核对范围并确认后可恢复全部业务数据；包内存在的本机资源会一并写回，未包含的类别保留目标设备当前值。\n不含未发送草稿与缓存文件。\n',
+        'Mission Book 本地备份\n\n本 ZIP 未加密，包含 API Key 等敏感信息：请勿公开分享或上传到不受控的存储位置；已导出的旧备份无法追溯加密或清除。\n\ndatabase.json 是一致事务内导出的当前结构行数据，包含全部应用表与数据库版本；结构与版本由 manifest 的指纹校验。\nattachments/ 保存记录、任务材料与撤销历史引用的原件。\nassistant-conversations.json 提供同一快照中的会话索引和完整原始日志，包括已发送消息、引用、附件内容及工具结果。\nlocal-resources.json 按导出时的勾选保存 API Key、助手设置、本机资料、页面动效与提醒偏好。\nspeech/ 仅在勾选离线语音模型时出现，保存已下载并通过校验的模型原件。\nmanifest.json 记录格式、导出时间、附件清单与本次带走的本机资源。\n记忆的“彻底清除”只清除数据库记忆表、版本、派生行与含正文的记忆操作回执；本包中的原始会话日志、对话简报与其中的工具回执不改写，模型服务商日志与助手已生成回复也不追溯。\n在应用的数据备份页选择 ZIP，核对范围并确认后可恢复全部业务数据；包内存在的本机资源会一并写回，未包含的类别保留目标设备当前值。\n不含未发送草稿与缓存文件。\n',
       ),
     );
     return result;

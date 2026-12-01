@@ -126,6 +126,7 @@ void main() {
 
     // 还原成 v19 结构：没有 content_hash 列。
     final raw = sqlite3.open(file.path);
+    raw.execute('DROP INDEX IF EXISTS memory_items_tombstone');
     raw.execute('ALTER TABLE memory_items DROP COLUMN content_hash');
     raw.execute('PRAGMA user_version = 19');
     raw.close();
@@ -185,12 +186,35 @@ void main() {
     );
     expect(await opened.select(opened.memoryEpisodes).get(), isEmpty);
     expect(await opened.select(opened.memoryProcedures).get(), isEmpty);
-    // 迁移同时清掉仍含已忘记正文的旧回执，只保留无关条目的回执。
+    // 迁移把含已忘记正文的旧回执脱敏保留，不删除回执本身。
+    final receipts = {
+      for (final row in await opened.select(opened.operationReceipts).get())
+        row.id: row,
+    };
     expect(
-      (await opened.select(opened.operationReceipts).get()).map(
-        (row) => row.id,
-      ),
-      ['live-receipt'],
+      receipts.keys,
+      containsAll(['selection-receipt', 'save-receipt', 'live-receipt']),
+    );
+    expect(
+      receipts['save-receipt']!.resultJson,
+      jsonEncode(forgottenSaveReceipt('forgotten')),
+    );
+    expect(
+      (jsonDecode(receipts['selection-receipt']!.resultJson) as Map)['items'],
+      isEmpty,
+    );
+    expect(receipts['live-receipt']!.resultJson, contains(liveContent));
+    expect(
+      receipts.values.map((row) => row.resultJson).join(),
+      isNot(contains('旧版本中仍保留的忘记正文')),
+    );
+    expect(
+      await opened
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name='memory_items_tombstone'",
+          )
+          .get(),
+      hasLength(1),
     );
 
     // 迁移写入的哈希继续承担墓碑职责：同内容（含空白差异）不能重新写入。
@@ -205,5 +229,168 @@ void main() {
     expect(blocked['status'], 'blocked');
     expect(blocked['id'], 'forgotten');
     expect(blocked['reason'], 'protected_memory');
+  });
+
+  test('列已存在或部分清除后重开继续迁移，不覆盖已有哈希', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'missionbook-migration-v20-reentry-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/mission_book.sqlite');
+    const pendingContent = '尚未清除的正文';
+    const clearedContent = '已经清除的正文';
+
+    final created = AppDatabase(executor: NativeDatabase(file));
+    await created.customStatement(
+      'INSERT INTO memory_items(id,layer,topic_id,content,certainty,importance,'
+      'created_at,updated_at,expires_at,forgotten,user_edited,source_kind,'
+      'source_ref,goal_id,content_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [
+        'pending',
+        'semantic',
+        null,
+        pendingContent,
+        'stated',
+        50,
+        1,
+        1,
+        null,
+        1,
+        1,
+        'user',
+        null,
+        null,
+        null,
+      ],
+    );
+    // 模拟旧版本升级中断：行已清空并写哈希，但版本与回执尚未处理。
+    await created.customStatement(
+      'INSERT INTO memory_items(id,layer,topic_id,content,certainty,importance,'
+      'created_at,updated_at,expires_at,forgotten,user_edited,source_kind,'
+      'source_ref,goal_id,content_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [
+        'cleared',
+        'semantic',
+        null,
+        '',
+        'stated',
+        50,
+        1,
+        1,
+        null,
+        1,
+        1,
+        'user',
+        null,
+        null,
+        memoryContentHash(clearedContent),
+      ],
+    );
+    for (final id in ['pending', 'cleared']) {
+      await created.customStatement(
+        'INSERT INTO memory_versions(id,item_id,change_kind,before_json,'
+        'after_json,reason,operation_id,actor,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        [
+          'v-$id',
+          id,
+          'forget',
+          null,
+          jsonEncode({'content': pendingContent}),
+          'old',
+          null,
+          'user',
+          1,
+        ],
+      );
+    }
+    await created.customStatement(
+      'INSERT INTO operation_receipts(id,kind,fingerprint,entity_id,'
+      'result_json,created_at) VALUES (?,?,?,?,?,?)',
+      [
+        'save-pending',
+        'memory_save',
+        'fp',
+        'pending',
+        jsonEncode({'previousContent': pendingContent}),
+        1,
+      ],
+    );
+    await created.customStatement(
+      'INSERT INTO operation_receipts(id,kind,fingerprint,entity_id,'
+      'result_json,created_at) VALUES (?,?,?,?,?,?)',
+      [
+        'selection',
+        'memory_selection',
+        'fp',
+        'session',
+        jsonEncode({
+          'selectionId': 'selection',
+          'items': [
+            {'itemId': '1', 'id': 'pending', 'content': pendingContent},
+            {'itemId': '2', 'id': 'keep', 'content': '保留的正文'},
+          ],
+        }),
+        1,
+      ],
+    );
+    await created.close();
+
+    // 列与索引已在，但 user_version 仍为 19：重开不能因重复加列失败。
+    final raw = sqlite3.open(file.path);
+    raw.execute('PRAGMA user_version = 19');
+    raw.close();
+
+    final opened = AppDatabase(executor: NativeDatabase(file));
+    addTearDown(opened.close);
+    expect(
+      (await opened.customSelect('PRAGMA user_version').getSingle()).read<int>(
+        'user_version',
+      ),
+      20,
+    );
+    final pending =
+        (await opened
+                .customSelect(
+                  "SELECT content,content_hash FROM memory_items WHERE id='pending'",
+                )
+                .getSingle())
+            .data;
+    expect(pending['content'], isEmpty);
+    expect(pending['content_hash'], memoryContentHash(pendingContent));
+    final cleared =
+        (await opened
+                .customSelect(
+                  "SELECT content,content_hash FROM memory_items WHERE id='cleared'",
+                )
+                .getSingle())
+            .data;
+    expect(cleared['content'], isEmpty);
+    expect(
+      cleared['content_hash'],
+      memoryContentHash(clearedContent),
+      reason: '已有哈希不能被覆盖',
+    );
+    expect(await opened.select(opened.memoryVersions).get(), isEmpty);
+    final receipts = await opened.select(opened.operationReceipts).get();
+    expect(
+      receipts.singleWhere((row) => row.id == 'save-pending').resultJson,
+      jsonEncode(forgottenSaveReceipt('pending')),
+    );
+    final selection =
+        jsonDecode(
+              receipts.singleWhere((row) => row.id == 'selection').resultJson,
+            )
+            as Map;
+    expect((selection['items'] as List).map((item) => (item as Map)['id']), [
+      'keep',
+    ]);
+    expect(
+      await opened
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name='memory_items_tombstone'",
+          )
+          .get(),
+      hasLength(1),
+    );
   });
 }

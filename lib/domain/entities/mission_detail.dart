@@ -7,6 +7,7 @@ import 'evidence.dart';
 import 'mission_phase.dart';
 import 'mission_ownership.dart';
 import '../rules/execution_event_rules.dart';
+import '../rules/mission_history_summary_rules.dart';
 import 'user_execution_report.dart';
 
 /// 编辑期间原任务已变化；保留当前草稿，由用户重新读取后决定怎样修改。
@@ -49,38 +50,16 @@ class MissionDetail {
   final List<Evidence> evidence;
   final List<UserExecutionReport> userReports;
   UserExecutionReport? get effectiveUserReport => _effectiveUserReport;
-  late final UserExecutionReport? _effectiveUserReport =
-      _findEffectiveUserReport();
+  late final UserExecutionReport? _effectiveUserReport = effectiveUserReportOf(
+    userReports,
+  );
 
-  UserExecutionReport? _findEffectiveUserReport() {
-    final replaced = userReports
-        .map((r) => r.supersedesId)
-        .whereType<String>()
-        .toSet();
-    return userReports.where((r) => !replaced.contains(r.id)).firstOrNull;
-  }
-
-  String? get effectiveOccurrenceDate {
-    if (effectiveUserReport != null) return effectiveUserReport!.occurrenceDate;
-    if (events.isEmpty ||
-        !events.any((e) => e.type == ExecutionEventType.end)) {
-      return null;
-    }
-    // 补记的 END 记录的是补报时刻，实际发生日期取原计划日期。
-    if (events.any(
-      (e) => e.type == ExecutionEventType.end && e.isRetrospective,
-    )) {
-      return schedule.scheduledDate;
-    }
-    final instant =
-        events
-            .where((e) => e.type == ExecutionEventType.stop)
-            .firstOrNull
-            ?.occurredAt ??
-        events.last.occurredAt;
-    final local = instant.toLocal();
-    return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-  }
+  String? get effectiveOccurrenceDate => _effectiveOccurrenceDate;
+  late final String? _effectiveOccurrenceDate = effectiveOccurrenceDateOf(
+    schedule: schedule,
+    events: events,
+    userReports: userReports,
+  );
 
   // 默认只展示未被后续修正替代的材料；完整 evidence 保留供历史展开。
   List<Evidence> get effectiveEvidence => _effectiveEvidence;
@@ -104,15 +83,8 @@ class MissionDetail {
   ///
   /// 每个任务最多一条 END（时间线核心保证），所以找到的第一条就是唯一一条。
   /// 注意：这只是用户的完成自报，不代表材料已提交、验证通过或技能掌握。
-  ExecutionEvent? get completionReport {
-    for (final event in events) {
-      if (event.type == ExecutionEventType.end &&
-          event.userReportedResult == UserReportedResult.completed) {
-        return event;
-      }
-    }
-    return null;
-  }
+  ExecutionEvent? get completionReport => _completionReport;
+  late final ExecutionEvent? _completionReport = completionReportOf(events);
 
   /// 是否有 END 事件报告“已完成”。
   ///

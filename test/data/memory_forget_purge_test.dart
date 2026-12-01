@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/data/local/app_database.dart';
@@ -103,11 +105,23 @@ void main() {
     expect((await item('procedural')).content, isEmpty);
     expect(await db.select(db.memoryEpisodes).get(), isEmpty);
     expect(await db.select(db.memoryProcedures).get(), isEmpty);
+    final receipts = await db.select(db.operationReceipts).get();
     expect(
-      (await db.select(db.operationReceipts).get()).where(
-        (row) => row.kind.startsWith('memory_'),
-      ),
-      isEmpty,
+      receipts.singleWhere((row) => row.kind == 'memory_save').resultJson,
+      jsonEncode(forgottenSaveReceipt('receipted')),
+    );
+    final selectionItems =
+        (jsonDecode(
+                  receipts
+                      .singleWhere((row) => row.kind == 'memory_selection')
+                      .resultJson,
+                )
+                as Map)['items']
+            as List;
+    expect(selectionItems.map((item) => (item as Map)['id']), ['live']);
+    expect(
+      receipts.map((row) => row.resultJson).join(),
+      isNot(contains('带保存回执的偏好')),
     );
     // 未清除的条目保持原样，仍可正常读取。
     expect((await item('live')).content, '保留的事实');
@@ -167,6 +181,7 @@ void main() {
         sourceKind: 'reflection',
         importance: 10,
       ),
+      operationId: 'decay-save',
     );
     await db.customStatement(
       'UPDATE memory_items SET updated_at=? WHERE id=?',
@@ -181,12 +196,19 @@ void main() {
     expect(tombstone.content, isEmpty);
     expect(tombstone.contentHash, memoryContentHash('低重要度推断'));
     expect(await versions('decay'), isEmpty);
+    expect(
+      (await db.select(db.operationReceipts).get()).single.resultJson,
+      jsonEncode(forgottenSaveReceipt('decay')),
+    );
     final blocked = await repository.saveMemory(entry('rewrite', '低重要度推断'));
     expect(blocked['reason'], 'protected_memory');
   });
 
-  test('清除后的回执不能再从记忆工具读到正文', () async {
-    await repository.saveMemory(entry('pinned', '会被引用的正文'));
+  test('清除后的回执脱敏保留，记忆工具不能再读到正文', () async {
+    await repository.saveMemory(
+      entry('pinned', '会被引用的正文'),
+      operationId: 'save-pinned',
+    );
     final selection = await repository.selectMemory(
       sessionId: 'session',
       selectionId: 'selection',
@@ -210,18 +232,51 @@ void main() {
       ),
       isNull,
     );
-    // 回执整条删除，正文不能残留在 result_json 或新导出的备份里。
+    // 回执脱敏保留：选择清单移除条目，保存回执固定 blocked，正文不再出现。
+    final receipts = await db.select(db.operationReceipts).get();
     expect(
-      (await db.select(db.operationReceipts).get()).where(
-        (row) => row.kind == 'memory_selection',
-      ),
+      (jsonDecode(
+            receipts
+                .singleWhere((row) => row.kind == 'memory_selection')
+                .resultJson,
+          )
+          as Map)['items'],
       isEmpty,
     );
     expect(
-      (await db.select(db.operationReceipts).get())
-          .map((row) => row.resultJson)
-          .join(),
+      receipts.singleWhere((row) => row.kind == 'memory_save').resultJson,
+      jsonEncode(forgottenSaveReceipt('pinned')),
+    );
+    expect(
+      receipts.map((row) => row.resultJson).join(),
       isNot(contains('会被引用的正文')),
+    );
+  });
+
+  test('同一 operationId 在清除后重放返回一致的 blocked 回执且不重新写入', () async {
+    final saved = await repository.saveMemory(
+      entry('replay', '会被清除的正文'),
+      operationId: 'op-replay',
+    );
+    expect(saved['status'], 'created');
+    await repository.forgetMemory('replay');
+    final replay = await repository.saveMemory(
+      entry('replay', '会被清除的正文'),
+      operationId: 'op-replay',
+    );
+    expect(replay, {
+      'status': 'blocked',
+      'reason': 'forgotten_memory',
+      'id': 'replay',
+    });
+    final tombstone = await item('replay');
+    expect(tombstone.forgotten, true);
+    expect(tombstone.content, isEmpty);
+    expect(await versions('replay'), isEmpty);
+    expect(await db.select(db.memoryItems).get(), hasLength(1));
+    expect(
+      (await db.select(db.operationReceipts).get()).single.resultJson,
+      jsonEncode(forgottenSaveReceipt('replay')),
     );
   });
 }

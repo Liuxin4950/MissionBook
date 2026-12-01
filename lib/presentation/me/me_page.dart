@@ -12,9 +12,9 @@ import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/colors.dart';
 import '../../domain/entities/execution_event.dart';
+import '../../domain/entities/mission_activity_week.dart';
 import '../../domain/entities/goal.dart';
 import '../../domain/entities/mission_detail.dart';
-import '../../domain/rules/execution_time_rules.dart';
 import '../goals/detail/goal_detail_page.dart';
 import '../missions/record/mission_record_workspace.dart';
 import '../today/today_page.dart';
@@ -59,7 +59,7 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
   ({int goals, int ended, int minutes})? _stats;
   List<Goal> _activeGoals = const [];
   List<MissionDetail> _recentRecords = const [];
-  var _activityWeek = const ActivityWeekSummary.empty();
+  var _activityWeek = const MissionActivityWeek.empty();
   StreamSubscription<void>? _missionChanges;
   StreamSubscription<void>? _goalChanges;
   int _statsGeneration = 0;
@@ -135,35 +135,20 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
     _refreshStatsWhenActive = false;
     final generation = ++_statsGeneration;
     try {
-      // 两种查询都只读取既有服务；数字不作为新的可写统计状态保存。
+      // 只读统计与分页摘要：不触发截止对账，也不装配全部任务详情。
       final goals = await widget.goals.findAll();
-      final missions = await widget.missions.findFinishedAndReconcile();
-      var focus = Duration.zero;
-      var ended = 0;
-      var reported = Duration.zero;
-      for (final mission in missions) {
-        if (mission.events.isNotEmpty &&
-            mission.events.last.type == ExecutionEventType.end) {
-          ended++;
-          reported += mission.effectiveUserReport?.duration ?? Duration.zero;
-          focus += calculateExecutionTimes(
-            mission.events,
-            mission.events.last.occurredAt,
-            schedule: mission.schedule,
-          ).focus;
-        }
-      }
+      final stats = await widget.missions.findFinishedStatistics();
+      final activityWeek = await widget.missions.findActivityWeek(
+        now: widget.clock(),
+      );
+      final recent = await widget.missions.findFinishedPage(limit: 3);
       if (!mounted || generation != _statsGeneration) return;
       final activeGoals = goals
           .where((goal) => goal.status == GoalStatus.active)
           .toList();
-      final activityWeek = summarizeRecentActivity(
-        missions,
-        now: widget.clock(),
-      );
       setState(() {
         _activeGoals = activeGoals.take(3).toList();
-        _recentRecords = missions
+        _recentRecords = recent.items
             .where(
               (mission) =>
                   mission.events.isNotEmpty &&
@@ -171,12 +156,12 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
             )
             .take(3)
             .toList();
-        _reportedMinutes = reported.inMinutes;
+        _reportedMinutes = stats.reportedMinutes;
         _activityWeek = activityWeek;
         _stats = (
           goals: activeGoals.length,
-          ended: ended,
-          minutes: focus.inMinutes,
+          ended: stats.endedCount,
+          minutes: stats.focusMinutes,
         );
         _statsError = null;
       });
@@ -239,7 +224,7 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
     ),
   );
 
-  Future<void> _openActivityDay(ActivityDay day) => _openPage(
+  Future<void> _openActivityDay(MissionActivityDay day) => _openPage(
     label: '今天',
     builder: (_) => TodayPage(
       missionService: widget.missions,
@@ -433,10 +418,10 @@ class _ActivityOverview extends StatelessWidget {
   });
   final ({int goals, int ended, int minutes})? stats;
   final int reportedMinutes;
-  final ActivityWeekSummary? week;
+  final MissionActivityWeek? week;
   final List<Goal> goals;
   final ValueChanged<Goal> onOpenGoal;
-  final ValueChanged<ActivityDay> onOpenActivityDay;
+  final ValueChanged<MissionActivityDay> onOpenActivityDay;
   final String? error;
   final VoidCallback onRetry;
 
@@ -569,8 +554,8 @@ class _ActivityStat extends StatelessWidget {
 class _ActivityWeek extends StatelessWidget {
   const _ActivityWeek({required this.summary, required this.onOpenDay});
 
-  final ActivityWeekSummary summary;
-  final ValueChanged<ActivityDay> onOpenDay;
+  final MissionActivityWeek summary;
+  final ValueChanged<MissionActivityDay> onOpenDay;
 
   @override
   Widget build(BuildContext context) {
@@ -620,7 +605,7 @@ class _ActivityDayBar extends StatelessWidget {
     required this.onTap,
   });
 
-  final ActivityDay day;
+  final MissionActivityDay day;
   final int maximum;
   final VoidCallback onTap;
 

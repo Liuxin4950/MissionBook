@@ -6,21 +6,33 @@ import 'package:drift/drift.dart' show Table, TableInfo;
 import '../local/app_database.dart';
 import '../local/memory_tombstone.dart';
 
-/// 唯一额外兼容的旧备份版本：v19 的忘记仍是软删除，恢复时升级为 v20 的墓碑。
+/// v19 的忘记仍是软删除，恢复时升级为 v20 的墓碑。
+/// 这是唯一的旧版本特例：当前结构不是 v20 时必须补显式升级链，
+/// 不能继续用这个常量把 v19 行数据直接塞进更新的表结构。
 const legacyBackupVersion = 19;
+const _legacySupportedSchemaVersion = 20;
 
 /// 当前结构的指纹：版本、表列集合、索引与触发器名称；只用于同版本完整性校验。
 Future<String> schemaFingerprint(AppDatabase db) =>
     _schemaFingerprint(db, db.schemaVersion, const {});
 
 /// 恢复时按备份声明的版本重建期望指纹。
-/// v19 与当前结构只差 memory_items.content_hash 一列，索引与触发器未变。
+/// v19 与 v20 的差异是 memory_items.content_hash 列与 tombstone 索引；
+/// 两者都从期望结构中排除，才能复现 v19 导出时的指纹。
 Future<String> restoreSchemaFingerprint(AppDatabase db, int version) {
   if (version == db.schemaVersion) return schemaFingerprint(db);
   if (version == legacyBackupVersion) {
-    return _schemaFingerprint(db, version, const {
-      'memory_items': {'content_hash'},
-    });
+    if (db.schemaVersion != _legacySupportedSchemaVersion) {
+      throw const FormatException('当前版本不再直接支持 v19 备份，请先升级到对应版本后再恢复');
+    }
+    return _schemaFingerprint(
+      db,
+      version,
+      const {
+        'memory_items': {'content_hash'},
+      },
+      omittedObjects: const {'memory_items_tombstone'},
+    );
   }
   throw const FormatException('备份数据库版本与当前应用不一致，请使用对应版本导出或恢复');
 }
@@ -28,8 +40,9 @@ Future<String> restoreSchemaFingerprint(AppDatabase db, int version) {
 Future<String> _schemaFingerprint(
   AppDatabase db,
   int version,
-  Map<String, Set<String>> omittedColumns,
-) async {
+  Map<String, Set<String>> omittedColumns, {
+  Set<String> omittedObjects = const {},
+}) async {
   final tables = [
     for (final table in db.allTables)
       '${table.actualTableName}(${_tableColumns(table, omittedColumns[table.actualTableName])})',
@@ -47,7 +60,8 @@ Future<String> _schemaFingerprint(
             'tables': tables,
             'objects': [
               for (final row in objects)
-                '${row.read<String>('type')}:${row.read<String>('name')}',
+                if (!omittedObjects.contains(row.read<String>('name')))
+                  '${row.read<String>('type')}:${row.read<String>('name')}',
             ],
           }),
         ),
@@ -64,9 +78,9 @@ String _tableColumns(TableInfo<Table, dynamic> table, Set<String>? omitted) {
   return columns.toString();
 }
 
-/// 把旧版备份的行数据升级到当前结构；只改行数据，不执行备份内 SQL 或 DDL。
-/// 与数据库迁移共用 [memoryContentHash]：旧 forgotten 行清空正文并留下哈希，
-/// 同时删除这些条目的版本、情节与流程行，旧备份不能把已忘记内容带回。
+/// 把 v19 备份的行数据升级到 v20；只改行数据，不执行备份内 SQL 或 DDL。
+/// 与数据库迁移共用 [memoryContentHash] 与回执脱敏规则：旧 forgotten 行清空正文
+/// 并留下哈希，删除这些条目的版本、情节与流程行，记忆回执脱敏保留。
 void upgradeBackupRows(
   Map<String, List<Map<String, Object?>>> rows,
   int fromVersion,
@@ -105,19 +119,20 @@ void upgradeBackupRows(
   for (final table in [versions, episodes, procedures]) {
     table.removeWhere((row) => forgotten.contains(row['item_id']));
   }
-  // 旧回执可能保存了正文片段；清除后不能再随恢复回到记忆工具与新导出的备份。
-  rows['operation_receipts']?.removeWhere((row) {
+  // 旧回执可能保存了正文片段；按与仓储相同的规则脱敏，保留可重放与其余清单项。
+  for (final row in rows['operation_receipts'] ?? const []) {
     if (row['kind'] == 'memory_save') {
-      return forgotten.contains(row['entity_id']);
+      final entityId = row['entity_id'];
+      if (entityId is String && forgotten.contains(entityId)) {
+        row['result_json'] = jsonEncode(forgottenSaveReceipt(entityId));
+      }
+    } else if (row['kind'] == 'memory_selection') {
+      final result = row['result_json'];
+      if (result is! String) continue;
+      final sanitized = sanitizedSelectionResult(result, forgotten);
+      if (sanitized != null) row['result_json'] = sanitized;
     }
-    if (row['kind'] != 'memory_selection') return false;
-    final result = row['result_json'];
-    if (result is! String) return false;
-    final decoded = jsonDecode(result);
-    final items = decoded is Map ? decoded['items'] : null;
-    return items is List &&
-        items.any((item) => item is Map && forgotten.contains(item['id']));
-  });
+  }
 }
 
 /// 只用当前结构的表列与参数绑定写入行数据；触发器在写入期间停用，结束后重建。

@@ -126,8 +126,8 @@ class _MemoryPageState extends State<MemoryPage> {
       title: '彻底清除这条记忆？',
       message:
           '${entry['content'] as String}\n\n'
-          '清除后正文、版本历史与附加信息一并删除，无法恢复。'
-          '已导出的旧备份、模型服务商侧日志和助手已生成的回复不在追溯范围内。',
+          '清除后记忆正文、版本历史、派生信息与含正文的记忆操作回执会被清除，无法恢复。'
+          '本地原始会话日志（含其中的工具回执）、对话简报、模型服务商日志、助手已生成的回复和已导出的旧备份不追溯。',
       cancelText: '保留',
       confirmText: '彻底清除',
     );
@@ -260,7 +260,8 @@ class _MemoryPageState extends State<MemoryPage> {
           onPressed: () => showAppInfoSheet(
             context,
             'AI 日记本',
-            '保存助手的偏好、事实、约束和观察。未验证观察会标注，过期内容不再自动载入。可查看来源、更正或彻底清除。',
+            '保存助手的偏好、事实、约束和观察。未验证观察会标注，过期内容不再自动载入。可查看来源、更正或彻底清除。'
+                '90 天未使用、未验证且重要性低的推断记忆会自动彻底清除，无法恢复。',
           ),
         ),
         FutureBuilder<Map<String, Object?>>(

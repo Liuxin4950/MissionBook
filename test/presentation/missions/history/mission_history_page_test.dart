@@ -8,6 +8,7 @@ import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
 import 'package:mission_book/domain/entities/mission.dart';
 import 'package:mission_book/domain/entities/mission_detail.dart';
+import 'package:mission_book/domain/entities/mission_page_data.dart';
 import 'package:mission_book/presentation/missions/history/mission_history_page.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -15,6 +16,8 @@ import 'package:timezone/timezone.dart' as tz;
 class _HistoryRepository extends DriftMissionRepository {
   _HistoryRepository(super.database, {required super.clock});
   bool failReads = false;
+  final finishedPageCalls = <(int, int)>[];
+  final cancelledPageCalls = <(int, int)>[];
 
   @override
   Future<List<MissionDetail>> findFinished() {
@@ -26,6 +29,26 @@ class _HistoryRepository extends DriftMissionRepository {
   Future<List<MissionDetail>> findCancelled() {
     if (failReads) return Future.error(StateError('模拟取消记录读取失败'));
     return super.findCancelled();
+  }
+
+  @override
+  Future<MissionPageData> findFinishedPage({
+    required int limit,
+    required int offset,
+  }) {
+    finishedPageCalls.add((limit, offset));
+    if (failReads) return Future.error(StateError('模拟历史读取失败'));
+    return super.findFinishedPage(limit: limit, offset: offset);
+  }
+
+  @override
+  Future<MissionPageData> findCancelledPage({
+    required int limit,
+    required int offset,
+  }) {
+    cancelledPageCalls.add((limit, offset));
+    if (failReads) return Future.error(StateError('模拟取消记录读取失败'));
+    return super.findCancelledPage(limit: limit, offset: offset);
   }
 }
 
@@ -85,11 +108,11 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {int pageSize = 30}) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: MissionHistoryPage(service: service),
+        home: MissionHistoryPage(service: service, pageSize: pageSize),
       ),
     );
     await tester.pumpAndSettle();
@@ -139,6 +162,81 @@ void main() {
     expect(find.text(day(now)), findsOneWidget);
     expect(find.text(clock(now)), findsOneWidget);
     expect(find.byKey(ValueKey('history-record-$cancelledId')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<void> loadMore(WidgetTester tester) async {
+    final button = find.byKey(const Key('history-load-more'));
+    await tester.scrollUntilVisible(
+      button,
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('首页只取一页，加载更多追加到底且不重复', (tester) async {
+    final ids = <String>[];
+    for (var index = 0; index < 12; index++) {
+      final id = await create('批量完成 $index');
+      await finish(id);
+      ids.add(id);
+    }
+    await open(tester, pageSize: 5);
+    expect(find.text('12 条记录'), findsOneWidget);
+    expect(repository.finishedPageCalls, [(5, 0)]);
+
+    await loadMore(tester);
+    expect(repository.finishedPageCalls, [(5, 0), (5, 5)]);
+    await loadMore(tester);
+    expect(repository.finishedPageCalls, [(5, 0), (5, 5), (5, 10)]);
+    expect(find.byKey(const Key('history-load-more')), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('history-record-${ids.first}')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(ValueKey('history-record-${ids.first}')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('取消页同样分页，加载更多不重复', (tester) async {
+    for (var index = 0; index < 12; index++) {
+      final id = await create('批量取消 $index');
+      now = now.add(const Duration(minutes: 1));
+      await service.cancel(missionId: id);
+    }
+    await open(tester, pageSize: 5);
+    await tester.tap(find.text('已取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('12 条记录'), findsOneWidget);
+    expect(repository.cancelledPageCalls, [(5, 0)]);
+    await loadMore(tester);
+    await loadMore(tester);
+    expect(repository.cancelledPageCalls, [(5, 0), (5, 5), (5, 10)]);
+    expect(find.byKey(const Key('history-load-more')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('新增结束记录后刷新已加载范围，总数更新且首条为新记录', (tester) async {
+    for (var index = 0; index < 6; index++) {
+      final id = await create('刷新前 $index');
+      await finish(id);
+    }
+    await open(tester, pageSize: 5);
+    expect(repository.finishedPageCalls, [(5, 0)]);
+    final added = await create('新结束记录');
+    await finish(added);
+    await tester.pumpAndSettle();
+    // 创建/执行各阶段的 changes 都会刷新已加载范围；始终只取首页，不扩大为全量。
+    expect(repository.finishedPageCalls.length, greaterThan(1));
+    expect(repository.finishedPageCalls.toSet(), {(5, 0)});
+    expect(find.text('7 条记录'), findsOneWidget);
+    expect(find.byKey(ValueKey('history-record-$added')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

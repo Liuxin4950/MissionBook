@@ -1300,7 +1300,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
     () => _forgetItems([id]),
   );
 
-  /// 彻底清除：置墓碑、清空正文、删除版本与派生行，并清理仍含正文的回执。
+  /// 彻底清除：置墓碑、清空正文、删除版本与派生行，并把仍含正文的回执脱敏。
   /// 整个批次在同一事务内完成；已清除的条目直接跳过，避免把空串重复当成原文。
   Future<void> _forgetItems(List<String> ids) async {
     final now = clock().millisecondsSinceEpoch;
@@ -1318,7 +1318,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
           userEdited: true,
         );
       }
-      await scrubMemoryReceipts(db, ids);
+      await sanitizeMemoryReceipts(db, ids);
     });
   }
 
@@ -1634,7 +1634,7 @@ class DriftMemoryRepository extends DriftRepositorySupport
     }
     // 自动衰减同样属于“不再保留正文”，与用户忘记共用墓碑规则。
     await _tombstone(id, item['content'] as String, now, userEdited: false);
-    await scrubMemoryReceipts(db, [id]);
+    await sanitizeMemoryReceipts(db, [id]);
     return {'action': 'decay_item', 'id': id};
   }
 

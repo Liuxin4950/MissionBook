@@ -327,6 +327,282 @@ AND NOT EXISTS (
   Future<List<MissionDetail>> findActive() => _findByExecution(ended: false);
   Future<List<MissionDetail>> findFinished() => _findByExecution(ended: true);
 
+  /// 历史排序所需的公共 CTE：只聚合必要字段，不读取材料、记录或方案。
+  /// 行顺序与 [MissionDetail.effectiveOccurrenceDate] 保持同一口径。
+  static const _historyCtes = '''
+WITH event_bounds AS (
+  SELECT mission_id,
+         MAX(sequence) AS last_sequence,
+         MIN(CASE WHEN type = 'STOP' THEN sequence END) AS stop_sequence,
+         MAX(CASE WHEN type = 'END' THEN 1 ELSE 0 END) AS has_end,
+         MAX(CASE WHEN type = 'END' AND is_retrospective = 1 THEN 1 ELSE 0 END)
+           AS has_retro_end
+  FROM execution_events
+  GROUP BY mission_id
+),
+effective_reports AS (
+  SELECT mission_id, occurrence_date, actual_start,
+         ROW_NUMBER() OVER (
+           PARTITION BY mission_id ORDER BY reported_at ASC, id ASC
+         ) AS rn
+  FROM user_execution_reports r
+  WHERE NOT EXISTS (
+    SELECT 1 FROM user_execution_reports s WHERE s.supersedes_id = r.id
+  )
+),
+latest_schedule AS (
+  SELECT mission_id, scheduled_date FROM (
+    SELECT mission_id, scheduled_date,
+           ROW_NUMBER() OVER (
+             PARTITION BY mission_id ORDER BY revision_number DESC
+           ) AS rn
+    FROM mission_schedule_revisions
+  ) WHERE rn = 1
+)
+''';
+
+  static const _occurrenceDateSql = '''COALESCE(
+  er.occurrence_date,
+  CASE WHEN eb.has_retro_end = 1 THEN ls.scheduled_date
+       ELSE date(
+         COALESCE(stop_event.occurred_at, last_event.occurred_at) / 1000,
+         'unixepoch',
+         'localtime'
+       )
+  END
+)''';
+
+  static const _historyJoins = '''
+JOIN event_bounds eb ON eb.mission_id = m.id AND eb.has_end = 1
+LEFT JOIN effective_reports er ON er.mission_id = m.id AND er.rn = 1
+LEFT JOIN latest_schedule ls ON ls.mission_id = m.id
+LEFT JOIN execution_events last_event
+  ON last_event.mission_id = m.id AND last_event.sequence = eb.last_sequence
+LEFT JOIN execution_events stop_event
+  ON stop_event.mission_id = m.id AND stop_event.sequence = eb.stop_sequence
+''';
+
+  static void _validatePage(int limit, int offset) {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError('每页数量必须在 1 到 100 之间');
+    }
+    if (offset < 0) throw ArgumentError('分页位置无效');
+  }
+
+  Future<MissionPageData> findFinishedPage({
+    required int limit,
+    required int offset,
+  }) async {
+    _validatePage(limit, offset);
+    return _repository.database.transaction(() async {
+      final database = _repository.database;
+      final total =
+          (await database
+                  .customSelect(
+                    "SELECT COUNT(*) n FROM missions m WHERE EXISTS ("
+                    "SELECT 1 FROM execution_events e "
+                    "WHERE e.mission_id = m.id AND e.type = 'END')",
+                    readsFrom: {database.missions, database.executionEvents},
+                  )
+                  .getSingle())
+              .read<int>('n');
+      final rows = await database
+          .customSelect(
+            '$_historyCtes'
+            ' SELECT m.* FROM missions m $_historyJoins'
+            ' ORDER BY $_occurrenceDateSql DESC,'
+            ' last_event.occurred_at DESC, m.id ASC'
+            ' LIMIT ? OFFSET ?',
+            variables: [Variable.withInt(limit), Variable.withInt(offset)],
+            readsFrom: {
+              database.missions,
+              database.executionEvents,
+              database.userExecutionReports,
+              database.missionScheduleRevisions,
+            },
+          )
+          .get();
+      return MissionPageData(
+        items: await _detailsForRows(
+          rows.map((row) => database.missions.map(row.data)).toList(),
+        ),
+        total: total,
+        offset: offset,
+      );
+    });
+  }
+
+  Future<MissionPageData> findCancelledPage({
+    required int limit,
+    required int offset,
+  }) async {
+    _validatePage(limit, offset);
+    return _repository.database.transaction(() async {
+      final database = _repository.database;
+      final total =
+          (await database
+                  .customSelect(
+                    'SELECT COUNT(*) n FROM missions WHERE cancelled_at IS NOT NULL',
+                    readsFrom: {database.missions},
+                  )
+                  .getSingle())
+              .read<int>('n');
+      final rows =
+          await (database.select(database.missions)
+                ..where((row) => row.cancelledAt.isNotNull())
+                ..orderBy([
+                  (row) => OrderingTerm.desc(row.cancelledAt),
+                  (row) => OrderingTerm.asc(row.id),
+                ])
+                ..limit(limit, offset: offset))
+              .get();
+      return MissionPageData(
+        items: await _detailsForRows(rows),
+        total: total,
+        offset: offset,
+      );
+    });
+  }
+
+  /// 累计统计只读取任务、最新排期、事件与用户报告；不分页装配完整详情。
+  Future<List<MissionHistoryFacts>> findFinishedFacts() =>
+      _repository.database.transaction(() async {
+        final database = _repository.database;
+        final rows = await database
+            .customSelect(
+              'SELECT m.* FROM missions m WHERE EXISTS ('
+              "SELECT 1 FROM execution_events e "
+              "WHERE e.mission_id = m.id AND e.type = 'END')",
+              readsFrom: {database.missions, database.executionEvents},
+            )
+            .get();
+        return _factsForRows(
+          rows.map((row) => database.missions.map(row.data)).toList(),
+        );
+      });
+
+  /// 近七日活跃度单独读取；先用时间窗口筛选编号，再补少量事实。
+  Future<List<MissionHistoryFacts>> findActivityWeekFacts({
+    required DateTime now,
+  }) => _repository.database.transaction(() async {
+    final database = _repository.database;
+    final location = tz.getLocation(defaultScheduleTimeZone);
+    final localNow = tz.TZDateTime.from(now, location);
+    final firstDay = tz.TZDateTime(
+      location,
+      localNow.year,
+      localNow.month,
+      localNow.day - 6,
+    );
+    final nextDay = tz.TZDateTime(
+      location,
+      localNow.year,
+      localNow.month,
+      localNow.day + 1,
+    );
+    String date(tz.TZDateTime value) =>
+        '${value.year.toString().padLeft(4, '0')}-'
+        '${value.month.toString().padLeft(2, '0')}-'
+        '${value.day.toString().padLeft(2, '0')}';
+    final rows = await database
+        .customSelect(
+          '$_historyCtes'
+          ' SELECT m.* FROM missions m $_historyJoins'
+          ' WHERE (er.actual_start IS NOT NULL'
+          '        AND er.actual_start >= ? AND er.actual_start < ?)'
+          '    OR (eb.has_retro_end = 1'
+          '        AND ls.scheduled_date IS NOT NULL'
+          '        AND ls.scheduled_date BETWEEN ? AND ?)'
+          '    OR (last_event.occurred_at >= ?'
+          '        AND last_event.occurred_at < ?)'
+          '    OR (stop_event.occurred_at >= ?'
+          '        AND stop_event.occurred_at < ?)',
+          variables: [
+            Variable.withInt(firstDay.millisecondsSinceEpoch),
+            Variable.withInt(nextDay.millisecondsSinceEpoch),
+            Variable.withString(date(firstDay)),
+            Variable.withString(date(localNow)),
+            Variable.withInt(firstDay.millisecondsSinceEpoch),
+            Variable.withInt(nextDay.millisecondsSinceEpoch),
+            Variable.withInt(firstDay.millisecondsSinceEpoch),
+            Variable.withInt(nextDay.millisecondsSinceEpoch),
+          ],
+          readsFrom: {
+            database.missions,
+            database.executionEvents,
+            database.userExecutionReports,
+            database.missionScheduleRevisions,
+          },
+        )
+        .get();
+    return _factsForRows(
+      rows.map((row) => database.missions.map(row.data)).toList(),
+    );
+  });
+
+  /// 轻量事实装配：按 200 个编号分块，避免变量上限与全量详情。
+  Future<List<MissionHistoryFacts>> _factsForRows(List<MissionRow> rows) async {
+    final database = _repository.database;
+    final result = <MissionHistoryFacts>[];
+    for (var offset = 0; offset < rows.length; offset += 200) {
+      final page = rows.sublist(offset, (offset + 200).clamp(0, rows.length));
+      final ids = page.map((row) => row.id).toList();
+      final schedules = database.missionScheduleRevisions;
+      final history = database.alias(schedules, 'facts_schedule_history');
+      final latest = database.selectOnly(history)
+        ..addColumns([history.revisionNumber.max()])
+        ..where(history.missionId.equalsExp(schedules.missionId));
+      final scheduleRows =
+          await (database.select(schedules)..where(
+                (row) =>
+                    row.missionId.isIn(ids) &
+                    row.revisionNumber.equalsExp(
+                      subqueryExpression<int>(latest),
+                    ),
+              ))
+              .get();
+      final eventRows =
+          await (database.select(database.executionEvents)
+                ..where((row) => row.missionId.isIn(ids))
+                ..orderBy([(row) => OrderingTerm.asc(row.sequence)]))
+              .get();
+      final reportRows =
+          await (database.select(database.userExecutionReports)
+                ..where((row) => row.missionId.isIn(ids))
+                ..orderBy([
+                  (row) => OrderingTerm.asc(row.reportedAt),
+                  (row) => OrderingTerm.asc(row.id),
+                ]))
+              .get();
+      final scheduleByMission = {
+        for (final row in scheduleRows) row.missionId: row,
+      };
+      final events = <String, List<ExecutionEvent>>{};
+      for (final row in eventRows) {
+        (events[row.missionId] ??= []).add(eventFromRow(row));
+      }
+      final reports = <String, List<UserExecutionReport>>{};
+      for (final row in reportRows) {
+        (reports[row.missionId] ??= []).add(userReportFromRow(row));
+      }
+      for (final row in page) {
+        final scheduleRow = scheduleByMission[row.id];
+        if (scheduleRow == null) {
+          throw const FormatException('任务缺少排期');
+        }
+        result.add(
+          MissionHistoryFacts(
+            mission: missionFromRow(row),
+            schedule: scheduleFromRow(scheduleRow),
+            events: events[row.id] ?? const [],
+            userReports: reports[row.id] ?? const [],
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
   /// 先用必要事实缩小候选，再以完整详情和唯一阶段推演确认待补状态。
   Future<List<MissionDetail>> findPendingEvidence() =>
       _repository.database.transaction(() async {

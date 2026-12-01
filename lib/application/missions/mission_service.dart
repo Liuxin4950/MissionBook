@@ -22,6 +22,10 @@ import '../../domain/entities/mission_phase.dart';
 import '../../domain/rules/goal_node_record_rules.dart';
 import '../../domain/entities/scheduled_mission.dart';
 import '../../domain/entities/mission_detail.dart';
+import '../../domain/entities/mission_activity_week.dart';
+import '../../domain/entities/mission_page_data.dart';
+import '../../domain/entities/mission_statistics.dart';
+import '../../domain/rules/mission_history_summary_rules.dart';
 import '../../domain/entities/execution_command.dart';
 import '../../domain/entities/historical_completion.dart';
 import '../../domain/repositories/historical_completion_repository.dart';
@@ -283,10 +287,34 @@ class MissionService {
     return Future.value(null);
   }
 
-  /// 读取已结束任务前先补算材料截止；可能写入超时失败事实。
-  Future<List<MissionDetail>> findFinishedAndReconcile() async {
-    await reconcileEvidenceDeadlines();
-    return repository.findFinished();
+  /// 累计统计只读取轻量事实并在应用层汇总；不装配完整详情、不触发维护写入。
+  Future<MissionStatistics> findFinishedStatistics() async {
+    final source = _queryRepository;
+    return summarizeFinishedMissions(await source.findFinishedFacts());
+  }
+
+  /// 近七日活跃度单独读取；窗口筛选在仓储完成，汇总口径与历史一致。
+  Future<MissionActivityWeek> findActivityWeek({DateTime? now}) async {
+    final source = _queryRepository;
+    final current = now ?? _clock();
+    return summarizeActivityWeek(
+      await source.findActivityWeekFacts(now: current),
+      now: current,
+    );
+  }
+
+  /// 已结束记录的一页；页面按 [limit] 加载更多，绝不先装配全部详情。
+  Future<MissionPageData> findFinishedPage({int limit = 30, int offset = 0}) =>
+      _queryRepository.findFinishedPage(limit: limit, offset: offset);
+
+  /// 取消记录的一页；与执行历史分开筛选和排序。
+  Future<MissionPageData> findCancelledPage({int limit = 30, int offset = 0}) =>
+      _queryRepository.findCancelledPage(limit: limit, offset: offset);
+
+  MissionQueryRepository get _queryRepository {
+    final Object source = repository;
+    if (source is MissionQueryRepository) return source;
+    throw StateError('当前存储不支持历史分页与统计查询');
   }
 
   Future<List<MissionDetail>> findCancelled() => repository.findCancelled();

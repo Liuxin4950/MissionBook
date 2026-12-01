@@ -23,7 +23,7 @@
 | [mission_scheduling.dart](../../../../lib/data/repositories/mission_scheduling.dart) | 排期提案及自动开始/停止 |
 | [mission_execution.dart](../../../../lib/data/repositories/mission_execution.dart) | 事件、历史补记和执行报告事务 |
 | [mission_evidence.dart](../../../../lib/data/repositories/mission_evidence.dart) | 材料提交、已有记录关联、修正和截止 |
-| [mission_history_page.dart](../../../../lib/presentation/missions/history/mission_history_page.dart) | 执行与取消历史；按日期分组并惰性构建记录卡片 |
+| [mission_history_page.dart](../../../../lib/presentation/missions/history/mission_history_page.dart) | 执行与取消历史；按日期分组、每页 30 条摘要分页并惰性构建记录卡片 |
 | [scheduled_execution_rules.dart](../../../../lib/domain/rules/scheduled_execution_rules.dart) | 固定时段终点与自动停止边界，仅已保存 EXTEND 延后 |
 | [execution_time_rules.dart](../../../../lib/domain/rules/execution_time_rules.dart) | 同一执行计时计算，固定任务绑定计划窗口，自选任务绑定 START |
 | [evidence_mapping.dart](../../../../lib/data/repositories/evidence_mapping.dart) | 来源记录与提交快照的低层写入映射 |
@@ -126,7 +126,7 @@ App 启动 / 回前台 / 业务 changes / 到点 Timer
 
 父级重建不会再对未变化的服务和目标编号重复查询目录与任务；页面隐藏期间收到业务通知时延迟到重新显示再刷新。当前展开的大目录仍逐行挂载全部可见节点，后续仍需惰性列表/分层窗口化及大规模实机验证。
 
-执行历史一次遍历生成日期标题和记录项，再交由 SliverList 构建可见卡片；图片 Future 缓存最多保留 36 项。记录标题优先，时间与报告、Focus、自报时长和材料状态分层显示；完成结果不再用重复勾号图标表达，待补材料保留简短状态和独立记录入口。分类切换沿用全局动效并遵循减少动态效果设置。完整历史数据仍一次查询，尚未实现摘要分页。
+执行历史一次遍历生成日期标题和记录项，再交由 SliverList 构建可见卡片；图片 Future 缓存最多保留 36 项。记录标题优先，时间与报告、Focus、自报时长和材料状态分层显示；完成结果不再用重复勾号图标表达，待补材料保留简短状态和独立记录入口。分类切换沿用全局动效并遵循减少动态效果设置。执行与取消历史均按每页 30 条摘要分页：首屏只装配当前页，“加载更多”按任务编号去重追加，页脚总数为同筛选总数；查询变化时只重读已加载范围，失败保留上次快照。“我的”页使用独立的轻量累计统计（任务、最新排期、事件、用户报告）与近 7 日单独查询，统计路径不触发截止对账，也不装配全部任务详情。
 
 任务详情负责计划及任务操作，地点直接来自 `Mission.location`；执行记录负责实际结果与时间线。两处时间更正继续调用原报告弹层和事务；任务评价移到菜单弹层。任务材料保留各项自己的来源入口，不再额外堆叠一个材料来源记录列表入口。显示规范见[全局样式](../../设计/全局样式/README.md)。
 

@@ -103,7 +103,7 @@ void main() {
     expect(zip.findFile(imageKey)!.content, original);
     expect(
       utf8.decode(zip.findFile('README.txt')!.content as List<int>),
-      contains('本 ZIP 未加密'),
+      allOf(contains('本 ZIP 未加密'), contains('记忆的“彻底清除”只清除数据库记忆表')),
     );
     final conversations =
         jsonDecode(
@@ -292,7 +292,7 @@ void main() {
     }
   });
 
-  test('导出备份不含已彻底清除的记忆正文，只保留哈希墓碑', () async {
+  test('导出备份的记忆表不含已彻底清除的正文，只保留哈希墓碑', () async {
     final repository = DriftMemoryRepository(
       db,
       clock: () => DateTime.utc(2030, 1, 1),

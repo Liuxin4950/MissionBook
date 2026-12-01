@@ -5,6 +5,7 @@ import '../../records/list/records_page.dart';
 import '../../widgets/app_page_header.dart';
 import '../../widgets/app_segmented_control.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -32,50 +33,66 @@ class MissionHistoryPage extends StatefulWidget {
     super.key,
     required this.service,
     this.active = true,
-  });
+    this.pageSize = 30,
+  }) : assert(pageSize >= 1 && pageSize <= 100, '每页数量必须在 1 到 100 之间');
   final MissionService service;
   final bool active;
+
+  /// 每页加载的记录数；默认 30，测试可缩小以便验证分页边界。
+  final int pageSize;
   @override
   State<MissionHistoryPage> createState() => _MissionHistoryPageState();
 }
 
 class _MissionHistoryPageState extends State<MissionHistoryPage>
     with WidgetsBindingObserver {
-  late Future<List<MissionDetail>> _records;
   StreamSubscription<void>? _changes;
   bool _cancelled = false;
   bool _refreshWhenActive = false;
-  List<MissionDetail>? _lastRecords;
+  List<MissionDetail> _records = const [];
+  int _total = 0;
+  int? _nextOffset;
+  bool _loadedOnce = false;
+  bool _loading = false;
+  bool _loadingMore = false;
+  bool _firstLoadFailed = false;
+  bool _refreshFailed = false;
+  bool _loadMoreFailed = false;
+  int _generation = 0;
   final _thumbnails = <String, Future<Uint8List>>{};
 
   void _selectCancelled(bool value) {
     if (_cancelled == value) return;
+    _generation++;
     setState(() {
       _cancelled = value;
-      _lastRecords = null;
-      _records = _load();
+      _records = const [];
+      _total = 0;
+      _nextOffset = null;
+      _loadedOnce = false;
+      _loading = false;
+      _loadingMore = false;
+      _firstLoadFailed = false;
+      _refreshFailed = false;
+      _loadMoreFailed = false;
     });
+    if (widget.active) unawaited(_refresh());
   }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _listen();
+    _listen(takeLoading: true);
   }
 
-  void _listen() {
-    _records = widget.active ? _load() : Future.value(const []);
+  void _listen({bool takeLoading = false}) {
     _refreshWhenActive = !widget.active;
+    if (widget.active) {
+      if (takeLoading) _loading = true;
+      unawaited(_refresh());
+    }
     _changes = widget.service.changes.listen((_) => _refresh());
-  }
-
-  Future<List<MissionDetail>> _load() {
-    final result = _cancelled
-        ? widget.service.findCancelled()
-        : widget.service.findFinishedAndReconcile();
-    result.ignore();
-    return result;
   }
 
   @override
@@ -83,26 +100,110 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.service != widget.service) {
       unawaited(_changes?.cancel());
-      _listen();
+      _generation++;
+      _records = const [];
+      _total = 0;
+      _nextOffset = null;
+      _loadedOnce = false;
+      _firstLoadFailed = false;
+      _refreshFailed = false;
+      _loadMoreFailed = false;
+      _listen(takeLoading: true);
     }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
-        if (_refreshWhenActive) _refresh();
+        if (_refreshWhenActive) unawaited(_refresh());
       } else {
         _refreshWhenActive = true;
       }
     }
   }
 
-  void _refresh() {
+  /// 读取首屏或刷新已加载范围；刷新失败保留上次记录。
+  Future<void> _refresh() async {
     if (!widget.active) {
       _refreshWhenActive = true;
       return;
     }
     _refreshWhenActive = false;
-    if (mounted) {
+    final generation = ++_generation;
+    // 刷新时保留已加载条数，避免用户点开一条记录后回到第一页；
+    // 超过仓储单次上限时截到 100 条，剩余部分仍可继续“加载更多”。
+    final limit = _loadedOnce && _records.isNotEmpty
+        ? math.min(100, math.max(widget.pageSize, _records.length))
+        : widget.pageSize;
+    if (!_loadedOnce && !_loading) {
       setState(() {
-        _records = _load();
+        _loading = true;
+        _firstLoadFailed = false;
+      });
+    }
+    try {
+      final page = _cancelled
+          ? await widget.service.findCancelledPage(limit: limit, offset: 0)
+          : await widget.service.findFinishedPage(limit: limit, offset: 0);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _records = page.items;
+        _total = page.total;
+        _nextOffset = page.nextOffset;
+        _loadedOnce = true;
+        _loading = false;
+        _loadingMore = false;
+        _firstLoadFailed = false;
+        _refreshFailed = false;
+        _loadMoreFailed = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        if (!_loadedOnce) {
+          _firstLoadFailed = true;
+        } else {
+          _refreshFailed = true;
+        }
+      });
+    }
+  }
+
+  /// 追加下一页；按任务编号去重，空页直接结束，避免重复与死循环。
+  Future<void> _loadMore() async {
+    final offset = _nextOffset;
+    if (offset == null || _loadingMore) return;
+    final generation = _generation;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreFailed = false;
+    });
+    try {
+      final page = _cancelled
+          ? await widget.service.findCancelledPage(
+              limit: widget.pageSize,
+              offset: offset,
+            )
+          : await widget.service.findFinishedPage(
+              limit: widget.pageSize,
+              offset: offset,
+            );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        final seen = {for (final record in _records) record.mission.id};
+        _records = [
+          ..._records,
+          for (final record in page.items)
+            if (seen.add(record.mission.id)) record,
+        ];
+        _total = page.total;
+        _nextOffset = page.items.isEmpty ? null : page.nextOffset;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loadingMore = false;
+        _loadMoreFailed = true;
       });
     }
   }
@@ -142,29 +243,13 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
           constraints: const BoxConstraints(
             maxWidth: AppLayout.dashboardMaxWidth,
           ),
-          child: FutureBuilder<List<MissionDetail>>(
-            // 切换分类时不复用另一类的旧快照；同类刷新保留已读记录。
-            key: ValueKey(_cancelled),
-            future: _records,
-            builder: (context, snapshot) {
-              final waiting =
-                  snapshot.connectionState != ConnectionState.done &&
-                  !snapshot.hasData &&
-                  _lastRecords == null;
-              final failed = snapshot.hasError && _lastRecords == null;
-              final records =
-                  snapshot.data ?? _lastRecords ?? const <MissionDetail>[];
-              if (snapshot.hasData) _lastRecords = snapshot.data;
-              final entries = _historyEntries(records);
+          child: Builder(
+            builder: (context) {
+              final waiting = !_loadedOnce && !_firstLoadFailed;
+              final failed = _firstLoadFailed;
+              final entries = _historyEntries(_records);
               return RefreshIndicator(
-                onRefresh: () async {
-                  _refresh();
-                  try {
-                    await _records;
-                  } on Object {
-                    // 错误在原页提示；结束下拉动画即可。
-                  }
-                },
+                onRefresh: _refresh,
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
@@ -182,7 +267,7 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                                   ? '读取中…'
                                   : failed
                                   ? '读取失败'
-                                  : '${records.length} 条记录',
+                                  : '$_total 条记录',
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                             action: RecordScope.maybeOf(context) == null
@@ -214,12 +299,12 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                               child: const Text('记录读取失败，点击重试'),
                             )
                           else ...[
-                            if (snapshot.hasError)
+                            if (_refreshFailed)
                               TextButton(
                                 onPressed: _refresh,
                                 child: const Text('刷新失败，当前保留上次读取的记录，点击重试'),
                               ),
-                            if (records.isEmpty)
+                            if (_records.isEmpty)
                               AppSectionCard(
                                 key: const Key('history-empty-state'),
                                 paperBackground: true,
@@ -270,6 +355,32 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                               child: _recordCard(record),
                             );
                           }, childCount: entries.length),
+                        ),
+                      ),
+                    if (!waiting && !failed && _nextOffset != null)
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          AppLayout.horizontalPadding(context),
+                          0,
+                          AppLayout.horizontalPadding(context),
+                          AppMetrics.spaceLg,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: Center(
+                            child: _loadingMore
+                                ? const Padding(
+                                    padding: EdgeInsets.all(AppMetrics.spaceMd),
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : OutlinedButton.icon(
+                                    key: const Key('history-load-more'),
+                                    onPressed: _loadMore,
+                                    icon: const Icon(Icons.expand_more_rounded),
+                                    label: Text(
+                                      _loadMoreFailed ? '加载更多失败，点击重试' : '加载更多',
+                                    ),
+                                  ),
+                          ),
                         ),
                       ),
                   ],

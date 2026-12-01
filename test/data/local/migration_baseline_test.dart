@@ -28,6 +28,7 @@ void main() {
 
     // 还原成 v19 结构：memory_items 没有 v20 新增的 content_hash。
     final raw = sqlite3.open(file.path);
+    raw.execute('DROP INDEX IF EXISTS memory_items_tombstone');
     raw.execute('ALTER TABLE memory_items DROP COLUMN content_hash');
     raw.execute('PRAGMA user_version = 19');
     raw.close();

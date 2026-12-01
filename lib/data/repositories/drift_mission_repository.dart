@@ -27,6 +27,8 @@ import '../../domain/rules/mission_location_rules.dart';
 import '../../domain/entities/mission_schedule_revision.dart';
 import '../../domain/entities/scheduled_mission.dart';
 import '../../domain/entities/mission_detail.dart';
+import '../../domain/entities/mission_history_facts.dart';
+import '../../domain/entities/mission_page_data.dart';
 import '../local/app_database.dart';
 import 'execution_event_mapping.dart';
 import '../../domain/entities/execution_command.dart';
@@ -243,6 +245,27 @@ WHERE m.cancelled_at IS NULL AND r.time_policy='FIXED'
   Future<List<MissionDetail>> findActive() => _queries.findActive();
   @override
   Future<List<MissionDetail>> findFinished() => _queries.findFinished();
+
+  @override
+  Future<List<MissionHistoryFacts>> findFinishedFacts() =>
+      _queries.findFinishedFacts();
+
+  @override
+  Future<List<MissionHistoryFacts>> findActivityWeekFacts({
+    required DateTime now,
+  }) => _queries.findActivityWeekFacts(now: now);
+
+  @override
+  Future<MissionPageData> findFinishedPage({
+    required int limit,
+    required int offset,
+  }) => _queries.findFinishedPage(limit: limit, offset: offset);
+
+  @override
+  Future<MissionPageData> findCancelledPage({
+    required int limit,
+    required int offset,
+  }) => _queries.findCancelledPage(limit: limit, offset: offset);
   @override
   Future<List<MissionDetail>> findCancelled() => _queries.findCancelled();
   @override

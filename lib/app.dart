@@ -93,6 +93,12 @@ class App extends StatefulWidget {
   const App._(this._runtime);
   final _AppRuntime? _runtime;
 
+  /// 测试装配：只替换数据库，其余服务、页面与启动顺序保持真实。
+  /// 注入的内存库仍由工作区关闭流程释放，不打开用户数据库。
+  @visibleForTesting
+  factory App.forTesting({required AppDatabase database}) =>
+      App._(_AppRuntime.forTesting(database));
+
   @override
   State<App> createState() => _AppHostState();
 }

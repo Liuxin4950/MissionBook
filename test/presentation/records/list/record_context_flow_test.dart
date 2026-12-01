@@ -266,7 +266,11 @@ void main() {
     await tester.tap(find.byTooltip('忘记记忆'));
     await tester.pumpAndSettle();
     expect(find.text('彻底清除这条记忆？'), findsOneWidget);
-    expect(find.textContaining('版本历史与附加信息一并删除，无法恢复'), findsOneWidget);
+    expect(
+      find.textContaining('记忆正文、版本历史、派生信息与含正文的记忆操作回执会被清除，无法恢复'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('本地原始会话日志'), findsOneWidget);
     expect(find.textContaining('已导出的旧备份'), findsOneWidget);
     await tester.tap(find.widgetWithText(OutlinedButton, '彻底清除').last);
     await tester.pumpAndSettle();

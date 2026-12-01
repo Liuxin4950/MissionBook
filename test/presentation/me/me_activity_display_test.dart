@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
-import 'package:mission_book/domain/entities/execution_plan.dart';
 import 'package:mission_book/domain/entities/mission.dart';
-import 'package:mission_book/domain/entities/mission_detail.dart';
+import 'package:mission_book/domain/entities/mission_history_facts.dart';
 import 'package:mission_book/domain/entities/mission_schedule_revision.dart';
 import 'package:mission_book/domain/entities/user_execution_report.dart';
+import 'package:mission_book/domain/rules/mission_history_summary_rules.dart';
 import 'package:mission_book/presentation/me/me_activity_display.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
-MissionDetail _finishedMission({
+MissionHistoryFacts _finishedFacts({
   required String id,
   required String scheduledDate,
   required DateTime endAt,
@@ -50,7 +50,7 @@ MissionDetail _finishedMission({
             userReportedResult: UserReportedResult.completed,
           ),
         ];
-  return MissionDetail(
+  return MissionHistoryFacts(
     mission: Mission(
       id: id,
       title: id,
@@ -65,13 +65,6 @@ MissionDetail _finishedMission({
       timeZone: 'Asia/Shanghai',
       plannedDurationMinutes: 30,
       changedAt: createdAt,
-    ),
-    executionPlan: ExecutionPlan(
-      id: 'plan-$id',
-      missionId: id,
-      objective: id,
-      createdAt: createdAt,
-      updatedAt: createdAt,
     ),
     events: events,
     userReports: [?report],
@@ -91,33 +84,33 @@ void main() {
       actualStart: DateTime.utc(2026, 11, 28, 16),
       actualEnd: DateTime.utc(2026, 11, 28, 17, 15),
     );
-    final week = summarizeRecentActivity([
-      _finishedMission(
+    final week = summarizeActivityWeek([
+      _finishedFacts(
         id: 'december-first',
         scheduledDate: '2026-12-01',
         startAt: DateTime.utc(2026, 12, 1, 15),
         endAt: DateTime.utc(2026, 12, 1, 15, 30),
       ),
-      _finishedMission(
+      _finishedFacts(
         id: 'after-midnight-shanghai',
         scheduledDate: '2026-12-02',
         startAt: DateTime.utc(2026, 12, 1, 16),
         endAt: DateTime.utc(2026, 12, 1, 16, 30),
       ),
-      _finishedMission(
+      _finishedFacts(
         id: 'retrospective',
         scheduledDate: '2026-11-27',
         endAt: DateTime.utc(2026, 12, 2, 1),
         retrospective: true,
       ),
-      _finishedMission(
+      _finishedFacts(
         id: 'reported-date',
         scheduledDate: '2026-12-01',
         startAt: DateTime.utc(2026, 12, 1, 17),
         endAt: DateTime.utc(2026, 12, 1, 17, 10),
         report: reported,
       ),
-      _finishedMission(
+      _finishedFacts(
         id: 'too-old',
         scheduledDate: '2026-11-25',
         startAt: DateTime.utc(2026, 11, 25, 15),
@@ -143,7 +136,7 @@ void main() {
   });
 
   test('零时长与时长格式精简且不合并用户自报时间', () {
-    final week = summarizeRecentActivity(
+    final week = summarizeActivityWeek(
       const [],
       now: DateTime.utc(2026, 12, 1),
     );

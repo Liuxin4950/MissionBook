@@ -13280,6 +13280,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'memory_items_content',
     'CREATE INDEX memory_items_content ON memory_items (forgotten, updated_at)',
   );
+  late final Index memoryItemsTombstone = Index(
+    'memory_items_tombstone',
+    'CREATE INDEX memory_items_tombstone ON memory_items (forgotten, goal_id, content_hash)',
+  );
   late final Index memoryTopicsScope = Index(
     'memory_topics_scope',
     'CREATE INDEX memory_topics_scope ON memory_topics (goal_id, kind)',
@@ -13342,6 +13346,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     memoryItemsTopic,
     memoryItemsGoal,
     memoryItemsContent,
+    memoryItemsTombstone,
     memoryTopicsScope,
     memoryTopicAliasesNormalized,
     memoryVersionsItem,

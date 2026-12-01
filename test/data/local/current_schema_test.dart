@@ -71,6 +71,14 @@ void main() {
         isTrue,
       );
       expect(database.allTables, hasLength(25));
+      expect(
+        await database
+            .customSelect(
+              "SELECT name FROM sqlite_master WHERE type='index' AND name='memory_items_tombstone'",
+            )
+            .get(),
+        hasLength(1),
+      );
       await database.validateDatabaseSchema();
       expect(
         (await database.customSelect('PRAGMA foreign_keys').getSingle())

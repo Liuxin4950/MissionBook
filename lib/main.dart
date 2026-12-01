@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'app.dart';
+import 'app_bootstrap.dart';
 import 'application/missions/mission_service.dart';
 import 'data/local/app_database.dart';
 import 'data/notifications/today_widget_bridge.dart';
@@ -8,11 +8,8 @@ import 'data/repositories/drift_mission_repository.dart';
 import 'planned_mission_background.dart';
 import 'presentation/assistant/desktop/windows_assistant_overlay.dart';
 
-// 主入口，用于启动项目
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runMissionBook();
-}
+// 主入口：先安装诊断捕获，再装配应用。
+void main() => bootstrapMissionBook();
 
 /// Android 的无界面 FlutterEngine 按此名字调用；release 树摇不能移除入口。
 @pragma('vm:entry-point')

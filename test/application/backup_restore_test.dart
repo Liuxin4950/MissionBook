@@ -519,18 +519,30 @@ void main() {
           'trigger_context': '旧触发',
           'source_refs_json': '[]',
         });
-        (tables['operation_receipts'] as List).add({
-          'id': 'legacy-selection',
-          'kind': 'memory_selection',
-          'fingerprint': 'legacy',
-          'entity_id': 'conversation',
-          'result_json': jsonEncode({
-            'items': [
-              {'itemId': '1', 'id': 'memory', 'content': legacyContent},
-            ],
-          }),
-          'created_at': 1,
-        });
+        (tables['operation_receipts'] as List).addAll([
+          {
+            'id': 'legacy-selection',
+            'kind': 'memory_selection',
+            'fingerprint': 'legacy',
+            'entity_id': 'conversation',
+            'result_json': jsonEncode({
+              'selectionId': 'legacy-selection',
+              'items': [
+                {'itemId': '1', 'id': 'memory', 'content': legacyContent},
+                {'itemId': '2', 'id': 'keep', 'content': '保留的正文'},
+              ],
+            }),
+            'created_at': 1,
+          },
+          {
+            'id': 'legacy-save',
+            'kind': 'memory_save',
+            'fingerprint': 'legacy',
+            'entity_id': 'memory',
+            'result_json': jsonEncode({'previousContent': legacyContent}),
+            'created_at': 1,
+          },
+        ]);
       },
     );
     final plan = await importer.prepareRestore(legacy);
@@ -542,11 +554,25 @@ void main() {
     expect(await target.select(target.memoryVersions).get(), isEmpty);
     expect(await target.select(target.memoryEpisodes).get(), isEmpty);
     expect(await target.select(target.memoryProcedures).get(), isEmpty);
+    final receipts = {
+      for (final row in await target.select(target.operationReceipts).get())
+        row.id: row,
+    };
+    expect(receipts.keys, containsAll(['legacy-selection', 'legacy-save']));
     expect(
-      (await target.select(target.operationReceipts).get()).where(
-        (row) => row.kind.startsWith('memory_'),
-      ),
-      isEmpty,
+      receipts['legacy-save']!.resultJson,
+      jsonEncode(forgottenSaveReceipt('memory')),
+    );
+    expect(
+      (jsonDecode(receipts['legacy-selection']!.resultJson) as Map)['items']
+          as List,
+      [
+        {'itemId': '2', 'id': 'keep', 'content': '保留的正文'},
+      ],
+    );
+    expect(
+      receipts.values.map((row) => row.resultJson).join(),
+      isNot(contains(legacyContent)),
     );
     // 升级后的恢复仍要落成当前结构，后续导出不会再把正文带出。
     expect(await targetMissions.findAllDetails(), hasLength(2));
@@ -569,9 +595,11 @@ void main() {
             jsonEncode({
               'version': 19,
               'tables': tables,
+              // v19 没有 v20 新增的墓碑索引。
               'objects': [
                 for (final row in objects)
-                  '${row.read<String>('type')}:${row.read<String>('name')}',
+                  if (row.read<String>('name') != 'memory_items_tombstone')
+                    '${row.read<String>('type')}:${row.read<String>('name')}',
               ],
             }),
           ),

@@ -1,4 +1,6 @@
 import '../entities/mission_detail.dart';
+import '../entities/mission_history_facts.dart';
+import '../entities/mission_page_data.dart';
 import '../entities/scheduled_mission.dart';
 import '../entities/operation_receipt.dart';
 
@@ -6,6 +8,26 @@ import '../entities/operation_receipt.dart';
 abstract interface class MissionQueryRepository {
   /// 按编号批量装配任务事实，缺失对象不返回。
   Future<List<MissionDetail>> findDetailsByIds(List<String> ids);
+
+  /// 累计统计的轻量事实：只返回任务、最新排期、执行事件与用户报告。
+  Future<List<MissionHistoryFacts>> findFinishedFacts();
+
+  /// 近七个上海日历日可能产生结束事实的轻量事实；有界于活跃窗口。
+  Future<List<MissionHistoryFacts>> findActivityWeekFacts({
+    required DateTime now,
+  });
+
+  /// 已结束记录的一页，按有效发生日期、最后事件时刻和编号排序。
+  Future<MissionPageData> findFinishedPage({
+    required int limit,
+    required int offset,
+  });
+
+  /// 取消记录的一页，按取消时刻倒序；与执行历史分开。
+  Future<MissionPageData> findCancelledPage({
+    required int limit,
+    required int offset,
+  });
   Future<PlannedMissionSnapshot> findPlannedSnapshot();
   Future<List<MissionDetail>> findReminderCandidates();
 

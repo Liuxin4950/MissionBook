@@ -128,8 +128,7 @@ class AppDatabase extends _$AppDatabase {
         );
       }
       if (from == 19 && to == 20) {
-        await migrator.addColumn(memoryItems, memoryItems.contentHash);
-        await _purgeForgottenMemory();
+        await _migrateV19ToV20();
         return;
       }
       // 新增 schemaVersion 时必须在这里补对应版本的增量迁移，不能复用删表重建。
@@ -143,20 +142,57 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
+  /// 首个增量迁移。drift 在 onUpgrade 返回后才写 user_version，
+  /// 所以本方法必须可重入：列已存在时跳过加列，只处理尚未清除的墓碑；
+  /// 加列、建索引、墓碑改写与回执脱敏在同一事务内提交，失败整体回滚。
+  Future<void> _migrateV19ToV20() async {
+    // beforeOpen 在迁移之后才执行，这里先设置写锁等待。
+    await customStatement('PRAGMA busy_timeout = 5000');
+    final columns = await customSelect('PRAGMA table_info(memory_items)').get();
+    final hasColumn = columns.any(
+      (row) => row.read<String>('name') == 'content_hash',
+    );
+    await customStatement('BEGIN IMMEDIATE');
+    try {
+      if (!hasColumn) {
+        await customStatement(
+          'ALTER TABLE memory_items ADD COLUMN content_hash TEXT',
+        );
+      }
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS memory_items_tombstone '
+        'ON memory_items(forgotten, goal_id, content_hash)',
+      );
+      await _purgeForgottenMemory();
+      await customStatement('COMMIT');
+    } catch (_) {
+      try {
+        await customStatement('ROLLBACK');
+      } catch (_) {
+        // COMMIT 已经结束时没有可回滚事务，保留原始错误。
+      }
+      rethrow;
+    }
+  }
+
   /// v19 的忘记只是软删除，正文仍留在行、版本与派生表中；v20 改为彻底清除。
-  /// 迁移按与仓储相同的哈希规则改写旧 forgotten 行，且不保留任何可读正文。
+  /// 只改写尚未写入哈希的行，绝不覆盖已有哈希；版本与派生行总是按编号清理，
+  /// 以便从“行已改写、删除尚未完成”的中断状态继续。回执对全部 forgotten 条目脱敏，
+  /// 重复执行不会产生新变化。
   Future<void> _purgeForgottenMemory() async {
     final rows = await customSelect(
-      'SELECT id,content FROM memory_items WHERE forgotten=1',
+      'SELECT id,content,content_hash FROM memory_items WHERE forgotten=1',
     ).get();
     final forgotten = <String>[];
     for (final row in rows) {
       final id = row.read<String>('id');
       forgotten.add(id);
-      await customStatement(
-        'UPDATE memory_items SET content=?,content_hash=? WHERE id=?',
-        ['', memoryContentHash(row.read<String>('content')), id],
-      );
+      if (row.read<String?>('content_hash') == null) {
+        await customStatement(
+          'UPDATE memory_items SET content=?,content_hash=? WHERE id=?',
+          ['', memoryContentHash(row.read<String>('content')), id],
+        );
+      }
       await customStatement('DELETE FROM memory_versions WHERE item_id=?', [
         id,
       ]);
@@ -167,7 +203,7 @@ class AppDatabase extends _$AppDatabase {
         id,
       ]);
     }
-    // 旧回执可能保存了已忘记条目的正文或摘要，迁移时一并清掉。
-    await scrubMemoryReceipts(this, forgotten);
+    // 旧回执可能保存了已忘记条目的正文或摘要，迁移时脱敏处理。
+    await sanitizeMemoryReceipts(this, forgotten);
   }
 }
