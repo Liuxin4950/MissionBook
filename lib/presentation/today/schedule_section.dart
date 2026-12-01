@@ -44,6 +44,7 @@ class ScheduleSection extends StatefulWidget {
     this.onCreate,
     this.fullList = false,
     this.illustrateEmpty = true,
+    this.showCountInHeader = true,
     this.visibleHeight,
   });
 
@@ -54,6 +55,7 @@ class ScheduleSection extends StatefulWidget {
   final VoidCallback? onOpenAll;
   final VoidCallback? onCreate;
   final bool fullList;
+  final bool showCountInHeader;
   // 只有整天无安排时才放插画，避免固定区空态挤走真实自选任务。
   final bool illustrateEmpty;
 
@@ -193,10 +195,11 @@ class _ScheduleSectionState extends State<ScheduleSection>
                               style: theme.textTheme.titleMedium,
                             ),
                           ),
-                        Text(
-                          '共 ${widget.items.length} 项',
-                          style: theme.textTheme.bodySmall,
-                        ),
+                        if (widget.showCountInHeader)
+                          Text(
+                            '共 ${widget.items.length} 项',
+                            style: theme.textTheme.bodySmall,
+                          ),
                       ],
                     ),
                   ),
@@ -354,7 +357,7 @@ class ScheduleMissionRow extends StatelessWidget {
     // 计划时段只是排期；有执行事实后优先呈现真实执行阶段。
     final status = display.scheduleRowStatus(item, now);
     final remaining = display.plannedTimeSlotRemainingMinutes(item, now);
-    final remainingLabel = '计划剩余 $remaining 分钟';
+    final remainingLabel = '$remaining 分钟';
     final label = [
       item.title,
       display.scheduleTimeRangeLabel(item),
@@ -362,7 +365,7 @@ class ScheduleMissionRow extends StatelessWidget {
       '计划 ${item.plannedDurationMinutes} 分钟',
       if (item.timeZoneLabel != null) item.timeZoneLabel!,
       status,
-      if (current) remainingLabel,
+      if (current) '计划时段剩余 $remaining 分钟',
     ].join('，');
     final titleLineHeight = _lineHeight(
       titleStyle,
@@ -641,7 +644,7 @@ class _ScheduleMetadata extends StatelessWidget {
   }
 }
 
-/// 计划剩余时间只在当前时段出现，优先与进度条同行，空间不足再向下换行。
+/// 当前时段的分钟数只与进度条同行，含义由相邻时段与进度表达。
 class _PlanProgress extends StatelessWidget {
   const _PlanProgress({
     required this.id,

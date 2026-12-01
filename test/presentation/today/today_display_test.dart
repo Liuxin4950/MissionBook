@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
+import 'package:mission_book/domain/entities/execution_plan.dart';
 import 'package:mission_book/domain/entities/mission.dart';
+import 'package:mission_book/domain/entities/mission_detail.dart';
 import 'package:mission_book/domain/entities/mission_phase.dart';
 import 'package:mission_book/domain/entities/mission_schedule_revision.dart';
 import 'package:mission_book/domain/entities/scheduled_mission.dart';
@@ -39,6 +41,57 @@ ScheduledMission mission(
       plannedDurationMinutes: plannedDurationMinutes,
       changedAt: now,
     ),
+  );
+}
+
+MissionDetail pendingEvidenceDetail(String id, String date) {
+  final dateParts = date.split('-').map(int.parse).toList(growable: false);
+  final start = DateTime.utc(dateParts[0], dateParts[1], dateParts[2], 1);
+  final end = start.add(const Duration(minutes: 20));
+  final schedule = MissionScheduleRevision(
+    id: '$id-schedule',
+    missionId: id,
+    revisionNumber: 1,
+    scheduledDate: date,
+    timeZone: 'Asia/Shanghai',
+    plannedDurationMinutes: 20,
+    evidenceDeadlineAt: end.add(const Duration(hours: 1)),
+    changedAt: start,
+  );
+  return MissionDetail(
+    mission: Mission(
+      id: id,
+      title: id,
+      createdAt: start,
+      updatedAt: start,
+      verificationPolicy: VerificationPolicy.requiredEvidence,
+    ),
+    schedule: schedule,
+    executionPlan: ExecutionPlan(
+      id: '$id-plan',
+      missionId: id,
+      objective: id,
+      createdAt: start,
+      updatedAt: start,
+    ),
+    events: [
+      ExecutionEvent(
+        id: '$id-start',
+        missionId: id,
+        sequence: 1,
+        type: ExecutionEventType.start,
+        occurredAt: start,
+        scheduleRevisionId: schedule.id,
+      ),
+      ExecutionEvent(
+        id: '$id-end',
+        missionId: id,
+        sequence: 2,
+        type: ExecutionEventType.end,
+        occurredAt: end,
+        userReportedResult: UserReportedResult.completed,
+      ),
+    ],
   );
 }
 
@@ -128,6 +181,21 @@ void main() {
     expect(scheduleDateLabel(selected), '1月4日 · 周日');
     expect(scheduleDateKey(DateTime(1, 1, 2)), '0001-01-02');
     expect(groupMissionsForDisplay([]).isEmpty, isTrue);
+  });
+
+  test('跨日待补材料可置顶，同日待补任务不在日程行外重复显示', () {
+    final groups = groupMissionsForDisplay([
+      mission('same-day', phase: MissionPhase.evidencePending),
+      mission('regular'),
+    ]);
+    final sameDay = pendingEvidenceDetail('same-day', '2026-10-21');
+    final previousDay = pendingEvidenceDetail('previous-day', '2026-10-20');
+
+    final next = selectTodayNextAction(groups, [sameDay, previousDay]);
+    expect(next?.missionId, 'previous-day');
+    expect(next?.detail, same(previousDay));
+    expect(selectTodayNextAction(groups, [sameDay]), isNull);
+    expect(selectTodayNextAction(groups, []), isNull);
   });
 
   test('计划高亮包含开始、不包含结束；空档、自选和取消不高亮', () {

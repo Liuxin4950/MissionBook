@@ -17,6 +17,7 @@ import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/domain/entities/mission_ownership.dart';
 import 'package:mission_book/domain/entities/goal.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
+import 'package:mission_book/domain/entities/mission.dart';
 import 'package:mission_book/presentation/missions/execution/mission_execution_page.dart';
 import 'package:mission_book/domain/entities/mission_schedule_revision.dart';
 import 'package:mission_book/presentation/missions/all/mission_timetable.dart';
@@ -137,6 +138,19 @@ void main() {
         fixedStartAt: DateTime.utc(2030, 10, 26, hour),
       );
     }
+    await _finishCaptureMission(
+      title: '整理课堂笔记',
+      date: '2030-10-24',
+      minutes: 35,
+    );
+    await _finishCaptureMission(
+      title: '整理运行结果',
+      date: '2030-10-25',
+      minutes: 25,
+      policy: VerificationPolicy.requiredEvidence,
+      deadline: DateTime.utc(2030, 10, 25, 6),
+    );
+    now = DateTime.utc(2030, 10, 26, 2, 30);
   });
   tearDown(() async {
     await missions.dispose();
@@ -222,6 +236,42 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  Future<void> _finishCaptureMission({
+    required String title,
+    required String date,
+    required int minutes,
+    VerificationPolicy policy = VerificationPolicy.selfReport,
+    DateTime? deadline,
+  }) async {
+    now = DateTime.parse('${date}T02:00:00Z');
+    await missions.create(
+      title: title,
+      scheduledDate: date,
+      timeZone: 'Asia/Shanghai',
+      plannedDurationMinutes: minutes,
+      verificationPolicy: policy,
+      verificationCriteria: policy == VerificationPolicy.requiredEvidence
+          ? '提交运行结果'
+          : null,
+      evidenceDeadlineAt: deadline,
+    );
+    final detail = (await missions.findAllDetails()).firstWhere(
+      (item) => item.mission.title == title,
+    );
+    await missions.execute(
+      missions.prepareExecution(detail: detail, type: ExecutionEventType.start),
+    );
+    now = now.add(Duration(minutes: minutes));
+    final started = (await missions.findDetail(missionId: detail.mission.id))!;
+    await missions.execute(
+      missions.prepareExecution(
+        detail: started,
+        type: ExecutionEventType.end,
+        report: UserReportedResult.completed,
+      ),
+    );
   }
 
   for (final (width, scale) in [

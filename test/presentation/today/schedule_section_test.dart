@@ -161,7 +161,18 @@ void main() {
           ),
       ]);
       await tester.pumpAndSettle();
-      expect(find.text('共 $count 项'), findsOneWidget);
+      if (count == 0) {
+        expect(find.byKey(const Key('today-summary')), findsNothing);
+      } else {
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('today-summary-value-固定')),
+              )
+              .data,
+          '$count 项',
+        );
+      }
       expect(
         find.byType(ScheduleMissionRow),
         findsNWidgets(count > 4 ? 4 : count),
@@ -233,7 +244,12 @@ void main() {
     expect(repository.requests, hasLength(3));
     repository.requests.last.complete(items.take(1).toList());
     await tester.pumpAndSettle();
-    expect(find.text('共 1 项'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('today-summary-value-固定')))
+          .data,
+      '1 项',
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -309,7 +325,7 @@ void main() {
       expect(_hasKey(tester, ValueKey('schedule-time-$id')), isFalse);
       expect(find.text('执行中'), findsOneWidget);
       expect(find.textContaining('专注'), findsNothing);
-      expect(find.textContaining('计划剩余 71 分钟'), findsOneWidget);
+      expect(find.text('71 分钟'), findsOneWidget);
       expect(find.text('查看'), findsNothing);
       final row = _rect(tester, ValueKey('schedule-test-row-$id'));
       final titleRect = _rect(tester, ValueKey('schedule-title-$id'));
@@ -520,7 +536,7 @@ void main() {
         tester.element(find.byType(ScheduleMissionRow).first),
       ).colorScheme.primary,
     );
-    expect(find.text('计划剩余 71 分钟'), findsOneWidget);
+    expect(find.text('71 分钟'), findsOneWidget);
     final bar = _rect(tester, ValueKey('schedule-plan-progress-$current'));
     final remaining = _rect(
       tester,
@@ -642,7 +658,7 @@ void main() {
     );
     expect(find.text('当前时段'), findsOneWidget);
     // 原计划 20 分钟 + 加时 10 分钟 = 30 分钟窗口，已过 10 分钟。
-    expect(find.text('计划剩余 20 分钟'), findsOneWidget);
+    expect(find.text('20 分钟'), findsOneWidget);
     expect(
       tester
           .widget<LinearProgressIndicator>(

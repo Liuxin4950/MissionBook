@@ -485,6 +485,7 @@ class _AppShellState extends State<AppShell> {
           device: widget.device,
           backup: widget.backupService,
           notifications: widget.notifications,
+          clock: widget.clock,
           active: _selectedIndex == 3,
         )
       else

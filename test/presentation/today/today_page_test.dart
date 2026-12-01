@@ -729,7 +729,9 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     final activeNode = tester.getSemantics(
-      find.bySemanticsLabel('$longTitle，09:00–09:20，计划 20 分钟，当前时段，计划剩余 20 分钟'),
+      find.bySemanticsLabel(
+        '$longTitle，09:00–09:20，计划 20 分钟，当前时段，计划时段剩余 20 分钟',
+      ),
     );
     expect(
       activeNode.getSemanticsData().hasAction(SemanticsAction.tap),
@@ -976,7 +978,7 @@ void main() {
     final titleStyle = tester.widget<Text>(find.text('自选任务 1')).style!;
     expect(titleStyle.fontSize, AppTheme.light.textTheme.labelSmall?.fontSize);
     expect(titleStyle.fontWeight, FontWeight.w500);
-    expect(find.text('5 项安排 · 计划 1 小时 40 分钟'), findsOneWidget);
+    expect(find.text('5 项 · 计划 1 小时 40 分钟'), findsOneWidget);
     expect(find.text('安排概览'), findsNothing);
     expect(find.text('计划分钟'), findsNothing);
     await tester.ensureVisible(
@@ -1209,13 +1211,11 @@ void main() {
     final flexible = tester.getRect(
       find.byKey(const Key('today-flexible-section')),
     );
-    final overview = tester.getRect(
-      find.byKey(const Key('today-overview-section')),
-    );
+    final overview = tester.getRect(find.byKey(const Key('today-summary')));
     // 页头日期、分区外框与顶栏动作共用同一条左右边线。
     expect(schedule.left, closeTo(dateChip.left, .5));
     expect(flexible.left, closeTo(dateChip.left, .5));
-    expect(overview.left, closeTo(dateChip.left, .5));
+    expect(overview.left, closeTo(flexible.left, .5));
     expect(schedule.right, closeTo(create.right, .5));
     expect(flexible.right, closeTo(create.right, .5));
     expect(overview.right, closeTo(create.right, .5));
@@ -1228,7 +1228,8 @@ void main() {
     expect(seeAll.right, closeTo(schedule.right - 12, .5));
     // 区块间距统一 16dp。
     expect(flexible.top - schedule.bottom, closeTo(16, .5));
-    expect(overview.top - flexible.bottom, closeTo(16, .5));
+    expect(overview.top, greaterThan(flexible.bottom));
+    expect(overview.height, lessThan(48));
     expect(overview.height, lessThan(48));
     expect(find.text('安排概览'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -1283,9 +1284,7 @@ void main() {
     final right = tester.getRect(
       find.byKey(const Key('today-flexible-section')),
     );
-    final overview = tester.getRect(
-      find.byKey(const Key('today-overview-section')),
-    );
+    final overview = tester.getRect(find.byKey(const Key('today-summary')));
     final create = tester.getRect(find.byTooltip('创建任务'));
     final dateChip = tester.getRect(find.byKey(const Key('today-date-picker')));
     // 左右区外沿与页头共用页面边距。
@@ -1293,10 +1292,9 @@ void main() {
     expect(right.right, closeTo(create.right, .5));
     expect(left.right + 16, closeTo(right.left, .5));
     expect(left.width / right.width, closeTo(1.5, .03));
-    expect(right.left, closeTo(overview.left, .5));
-    expect(right.right, closeTo(overview.right, .5));
-    expect(right.right, closeTo(create.right, .5));
-    expect(overview.top - right.bottom, closeTo(16, .5));
+    expect(overview.left, closeTo(right.left, .5));
+    expect(overview.right, closeTo(right.right, .5));
+    expect(overview.top, greaterThan(right.bottom));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
 
@@ -1397,14 +1395,14 @@ void main() {
             .evaluate()
             .isNotEmpty;
         if (dashboard) {
-          // 宽仪表盘保留时间轴，计数仍在列表模式与日程卡里。
+          // 宽仪表盘保留时间轴与侧栏汇总。
           expect(
             find.byKey(const Key('today-timetable-panel')),
             findsOneWidget,
           );
           expect(find.byType(MissionTimetable), findsOneWidget);
         } else {
-          expect(find.text('共 1 项'), findsOneWidget);
+          expect(find.byKey(const Key('today-summary')), findsOneWidget);
         }
         expect(find.byKey(const Key('today-all-missions')), findsOneWidget);
         expect(

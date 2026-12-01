@@ -26,6 +26,7 @@ import '../missions/all/mission_timetable.dart';
 import '../missions/all/timetable_layout.dart';
 import '../widgets/app_section_card.dart';
 import '../widgets/app_segmented_control.dart';
+import '../widgets/app_animated_size.dart';
 import '../../domain/entities/mission_schedule_revision.dart';
 import '../../domain/entities/scheduled_mission.dart';
 import '../missions/shared/mission_location_label.dart';
@@ -415,6 +416,24 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       today.month,
       today.day - today.weekday + 1,
     );
+    final selectedDayMissionIds = {
+      for (final item in _missions.fixed) item.id,
+      for (final item in _missions.flexible) item.id,
+    };
+    final pendingFromOtherDays = widget.fullSchedule
+        ? const <MissionDetail>[]
+        : _pendingEvidence
+              .where(
+                (detail) => !selectedDayMissionIds.contains(detail.mission.id),
+              )
+              .toList();
+    final nextAction = display.selectTodayNextAction(
+      _missions,
+      pendingFromOtherDays,
+    );
+    final remainingPendingEvidence = pendingFromOtherDays
+        .where((detail) => detail.mission.id != nextAction?.missionId)
+        .toList();
     final content = GestureDetector(
       key: const Key('today-day-swipe'),
       behavior: HitTestBehavior.translucent,
@@ -508,20 +527,23 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                             key: ValueKey(
                               'today-content-${_loadedDate ?? 'unloaded-${display.scheduleDateKey(_selectedDate)}'}',
                             ),
-                            child: _buildContent(visibleHeight: box.maxHeight),
+                            child: _buildContent(
+                              visibleHeight: box.maxHeight,
+                              nextAction: nextAction,
+                            ),
                           ),
                         ),
                       ),
                     ),
                     if (!widget.fullSchedule &&
-                        _pendingEvidence.isNotEmpty) ...[
+                        remainingPendingEvidence.isNotEmpty) ...[
                       const SizedBox(height: AppMetrics.sectionGap),
                       Text(
-                        '待补材料',
+                        '另有 ${remainingPendingEvidence.length} 项',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppMetrics.spaceSm),
-                      for (final detail in _pendingEvidence)
+                      for (final detail in remainingPendingEvidence)
                         Padding(
                           key: ValueKey('today-pending-${detail.mission.id}'),
                           padding: const EdgeInsets.only(
@@ -552,7 +574,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   }
 
   // build 调用此方法，按状态选择加载/失败/内容；这里不发起任何异步工作。
-  Widget _buildContent({double? visibleHeight}) {
+  Widget _buildContent({
+    double? visibleHeight,
+    display.TodayNextAction? nextAction,
+  }) {
     // 仅首次读取当前日期时替换整块内容；同日刷新保留卡片、空态和组件状态。
     final hasSnapshot = _loadedDate != null;
     if (_isLoading && !hasSnapshot) {
@@ -603,6 +628,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
           onCreate: _openCreate,
           fullList: widget.fullSchedule,
           illustrateEmpty: missions.isEmpty,
+          showCountInHeader: widget.fullSchedule,
           visibleHeight: visibleHeight,
         );
         if (widget.fullSchedule && _dayTimeline && missions.fixed.isNotEmpty) {
@@ -710,6 +736,34 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (!widget.fullSchedule && !missions.isEmpty) ...[
+              _TodaySummary(missions: missions),
+              const SizedBox(height: AppMetrics.spaceMd),
+            ],
+            if (!widget.fullSchedule)
+              AppAnimatedSize(
+                duration: AppMotion.standard,
+                alignment: Alignment.topCenter,
+                child: nextAction == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppMetrics.sectionGap,
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.resolve(context, AppMotion.quick),
+                          switchInCurve: AppMotion.curve,
+                          switchOutCurve: AppMotion.exitCurve,
+                          child: _TodayNextAction(
+                            key: ValueKey('pending-${nextAction.missionId}'),
+                            action: nextAction,
+                            onTap: () {
+                              unawaited(_openPendingRecord(nextAction.detail));
+                            },
+                          ),
+                        ),
+                      ),
+              ),
             if (widget.fullSchedule) ...[
               AppSegmentedControl<bool>(
                 options: const {false: '日程列表', true: '时间轴'},

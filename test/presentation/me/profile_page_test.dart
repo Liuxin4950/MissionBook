@@ -15,6 +15,7 @@ import 'package:mission_book/data/repositories/drift_mission_repository.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
 import 'package:mission_book/domain/entities/goal.dart';
 import 'package:mission_book/presentation/me/me_page.dart';
+import 'package:mission_book/presentation/today/today_page.dart';
 import '../../support/me_fakes.dart';
 import '../../data/repositories/mission_cancellation_test.dart'
     show seedMission;
@@ -86,6 +87,7 @@ void main() {
             backup: TestBackup(),
             missions: missions,
             goals: goals,
+            clock: () => now,
           ),
         ),
       ),
@@ -226,11 +228,13 @@ void main() {
     final recentRecords = tester.getRect(
       find.byKey(const Key('profile-recent-records')),
     );
-    expect(recentRecords.top - profileCard.bottom, AppMetrics.sectionGap);
+    final activityOverview = tester.getRect(
+      find.byKey(const Key('activity-overview')),
+    );
+    expect(activityOverview.top - profileCard.bottom, AppMetrics.sectionGap);
+    expect(recentRecords.top, greaterThan(activityOverview.bottom));
     expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('profile-stat-进行中目标')))
-          .data,
+      tester.widget<Text>(find.byKey(const ValueKey('profile-stat-目标'))).data,
       '1 个',
     );
     expect(
@@ -244,7 +248,15 @@ void main() {
     expect(tester.widget<Text>(focus).data, '5 分钟');
     final record = find.byKey(const ValueKey('profile-record-done'));
     expect(record, findsOneWidget);
+    expect(find.text('近 7 天'), findsOneWidget);
+    expect(find.text('5 分钟 · 1 天'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-record-ongoing')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('profile-activity-day-23')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TodayPage), findsOneWidget);
+    expect(find.text('计划日程'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(record);
     await tester.pumpAndSettle();
     await tester.tap(record);
@@ -254,45 +266,66 @@ void main() {
     await tester.pumpAndSettle();
     await goals.setGoalStatus(goal, GoalStatus.paused);
     await tester.pumpAndSettle();
-    final goalStat = find.byKey(const ValueKey('profile-stat-进行中目标'));
+    final goalStat = find.byKey(const ValueKey('profile-stat-目标'));
     await tester.ensureVisible(goalStat);
     expect(tester.widget<Text>(goalStat).data, '0 个');
   });
-  testWidgets('空态使用真实零值，插画尊重减少动画且不重复播报', (tester) async {
+  testWidgets('空态显示真实零值和七日空图，减少动效并不重复播报', (tester) async {
     final semantics = tester.ensureSemantics();
 
     await open(tester, reduceMotion: true);
-    expect(find.text('我的行动记录'), findsOneWidget);
+    expect(find.text('行动概览'), findsOneWidget);
     expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('profile-stat-进行中目标')))
-          .data,
+      tester.widget<Text>(find.byKey(const ValueKey('profile-stat-目标'))).data,
       '0 个',
+    );
+    expect(find.byKey(const Key('profile-week-total')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('profile-activity-day-23')),
+      findsOneWidget,
     );
     expect(
       tester.getSemantics(find.byTooltip('设置')).getSemanticsData().tooltip,
       '设置',
     );
-    final image = tester.widget<Image>(
+    expect(
       find.descendant(
         of: find.byKey(const Key('profile-card')),
         matching: find.byType(Image),
       ),
+      findsNothing,
     );
-    expect(image.excludeFromSemantics, isTrue);
-    expect(image.image, isNotNull);
     semantics.dispose();
   });
 
   testWidgets('个人资料与概览按内容宽度和字体大小重排', (tester) async {
+    await seedMission(repository, 'recent-layout');
+    var detail = (await missions.findDetail(missionId: 'recent-layout'))!;
+    await missions.execute(
+      missions.prepareExecution(detail: detail, type: ExecutionEventType.start),
+    );
+    now = now.add(const Duration(minutes: 10));
+    detail = (await missions.findDetail(missionId: 'recent-layout'))!;
+    await missions.execute(
+      missions.prepareExecution(
+        detail: detail,
+        type: ExecutionEventType.end,
+        report: UserReportedResult.completed,
+      ),
+    );
     await open(tester, size: const Size(1200, 1000));
     final profile = find.byKey(const Key('profile-card'));
     final overview = find.byKey(const Key('activity-overview'));
-    expect(tester.getRect(overview).top, tester.getRect(profile).top);
-    await open(tester, size: const Size(390, 1000), scale: 2);
+    final recent = find.byKey(const Key('profile-recent-records'));
     expect(
       tester.getRect(overview).top,
       greaterThan(tester.getRect(profile).bottom),
+    );
+    expect(tester.getRect(recent).top, tester.getRect(overview).top);
+    await open(tester, size: const Size(390, 1000), scale: 2);
+    expect(
+      tester.getRect(recent).top,
+      greaterThan(tester.getRect(overview).bottom),
     );
     expect(tester.takeException(), isNull);
   });
@@ -341,6 +374,6 @@ void main() {
     await goals.setGoalStatus(goal, GoalStatus.paused);
     await tester.pumpAndSettle();
     expect(shortcut, findsNothing);
-    expect(find.text('我的行动记录'), findsOneWidget);
+    expect(find.text('行动概览'), findsOneWidget);
   });
 }

@@ -280,7 +280,7 @@ TextStyle _todayTitleStyle(BuildContext context) =>
 TextStyle _todayMetadataStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodySmall!;
 
-/// 全日只汇总一次总量；固定/自选分类和任务入口由上方各列表表达。
+/// 全日只汇总一次总量，避免把已经在分区中表达的任务再拆成多个统计数字。
 class _ScheduleOverview extends StatelessWidget {
   const _ScheduleOverview({required this.missions});
 
@@ -296,19 +296,96 @@ class _ScheduleOverview extends StatelessWidget {
     );
     final hours = totalMinutes ~/ 60;
     final minutes = totalMinutes % 60;
-    final duration = [
-      if (hours > 0) '$hours 小时',
-      if (minutes > 0 || hours == 0) '$minutes 分钟',
-    ].join(' ');
+    final duration = hours == 0
+        ? '$minutes 分钟'
+        : minutes == 0
+        ? '$hours 小时'
+        : '$hours 小时 $minutes 分钟';
     return LayoutBuilder(
       builder: (context, box) => Padding(
-        key: const Key('today-overview-section'),
-        padding: EdgeInsets.symmetric(
-          horizontal: todaySectionInset(box.maxWidth),
-        ),
+        key: const Key('today-summary'),
+        padding: EdgeInsets.symmetric(horizontal: todaySectionInset(box.maxWidth)),
         child: Text(
-          '${items.length} 项安排 · 计划 $duration',
+          '${items.length} 项 · 计划 $duration',
           style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayNextAction extends StatelessWidget {
+  const _TodayNextAction({
+    super.key,
+    required this.action,
+    required this.onTap,
+  });
+
+  final display.TodayNextAction action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final semantics = '待补材料，${action.title}';
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      button: true,
+      label: semantics,
+      hint: '打开任务',
+      onTap: onTap,
+      child: Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
+        child: InkWell(
+          key: const Key('today-next-action'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppMetrics.spaceLg,
+              vertical: AppMetrics.spaceMd,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: AppMetrics.strokeFocus,
+                  height: AppMetrics.actionMinHeight,
+                  decoration: BoxDecoration(
+                    color: colors.tertiary,
+                    borderRadius: BorderRadius.circular(AppMetrics.radiusXs),
+                  ),
+                ),
+                const SizedBox(width: AppMetrics.spaceMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '待补材料',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.tertiary),
+                      ),
+                      Text(
+                        action.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppMetrics.spaceSm),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

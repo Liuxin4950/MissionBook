@@ -6,6 +6,7 @@ import '../../domain/entities/mission_schedule_revision.dart';
 import '../../domain/entities/scheduled_mission.dart';
 import '../../domain/entities/mission_phase.dart';
 import '../../domain/entities/execution_event.dart';
+import '../../domain/entities/mission_detail.dart';
 import '../missions/shared/mission_phase_display.dart';
 
 // 今天页专用的显示工具。不依赖 Flutter，不访问数据库。
@@ -144,6 +145,39 @@ class TodayMissionGroups {
   final List<TodayMissionItem> cancelled;
 
   bool get isEmpty => fixed.isEmpty && flexible.isEmpty && cancelled.isEmpty;
+}
+
+class TodayNextAction {
+  const TodayNextAction({
+    required this.missionId,
+    required this.title,
+    required this.detail,
+  });
+
+  final String missionId;
+  final String title;
+  final MissionDetail detail;
+}
+
+/// 只把未出现在所选日期内的待补材料提升为直达入口。
+/// 所选日期的任务及阶段已经在日程行中呈现，不重复复制到另一张卡片。
+TodayNextAction? selectTodayNextAction(
+  TodayMissionGroups missions,
+  List<MissionDetail> pendingEvidence,
+) {
+  final selectedDayIds = <String>{
+    for (final item in missions.fixed) item.id,
+    for (final item in missions.flexible) item.id,
+  };
+  final detail = pendingEvidence
+      .where((item) => !selectedDayIds.contains(item.mission.id))
+      .firstOrNull;
+  if (detail == null) return null;
+  return TodayNextAction(
+    missionId: detail.mission.id,
+    title: detail.mission.title,
+    detail: detail,
+  );
 }
 
 /// 一项任务的显示投影，不替代业务事实，也不写回数据库。

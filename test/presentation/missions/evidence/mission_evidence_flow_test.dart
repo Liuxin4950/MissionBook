@@ -832,24 +832,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // 跨日后今天页保留“待补材料”行，任务不因日期变化失联。
-    // 待补区在列表末尾：懒加载列表只构建视口附近的子项，必须先滚动主列表
-    // （today-list）把它构建出来才能断言；周条等横向滚动区不是目标。
-    final pendingRow = find.byKey(Key('today-pending-${detail.mission.id}'));
-    await tester.scrollUntilVisible(
-      pendingRow,
-      250,
-      // scrollUntilVisible 需要 Scrollable 本体；today-list 是 ListView，
-      // 它内部生成的 Scrollable 才是实际发生滚动的节点。
-      scrollable: find.descendant(
-        of: find.byKey(const Key('today-list')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(pendingRow, findsOneWidget);
+    // 跨日待补材料在原计划日期之外仍有一个清晰直达入口。
+    final pendingAction = find.byKey(const Key('today-next-action'));
+    expect(pendingAction, findsOneWidget);
     expect(
       find.descendant(
-        of: pendingRow,
+        of: pendingAction,
         matching: find.text(detail.mission.title),
       ),
       findsOneWidget,
@@ -873,12 +861,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // 待补入口点击进入执行记录页，材料整理统一在记录页进行。
-    await pumpUntilFound(
-      tester,
-      find.byKey(Key('today-pending-${detail.mission.id}')),
-    );
-    await tap(tester, 'today-pending-${detail.mission.id}');
+    // 跨日待补入口点击进入执行记录页，材料整理统一在记录页进行。
+    await pumpUntilFound(tester, find.byKey(const Key('today-next-action')));
+    await tap(tester, 'today-next-action');
     await tap(tester, 'evidence-open-${detail.mission.id}');
     await tap(tester, 'evidence-add-text');
     await tester.enterText(find.byType(TextField).last, '超时也不能直接丢掉的草稿');
