@@ -123,7 +123,17 @@ void main() {
     await open(tester);
     expect(find.text(day(end)), findsOneWidget);
     expect(find.text(clock(end)), findsOneWidget);
-    expect(find.byKey(ValueKey('history-record-$doneId')), findsOneWidget);
+    final completedRecord = find.byKey(ValueKey('history-record-$doneId'));
+    expect(completedRecord, findsOneWidget);
+    expect(find.text('报告完成'), findsOneWidget);
+    expect(find.textContaining('Focus '), findsOneWidget);
+    expect(
+      find.descendant(
+        of: completedRecord,
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsNothing,
+    );
     await tester.tap(find.text('已取消'));
     await tester.pumpAndSettle();
     expect(find.text(day(now)), findsOneWidget);
@@ -142,6 +152,40 @@ void main() {
     await tester.tap(find.text('记录读取失败，点击重试'));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('history-record-$id')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp双倍字号和减少动效下记录信息可读且布局无溢出', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const title = '需要在窄屏大字号下保持清楚层级的历史记录任务';
+    final id = await create(title);
+    await finish(id);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(2),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: MissionHistoryPage(service: service),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final record = find.byKey(ValueKey('history-record-$id'));
+    expect(record, findsOneWidget);
+    expect(find.text('报告完成'), findsOneWidget);
+    expect(find.textContaining('Focus '), findsOneWidget);
+    expect(
+      find.descendant(of: record, matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 

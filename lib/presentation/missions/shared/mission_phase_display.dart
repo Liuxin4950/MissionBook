@@ -28,7 +28,7 @@ String phaseLabel(
 
 /// 从同一次任务查询的正式事实准备材料提示，避免“完成报告”遮盖待补材料。
 String evidenceStatusLabel(MissionDetail detail) {
-  if (detail.phase == MissionPhase.evidencePending) return '执行已结束 · 待提交材料';
+  if (detail.phase == MissionPhase.evidencePending) return '待补材料';
   if (detail.failures.any(
     (failure) => failure.trigger == evidenceDeadlineMissedTrigger,
   )) {

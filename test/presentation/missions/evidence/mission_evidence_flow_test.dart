@@ -798,9 +798,11 @@ void main() {
     final detail = await create(pending: true);
     await tester.pumpWidget(app(MissionHistoryPage(service: service)));
     await tester.pumpAndSettle();
+    expect(find.text('待补材料'), findsOneWidget);
+    expect(find.text('执行已结束 · 待提交材料'), findsNothing);
     // 历史列表不内嵌材料工作区（界面与交互 §历史页）；
-    // 从“打开记录并补交材料”进入执行记录页，材料整理统一在记录页进行。
-    final entry = find.text('打开记录并补交材料');
+    // 从“整理材料”进入执行记录页，材料整理统一在记录页进行。
+    final entry = find.text('整理材料');
     await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
     await tester.tap(entry);

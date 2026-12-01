@@ -736,10 +736,6 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!widget.fullSchedule && !missions.isEmpty) ...[
-              _TodaySummary(missions: missions),
-              const SizedBox(height: AppMetrics.spaceMd),
-            ],
             if (!widget.fullSchedule)
               AppAnimatedSize(
                 duration: AppMotion.standard,

@@ -91,6 +91,43 @@ void main() {
     icons.addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await icons.load();
   });
+
+  Future<void> finishCaptureMission({
+    required String title,
+    required String date,
+    required int minutes,
+    VerificationPolicy policy = VerificationPolicy.selfReport,
+    DateTime? deadline,
+  }) async {
+    now = DateTime.parse('${date}T02:00:00Z');
+    await missions.create(
+      title: title,
+      scheduledDate: date,
+      timeZone: 'Asia/Shanghai',
+      plannedDurationMinutes: minutes,
+      verificationPolicy: policy,
+      verificationCriteria: policy == VerificationPolicy.requiredEvidence
+          ? '提交运行结果'
+          : null,
+      evidenceDeadlineAt: deadline,
+    );
+    final detail = (await missions.findAllDetails()).firstWhere(
+      (item) => item.mission.title == title,
+    );
+    await missions.execute(
+      missions.prepareExecution(detail: detail, type: ExecutionEventType.start),
+    );
+    now = now.add(Duration(minutes: minutes));
+    final started = (await missions.findDetail(missionId: detail.mission.id))!;
+    await missions.execute(
+      missions.prepareExecution(
+        detail: started,
+        type: ExecutionEventType.end,
+        report: UserReportedResult.completed,
+      ),
+    );
+  }
+
   setUp(() async {
     now = DateTime.utc(2030, 10, 26, 2, 30);
     db = AppDatabase(executor: NativeDatabase.memory());
@@ -138,12 +175,12 @@ void main() {
         fixedStartAt: DateTime.utc(2030, 10, 26, hour),
       );
     }
-    await _finishCaptureMission(
+    await finishCaptureMission(
       title: '整理课堂笔记',
       date: '2030-10-24',
       minutes: 35,
     );
-    await _finishCaptureMission(
+    await finishCaptureMission(
       title: '整理运行结果',
       date: '2030-10-25',
       minutes: 25,
@@ -236,42 +273,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-  }
-
-  Future<void> _finishCaptureMission({
-    required String title,
-    required String date,
-    required int minutes,
-    VerificationPolicy policy = VerificationPolicy.selfReport,
-    DateTime? deadline,
-  }) async {
-    now = DateTime.parse('${date}T02:00:00Z');
-    await missions.create(
-      title: title,
-      scheduledDate: date,
-      timeZone: 'Asia/Shanghai',
-      plannedDurationMinutes: minutes,
-      verificationPolicy: policy,
-      verificationCriteria: policy == VerificationPolicy.requiredEvidence
-          ? '提交运行结果'
-          : null,
-      evidenceDeadlineAt: deadline,
-    );
-    final detail = (await missions.findAllDetails()).firstWhere(
-      (item) => item.mission.title == title,
-    );
-    await missions.execute(
-      missions.prepareExecution(detail: detail, type: ExecutionEventType.start),
-    );
-    now = now.add(Duration(minutes: minutes));
-    final started = (await missions.findDetail(missionId: detail.mission.id))!;
-    await missions.execute(
-      missions.prepareExecution(
-        detail: started,
-        type: ExecutionEventType.end,
-        report: UserReportedResult.completed,
-      ),
-    );
   }
 
   for (final (width, scale) in [
@@ -372,8 +373,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('历史'));
       await tester.pumpAndSettle();
-      expect(find.text('还没有执行结束的记录'), findsOneWidget);
-      await _capture(tester, 'history-empty-${width.toInt()}');
+      expect(find.text('整理课堂笔记'), findsOneWidget);
+      expect(find.text('整理运行结果'), findsOneWidget);
+      await _capture(tester, 'history-${width.toInt()}');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }

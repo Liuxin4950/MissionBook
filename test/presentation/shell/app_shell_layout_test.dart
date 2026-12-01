@@ -298,7 +298,10 @@ void main() {
     await tester.pumpAndSettle();
     final profile = find.byKey(const Key('profile-card'));
     final overview = find.byKey(const Key('activity-overview'));
-    expect(tester.getTopLeft(profile).dy, tester.getTopLeft(overview).dy);
+    expect(
+      tester.getTopLeft(overview).dy,
+      greaterThan(tester.getBottomLeft(profile).dy),
+    );
 
     tester.view.physicalSize = const Size(840, 1000);
     await tester.pumpAndSettle();

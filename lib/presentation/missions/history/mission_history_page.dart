@@ -353,6 +353,11 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
             ).focus,
           );
     final evidence = _cancelled ? '' : evidenceStatusLabel(detail);
+    final secondary = [
+      if (focus != null) 'Focus $focus',
+      if (claimed?.duration != null) '自报 ${claimed!.duration!.inMinutes} 分钟',
+      if (evidence.isNotEmpty) evidence,
+    ];
     return Padding(
       key: ValueKey('history-record-${detail.mission.id}'),
       padding: const EdgeInsets.only(bottom: AppMetrics.spaceSm),
@@ -379,34 +384,12 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: completed
-                                ? AppColors.primary
-                                : AppColors.primarySoft,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            completed
-                                ? Icons.check_rounded
-                                : _cancelled
-                                ? Icons.close_rounded
-                                : Icons.remove_rounded,
-                            size: AppMetrics.iconSm,
-                            color: completed
-                                ? AppColors.onPrimary
-                                : AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: AppMetrics.spaceMd),
                         Expanded(
                           child: Text(
                             detail.mission.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
+                            style: theme.textTheme.titleMedium,
                           ),
                         ),
                         const Icon(
@@ -421,21 +404,27 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                       runSpacing: AppMetrics.spaceXs,
                       children: [
                         Text(clock, style: theme.textTheme.bodyMedium),
-                        Text(status, style: theme.textTheme.bodyMedium),
-                        if (focus != null)
-                          Text(
-                            '应用计时 $focus',
-                            style: theme.textTheme.bodyMedium,
+                        Text(
+                          status,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: completed
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
                           ),
-                        if (claimed?.duration != null)
-                          Text(
-                            '自报 ${claimed!.duration!.inMinutes} 分钟',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        if (evidence.isNotEmpty)
-                          Text(evidence, style: theme.textTheme.bodyMedium),
+                        ),
                       ],
                     ),
+                    if (secondary.isNotEmpty) ...[
+                      const SizedBox(height: AppMetrics.spaceXs),
+                      Wrap(
+                        spacing: AppMetrics.spaceMd,
+                        runSpacing: AppMetrics.spaceXs,
+                        children: [
+                          for (final value in secondary)
+                            Text(value, style: theme.textTheme.bodySmall),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -465,12 +454,13 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
+                    key: Key('history-evidence-${detail.mission.id}'),
                     onPressed: () => _open(detail),
                     icon: const Icon(
                       Icons.attach_file_rounded,
                       size: AppMetrics.iconSm,
                     ),
-                    label: const Text('打开记录并补交材料'),
+                    label: Text(missionOpenLabel(detail.phase)),
                   ),
                 ),
               ],

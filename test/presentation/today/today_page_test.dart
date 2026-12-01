@@ -1390,6 +1390,7 @@ void main() {
         ]);
         await tester.pumpAndSettle();
         expect(find.text('计划日程'), findsOneWidget);
+        expect(find.byKey(const Key('today-summary')), findsOneWidget);
         final dashboard = find
             .byKey(const Key('today-dashboard-columns'))
             .evaluate()
@@ -1401,8 +1402,6 @@ void main() {
             findsOneWidget,
           );
           expect(find.byType(MissionTimetable), findsOneWidget);
-        } else {
-          expect(find.byKey(const Key('today-summary')), findsOneWidget);
         }
         expect(find.byKey(const Key('today-all-missions')), findsOneWidget);
         expect(
