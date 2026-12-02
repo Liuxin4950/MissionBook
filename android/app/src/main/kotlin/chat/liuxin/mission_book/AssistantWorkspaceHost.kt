@@ -1,6 +1,7 @@
 package chat.liuxin.mission_book
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +15,8 @@ internal object AssistantWorkspaceHost {
     private var engine: FlutterEngine? = null
     private var bridge: MethodChannel? = null
     private var lifecycle: MethodChannel? = null
+    private var appContext: Context? = null
+    private var deviceFallback: MethodChannel? = null
     private var closing = false
     private var latestAttachmentState: Map<*, *>? = null
     var generation: Int? = null
@@ -33,6 +36,7 @@ internal object AssistantWorkspaceHost {
 
     fun acquire(context: Context, owner: Any): FlutterEngine {
         val app = context.applicationContext
+        appContext = app
         clients.add(owner)
         handler.removeCallbacks(idle)
         engine?.let { return it }
@@ -72,13 +76,6 @@ internal object AssistantWorkspaceHost {
                         }
                         return@setMethodCallHandler
                     }
-                    "currentUse" -> {
-                        if (closing || call.arguments != generation) result.success(null)
-                        else AssistantUsageMonitorService.currentUse(app) { use ->
-                            result.success(use.takeIf { !closing && call.arguments == generation })
-                        }
-                        return@setMethodCallHandler
-                    }
                     "resetObservation" -> if (call.arguments == generation) {
                         AssistantUsageMonitorService.configure(app, mapOf("enabled" to false))
                     }
@@ -89,6 +86,47 @@ internal object AssistantWorkspaceHost {
         }
         created.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         return created
+    }
+
+    /**
+     * Activity 销毁后 FlutterEngine 仍可能被悬浮服务持有；此时补一个只含感知/
+     * 使用记录方法的 device 通道，避免悬浮聊天的 usage_query 因 MissingPlugin 失败。
+     * Activity 重建时会用自己的完整 handler 覆盖它。
+     */
+    fun restoreDeviceChannel() {
+        val created = engine ?: return
+        val app = appContext ?: return
+        val channel = MethodChannel(created.dartExecutor.binaryMessenger, "mission_book/device")
+        channel.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "observationStatus" -> result.success(AssistantUsageMonitorService.status(app))
+                    "configureObservation" -> {
+                        AssistantUsageMonitorService.configure(
+                            app,
+                            call.arguments as? Map<*, *> ?: emptyMap<String, Any?>(),
+                        )
+                        result.success(AssistantUsageMonitorService.status(app))
+                    }
+                    "usageLogDirectory" -> result.success(AssistantUsageMonitorService.usageDirectory(app))
+                    "clearUsageLogs" -> {
+                        AssistantUsageMonitorService.clearUsageLogs(app)
+                        result.success(null)
+                    }
+                    "requestUsageAccess" -> {
+                        app.startActivity(
+                            Intent(app, AssistantUsageAccessActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (error: Exception) {
+                result.error("device_operation_failed", error.message, null)
+            }
+        }
+        deviceFallback = channel
     }
 
     fun release(owner: Any) {
@@ -124,6 +162,9 @@ internal object AssistantWorkspaceHost {
             bridge?.setMethodCallHandler(null)
             bridge = null
             lifecycle = null
+            deviceFallback?.setMethodCallHandler(null)
+            deviceFallback = null
+            appContext = null
             engine = null
             // 不在 MethodChannel 当前回调栈内销毁引擎。
             handler.post { owner.destroy() }

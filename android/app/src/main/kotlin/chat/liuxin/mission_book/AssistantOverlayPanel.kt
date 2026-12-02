@@ -196,56 +196,170 @@ internal class AssistantOverlayPanel(
     private fun showMore() {
         moreArea.removeAllViews()
         moreArea.visibility = VISIBLE
-        fun option(title: String, action: () -> Unit) {
-            moreArea.addView(textView(title, AssistantNativeTheme.textMetadata, AssistantNativeTheme.textPrimary).apply {
+
+        fun section(value: String) {
+            moreArea.addView(
+                textView(value, AssistantNativeTheme.textCaption, AssistantNativeTheme.textSecondary).apply {
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(0, dp(AssistantNativeTheme.spaceXs), 0, dp(2))
+                },
+                LayoutParams(-1, -2),
+            )
+        }
+
+        fun divider() {
+            moreArea.addView(
+                View(context).apply { setBackgroundColor(AssistantNativeTheme.hairline) },
+                LayoutParams(-1, dp(1)).apply {
+                    topMargin = dp(AssistantNativeTheme.spaceXs)
+                    bottomMargin = dp(AssistantNativeTheme.spaceXs)
+                },
+            )
+        }
+
+        fun option(title: String, icon: Int, danger: Boolean = false, action: () -> Unit) {
+            val row = LinearLayout(context).apply {
+                orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minHeight = dp(AssistantNativeTheme.minTouchDp)
+                minimumHeight = dp(AssistantNativeTheme.minTouchDp)
+                isClickable = true
                 isFocusable = true
-                background = touchSurface(AssistantNativeTheme.cardSurface, AssistantNativeTheme.radiusSm)
-                setOnClickListener { moreArea.visibility = GONE; action() }
-            }, LayoutParams(-1, -2).apply { topMargin = dp(AssistantNativeTheme.spaceXs) })
+                setPadding(dp(AssistantNativeTheme.spaceLg), 0, dp(AssistantNativeTheme.spaceLg), 0)
+                background = touchSurface(AssistantNativeTheme.cardSurface, AssistantNativeTheme.radiusMd)
+            }
+            row.addView(
+                ImageView(context).apply {
+                    setImageResource(icon)
+                    imageTintList = ColorStateList.valueOf(
+                        if (danger) AssistantNativeTheme.error else AssistantNativeTheme.textSecondary,
+                    )
+                },
+                LayoutParams(dp(18), dp(18)),
+            )
+            row.addView(
+                textView(
+                    title,
+                    AssistantNativeTheme.textBody,
+                    if (danger) AssistantNativeTheme.error else AssistantNativeTheme.textPrimary,
+                ).apply { setPadding(dp(AssistantNativeTheme.spaceMd), 0, 0, 0) },
+                LayoutParams(0, -2, 1f),
+            )
+            row.addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.assistant_back)
+                    rotation = 180f
+                    imageTintList = ColorStateList.valueOf(AssistantNativeTheme.textSecondary)
+                },
+                LayoutParams(dp(14), dp(14)),
+            )
+            row.setOnClickListener { action() }
+            moreArea.addView(row, LayoutParams(-1, -2).apply { topMargin = dp(2) })
         }
-        option("打开完整会话", onOpen)
-        option("关闭悬浮球", onClose)
+
         val status = AssistantUsageMonitorService.status(context)
-        if (status["enabled"] != true) return
-        val usageSummary = when {
-            status["paused"] == true -> "应用感知已暂停"
-            status["granted"] != true -> "应用感知等待系统授权"
-            status["running"] != true -> "应用感知已开启，当前未读取"
-            status["app"] !is String || status["seconds"] !is Int -> "正在等待前台应用"
-            else -> {
-                val seconds = status["seconds"] as Int
-                val hours = seconds / 3600
-                val minutes = seconds % 3600 / 60
-                val duration = if (hours > 0) "$hours 小时 $minutes 分钟" else "$minutes 分钟"
-                "当前应用 · ${status["app"]} · 约 $duration"
-            }
-        }
-        moreArea.addView(
-            textView(
-                usageSummary,
-                AssistantNativeTheme.textCaption,
-                AssistantNativeTheme.textSecondary,
-            ),
-            LayoutParams(-1, -2).apply { topMargin = dp(AssistantNativeTheme.spaceXs) },
-        )
+        val enabled = status["enabled"] == true
         val paused = status["paused"] == true
-        if (status["granted"] != true) {
-            option("授权应用使用情况", onUsageSettings)
-            return
+        val granted = status["granted"] == true
+        val running = status["running"] == true
+        val starting = status["starting"] == true
+        val error = status["error"] as? String
+
+        section("会话")
+        option("打开完整会话", R.drawable.assistant_chat) { onOpen() }
+
+        divider()
+        section("应用感知")
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(
+                dp(AssistantNativeTheme.spaceMd),
+                dp(AssistantNativeTheme.spaceSm),
+                dp(AssistantNativeTheme.spaceMd),
+                dp(AssistantNativeTheme.spaceSm),
+            )
+            background = touchSurface(AssistantNativeTheme.surfaceMuted, AssistantNativeTheme.radiusMd)
         }
-        option(if (paused) "恢复应用感知" else "暂停应用感知") {
-            try {
-                AssistantUsageMonitorService.configure(
-                    context,
-                    mapOf("paused" to !paused),
+        val summary = when {
+            !enabled -> "未开启 · 开启后记录前台应用与屏幕时长"
+            paused -> "已暂停 · 不会记录新的使用"
+            !granted -> "等待系统授权使用情况访问"
+            starting -> "正在启动采集服务…"
+            !running -> "服务未运行 · 点击重试"
+            status["self"] == true -> "正在使用 MissionBook（本应用）"
+            status["app"] is String && status["seconds"] is Int -> {
+                val seconds = status["seconds"] as Int
+                val minutes = seconds / 60
+                "当前应用 · ${status["app"]} · 约 $minutes 分钟"
+            }
+            else -> "正在等待前台应用"
+        }
+        val statusRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        statusRow.addView(
+            TextView(context).apply {
+                text = "●"
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, AssistantNativeTheme.textCaption)
+                setTextColor(
+                    when {
+                        running && enabled && granted && !paused -> AssistantNativeTheme.primary
+                        enabled && !paused -> AssistantNativeTheme.warning
+                        else -> AssistantNativeTheme.textSecondary
+                    },
                 )
-                showMore()
-            } catch (_: Exception) {
-                showError("请在助手设置中恢复监督")
+            },
+            LayoutParams(-2, -2),
+        )
+        statusRow.addView(
+            textView(summary, AssistantNativeTheme.textCaption, AssistantNativeTheme.textPrimary).apply {
+                setPadding(dp(AssistantNativeTheme.spaceSm), 0, 0, 0)
+            },
+            LayoutParams(0, -2, 1f),
+        )
+        card.addView(statusRow, LayoutParams(-1, -2))
+        if (error != null) {
+            card.addView(
+                textView("启动失败：$error", AssistantNativeTheme.textCaption, AssistantNativeTheme.error),
+                LayoutParams(-1, -2).apply { topMargin = dp(2) },
+            )
+        }
+        card.addView(
+            textView("关闭悬浮球不会停止使用记录", AssistantNativeTheme.textCaption, AssistantNativeTheme.textSecondary),
+            LayoutParams(-1, -2).apply { topMargin = dp(2) },
+        )
+        moreArea.addView(card, LayoutParams(-1, -2).apply { topMargin = dp(2) })
+
+        when {
+            !enabled -> option("开启应用感知", R.drawable.assistant_compass) {
+                runCatching {
+                    AssistantUsageMonitorService.configure(context, mapOf("enabled" to true))
+                }.onFailure { showError("无法开启应用感知") }
+                if (!granted) onUsageSettings()
+                postDelayed({ if (moreArea.visibility == VISIBLE) showMore() }, 800)
+            }
+            !granted -> option("授权应用使用情况", R.drawable.assistant_compass) { onUsageSettings() }
+            paused -> option("恢复应用感知", R.drawable.assistant_compass) {
+                runCatching {
+                    AssistantUsageMonitorService.configure(context, mapOf("paused" to false))
+                }.onFailure { showError("无法恢复应用感知") }
+                postDelayed({ if (moreArea.visibility == VISIBLE) showMore() }, 800)
+            }
+            !running -> option("重试启动采集", R.drawable.assistant_compass) {
+                runCatching {
+                    AssistantUsageMonitorService.configure(context, mapOf("paused" to false))
+                }.onFailure { showError("服务仍未启动：$it") }
+                postDelayed({ if (moreArea.visibility == VISIBLE) showMore() }, 800)
+            }
+            else -> option("暂停应用感知", R.drawable.assistant_compass) {
+                runCatching {
+                    AssistantUsageMonitorService.configure(context, mapOf("paused" to true))
+                }.onFailure { showError("无法暂停应用感知") }
+                postDelayed({ if (moreArea.visibility == VISIBLE) showMore() }, 800)
             }
         }
+        if (enabled && granted) option("使用情况系统设置", R.drawable.assistant_compass) { onUsageSettings() }
+
+        divider()
+        section("系统")
+        option("关闭悬浮球", R.drawable.assistant_close, danger = true) { onClose() }
         scroll.scrollTo(0, 0)
     }
 

@@ -4,6 +4,8 @@ import 'application/lifecycle/close_resources.dart';
 import 'application/errors/user_error_message.dart';
 import 'data/repositories/drift_memory_repository.dart';
 import 'application/memory/memory_service.dart';
+import 'application/usage/app_usage_service.dart';
+import 'data/usage/app_usage_platform.dart';
 import 'application/records/record_service.dart';
 import 'application/analysis/analysis_service.dart';
 import 'application/web/web_service.dart';
@@ -906,6 +908,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
                   backupService: _backupService,
                   device: _device,
                   notifications: _notifications,
+                  usage: widget.services._usage,
                 ),
         ),
       ),

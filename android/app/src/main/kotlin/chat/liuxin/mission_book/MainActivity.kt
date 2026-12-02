@@ -193,8 +193,22 @@ class MainActivity : FlutterActivity() {
                             AssistantUsageMonitorService.configure(this, call.arguments as? Map<*, *> ?: emptyMap<String, Any?>())
                             result.success(AssistantUsageMonitorService.status(this))
                         }
+                        "usageLogDirectory" -> result.success(AssistantUsageMonitorService.usageDirectory(this))
+                        "clearUsageLogs" -> {
+                            AssistantUsageMonitorService.clearUsageLogs(this)
+                            result.success(null)
+                        }
+                        "usageSystemAggregate" -> {
+                            val start = call.argument<Number>("start")?.toLong()
+                            val end = call.argument<Number>("end")?.toLong()
+                            if (start == null || end == null) {
+                                result.error("invalid_range", "缺少日期范围", null)
+                            } else {
+                                result.success(UsageSystemAggregate.query(this, start, end))
+                            }
+                        }
                         "requestUsageAccess" -> {
-                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            startActivity(Intent(this, AssistantUsageAccessActivity::class.java))
                             result.success(null)
                         }
                         "saveBackup" -> {
@@ -231,6 +245,7 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         deviceChannel?.setMethodCallHandler(null)
         deviceChannel = null
+        AssistantWorkspaceHost.restoreDeviceChannel()
         fileSelectorChannel?.setMethodCallHandler(null)
         fileSelectorChannel = null
         assistantOverlayChannel?.setMethodCallHandler(null)

@@ -12,6 +12,8 @@ import '../records/record_service.dart';
 import '../missions/mission_service.dart';
 import '../analysis/analysis_service.dart';
 import '../web/web_service.dart';
+import '../usage/app_usage_service.dart';
+import '../../domain/entities/app_usage.dart';
 import '../../domain/entities/evidence.dart';
 import '../../domain/entities/user_execution_report.dart';
 import '../../domain/entities/execution_event.dart';
@@ -28,6 +30,7 @@ List<AgentTool> contextTools({
   MemoryUsageRecorder? usageRecorder,
   String? Function()? userMessageId,
   Map<String, Object?> Function(String callId)? snapshot,
+  AppUsageService? appUsage,
 }) {
   Map<String, Object?> s(String description) => {
     'type': 'string',
@@ -627,5 +630,68 @@ List<AgentTool> contextTools({
       ),
       required: ['url'],
     ),
+    if (appUsage != null)
+      tool(
+        'usage_query',
+        '查询本机应用使用记录（Android 系统估计的前台应用与屏幕使用时长，不含屏幕内容、键盘或应用内行为）。用户询问手机使用时长、作息、时间分配、某应用用了多久时调用；ok=false 时不要编造数据。数据仅本机，调用结果会发送给当前模型。',
+        {
+          'range': {
+            'type': 'string',
+            'enum': ['today', 'yesterday', 'last7days', 'last30days', 'custom'],
+            'description': '默认 today',
+          },
+          'start': s('range=custom 时的开始日期 YYYY-MM-DD'),
+          'end': s('range=custom 时的结束日期 YYYY-MM-DD（含）'),
+          'group_by': {
+            'type': 'string',
+            'enum': ['app', 'hour', 'day', 'session'],
+            'description': '默认 app',
+          },
+          'package': s('可选包名过滤'),
+          'limit': {'type': 'integer', 'minimum': 1, 'maximum': 50},
+        },
+        (i, c) async {
+          try {
+            final result = await appUsage.query(
+              range: i['range'] as String? ?? 'today',
+              start: i['start'] as String?,
+              end: i['end'] as String?,
+              groupBy: i['group_by'] as String? ?? 'app',
+              packageName: i['package'] as String?,
+              limit: i['limit'] as int? ?? 10,
+            );
+            final lastDay = result.end.subtract(
+              const Duration(microseconds: 1),
+            );
+            return {
+              'ok': true,
+              'range': {
+                'start': _usageDate(result.start),
+                'end': _usageDate(lastDay),
+                'days':
+                    lastDay
+                        .difference(
+                          DateTime(
+                            result.start.year,
+                            result.start.month,
+                            result.start.day,
+                          ),
+                        )
+                        .inDays +
+                    1,
+                'timezone': result.start.timeZoneName,
+              },
+              ...result.toJson(),
+            };
+          } on AppUsageException catch (error) {
+            throw ToolRejected(error.reason, error.message);
+          }
+        },
+      ),
   ];
 }
+
+String _usageDate(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-'
+    '${value.month.toString().padLeft(2, '0')}-'
+    '${value.day.toString().padLeft(2, '0')}';

@@ -29,6 +29,7 @@ import '../analysis/analysis_service.dart';
 import '../web/web_service.dart';
 import 'unified_reader.dart';
 import 'context_tools.dart';
+import '../usage/app_usage_service.dart';
 export 'assistant_settings.dart'
     show
         AssistantPermissionMode,
@@ -161,6 +162,7 @@ class AssistantController extends ChangeNotifier {
     AnalysisStore? analysis,
     required UnifiedReader unifiedReader,
     WebService? web,
+    AppUsageService? usage,
     AgentConfiguration? configuration,
     Map<String, AgentModel> modelOverrides = const {},
     DateTime Function()? clock,
@@ -199,6 +201,7 @@ class AssistantController extends ChangeNotifier {
               usageRecorder: _memoryUsage,
               analysis: analysis,
               web: web,
+              appUsage: usage,
               analyze: analyzeOnDemand,
               snapshot: (id) => _preparedCalls[id]?.snapshot ?? const {},
               userStatement: () =>
@@ -434,7 +437,6 @@ class AssistantController extends ChangeNotifier {
       if (_sendCancelled) return;
       // 中断后可能从另一入口恢复，未核实写操作重新确认。
       _confirmExternalWrites = true;
-      await session.replaceContext(source: _foregroundAppSource, text: null);
       if (_sendCancelled) return;
       final result = await session.resume();
       _errorMessage = _connectionInterrupted
@@ -673,14 +675,7 @@ class AssistantController extends ChangeNotifier {
   Future<AgentRunResult?> sendMessage(
     UserMessage message, {
     bool confirmWrites = false,
-    Future<({String app, int seconds})?> Function()? readCurrentUse,
-    String foregroundPlatform = 'Android',
-  }) => _sessions.sendMessage(
-    message,
-    confirmWrites: confirmWrites,
-    readCurrentUse: readCurrentUse,
-    foregroundPlatform: foregroundPlatform,
-  );
+  }) => _sessions.sendMessage(message, confirmWrites: confirmWrites);
 
   Future<String?> saveNotice(
     AssistantMessage notice,

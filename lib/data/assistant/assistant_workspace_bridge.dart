@@ -10,6 +10,7 @@ import '../../application/assistant/assistant_controller.dart';
 import '../../application/assistant/assistant_schedule.dart';
 import '../../application/assistant/assistant_speech.dart';
 import '../../application/assistant/assistant_supervision.dart';
+import '../../application/settings/observation_status.dart';
 import '../../application/errors/user_error_message.dart';
 import 'assistant_voice_ticket.dart';
 import 'configured_assistant_speech.dart';
@@ -176,6 +177,12 @@ class AssistantWorkspaceBridge {
 
   Future<Object?> _handle(MethodCall call) async {
     final args = call.arguments as Map? ?? const {};
+    if (call.method == 'observationChanged') {
+      ObservationController.instance.update(
+        Map<String, Object?>.from(args)..remove('generation'),
+      );
+      return null;
+    }
     if (call.method == 'beginVoice' ||
         call.method == 'voice' ||
         call.method == 'cancelVoice') {
@@ -438,12 +445,7 @@ class AssistantWorkspaceBridge {
     List<AssistantAttachment> files,
   ) async {
     try {
-      await assistant.sendMessage(
-        message,
-        confirmWrites: true,
-        readCurrentUse: _readCurrentUse,
-        foregroundPlatform: desktopVoice != null ? 'Windows' : 'Android',
-      );
+      await assistant.sendMessage(message, confirmWrites: true);
     } catch (_) {
       if (_current) await _notifyHost('error', '消息未能发送，请查看会话');
     } finally {
@@ -459,30 +461,6 @@ class AssistantWorkspaceBridge {
       }
       _sending = false;
       _changed();
-    }
-  }
-
-  Future<({String app, int seconds})?> _readCurrentUse() async {
-    try {
-      final use = await channel
-          .invokeMapMethod<String, Object?>('currentUse', generation)
-          .timeout(const Duration(milliseconds: 700));
-      if (!_current || use == null) return null;
-      final app = use['app'];
-      final seconds = use['seconds'];
-      if (app is! String ||
-          app.trim().isEmpty ||
-          seconds is! int ||
-          seconds < 0) {
-        return null;
-      }
-      return (app: _short(app, 80), seconds: seconds);
-    } on TimeoutException {
-      return null;
-    } on PlatformException {
-      return null;
-    } on MissingPluginException {
-      return null;
     }
   }
 

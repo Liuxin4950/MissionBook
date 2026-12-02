@@ -40,7 +40,7 @@
 | [NotificationAppearance.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/NotificationAppearance.kt) | 通知外观代次、原生秒表和超级岛图片/动作交接 |
 | [XiaomiFocusSupport.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/XiaomiFocusSupport.kt) | 系统支持、焦点权限与应用配置的独立查询 |
 | [AssistantOverlayService.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayService.kt) | 用户授权的 Android 跨应用助手气泡与前台通知 |
-| [AssistantOverlayQuickMenu.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayQuickMenu.kt) | 主球展开的圆形动作层：一级文字、语音、截图、更多（更多内含会话/截图/应用感知） |
+| [AssistantOverlayQuickMenu.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayQuickMenu.kt) | 主球展开的圆形动作层：一级文字、语音、截图、更多；感知动作直接显示开/停/待授权状态 |
 | [AssistantOverlayVoiceActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayVoiceActivity.kt) | 票据化录音面板：准备、授权、计时、采集、转写状态与失败动作 |
 | [AssistantNativeTheme.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantNativeTheme.kt) | 原生自绘表面共用的颜色、字号、间距、圆角、触控与动效令牌 |
 | [AssistantCaptureConsentActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantCaptureConsentActivity.kt) | 每次截屏前启动系统 MediaProjection 授权 |
@@ -153,9 +153,9 @@ flowchart TD
   delivered -- 是，来自聊天面板 --> panel
 ```
 - [截图服务](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantScreenCaptureService.kt)仅开放手动单次授权，保留原编辑器的选区、全屏、长截图及一次性草稿交付。Android 14+ 选择单应用后按系统回调尺寸同步调整虚拟屏与图像缓冲，首帧迟到时有限重试。原生临时图交付后删除，未消费缓存到期清理。
-- [应用使用情况](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageMonitorService.kt)需开启本机开关并授予 Android 使用情况访问。定时读取用于本地排期提醒，不调模型。悬浮聊天发送时现读，将当前 App 名称和估算连续时长提供给本轮模型；悬浮面板的“更多”也显示当前可读状态。锁屏、暂停、无权限或查不到时不提供。没有读取其它应用界面控件或自动点击的 Android 无障碍服务。
-- 应用感知授权返回：悬浮入口通过 `AssistantUsageAccessActivity` 中转系统 Usage Access 设置，用户返回时重新启动已授权的监督服务并刷新圆形菜单、聊天面板的状态描述，不重复把已有授权用户带回设置页。可见动作标签固定为「感知」，“未开启、待授权、已暂停”等状态只放在辅助描述中。
-- 屏幕能力边界：手动截图经 MediaProjection 系统授权后由用户选择画面并附到当前会话；UsageStatsManager 只提供前台 App 名称和估算持续时间。Android Manifest 当前没有注册 AccessibilityService，源码也没有读取其它 App 控件树、执行无障碍节点动作或接管导航的服务。
+- [应用使用情况](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageMonitorService.kt)需开启本机开关并授予 Android 使用情况访问，常开写入 `filesDir/usage` 的按日 JSONL（应用段、屏幕段、30s 心跳），不进入数据库/备份/云同步，保留 90 天。Dart 只读聚合，AI 通过只读工具 `usage_query` 按需查询，悬浮发送不再注入当前应用。锁屏、暂停、无权限或查不到时不记录；没有读取其它应用界面控件或自动点击的 Android 无障碍服务。
+- 应用感知授权返回：悬浮入口通过 `AssistantUsageAccessActivity` 中转系统 Usage Access 设置，用户返回时重新启动已授权的监督服务并刷新圆形菜单与聊天面板；可见标签直接显示“感知·开/停/权/关”。设置页订阅 `ObservationController` 的原生推送并在 `resumed` 时重读，悬浮改状态后 1s 内同步。更多菜单按“会话｜应用感知（状态卡与开启/暂停/授权）｜系统（关闭悬浮球）”分组，并说明关闭悬浮球不会停止使用记录。
+- 屏幕能力边界：手动截图经 MediaProjection 系统授权后由用户选择画面并附到当前会话；UsageStatsManager 只提供前台应用与事件时长，本应用把亮屏前台段写入本机 JSONL，不读取应用内容。Android Manifest 当前没有注册 AccessibilityService，源码也没有读取其它 App 控件树、执行无障碍节点动作或接管导航的服务。
 - [可见录音窗口](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantOverlayVoiceActivity.kt)已改为票据化状态面板：只由点按开始，先 `beginVoice` 预检识别方式，`ready=true` 才申请麦克风并录短 PCM，`voice` 结果回填票据绑定的同一草稿，成功以 `ticket + draftKey` 调 `voiceDone` 回到原输入区，取消/返回/后台/超时都走幂等 `cancelVoice`，全程不自动发送。失败显示的 `message` 由 Dart 给出，原生只按错误码补「打开语音设置」「重试」「使用文字」等动作。原生 UI、投影、语音、系统手势和后台恢复仍以目标设备体验为准。
 - 原生主题：圆形动作层、聊天面板、截图工具栏/长截图控制条、录音面板和主动通知统一取 [AssistantNativeTheme](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantNativeTheme.kt) 的颜色、字号、间距、圆角、触控与动效令牌；色值来自全局语义色，不另建一套配色。截图预览的黑色媒体画布保留，其上的控制条用暖白加深森林绿。
 

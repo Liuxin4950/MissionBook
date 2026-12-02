@@ -8,6 +8,9 @@ import '../../application/goals/goal_service.dart';
 import '../../application/missions/mission_service.dart';
 import '../../application/notifications/app_notification_service.dart';
 import '../../application/settings/app_device.dart';
+import '../../application/usage/app_usage_service.dart';
+import '../../domain/entities/app_usage.dart';
+import 'app_usage_page.dart';
 import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/colors.dart';
@@ -37,6 +40,7 @@ class MePage extends StatefulWidget {
     required this.missions,
     required this.goals,
     this.notifications,
+    this.usage,
     this.active = true,
     this.clock = DateTime.now,
   });
@@ -45,6 +49,7 @@ class MePage extends StatefulWidget {
   final MissionService missions;
   final GoalService goals;
   final AppNotificationService? notifications;
+  final AppUsageService? usage;
   final bool active;
   final DateTime Function() clock;
 
@@ -67,6 +72,10 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
   bool _editing = false;
   bool _openingStandalonePage = false;
   bool _refreshStatsWhenActive = false;
+  AppUsageResult? _usageToday;
+  String? _usageTop;
+  bool _usageDisabled = false;
+  bool _usageLoading = true;
 
   @override
   void initState() {
@@ -74,7 +83,10 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _listenStatsChanges();
     unawaited(_loadProfile());
-    if (widget.active) unawaited(_refreshStats());
+    if (widget.active) {
+      unawaited(_refreshStats());
+      unawaited(_loadUsage());
+    }
   }
 
   void _listenStatsChanges() {
@@ -96,6 +108,7 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
     }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
+        unawaited(_loadUsage());
         if (_refreshStatsWhenActive || servicesChanged) {
           unawaited(_refreshStats());
         }
@@ -172,6 +185,55 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _loadUsage() async {
+    final usage = widget.usage;
+    if (usage == null) {
+      if (mounted) setState(() => _usageLoading = false);
+      return;
+    }
+    try {
+      final status = await usage.status();
+      final available =
+          usage.supported &&
+          status['enabled'] == true &&
+          status['granted'] == true &&
+          status['paused'] != true;
+      if (!available) {
+        if (mounted) {
+          setState(() {
+            _usageLoading = false;
+            _usageDisabled = true;
+            _usageToday = null;
+            _usageTop = null;
+          });
+        }
+        return;
+      }
+      final today = await usage.query(range: 'today', groupBy: 'app', limit: 1);
+      if (!mounted) return;
+      setState(() {
+        _usageLoading = false;
+        _usageDisabled = false;
+        _usageToday = today;
+        _usageTop = today.items.isEmpty
+            ? null
+            : '${today.items.first.label} · ${_usageDuration(today.items.first.seconds)}';
+      });
+    } on Exception {
+      if (mounted) {
+        setState(() {
+          _usageLoading = false;
+          _usageDisabled = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _openUsage() => _openPage(
+    label: '应用使用',
+    builder: (_) => AppUsagePage(service: widget.usage!, clock: widget.clock),
+  );
+
   Future<void> _editProfile() async {
     if (_profile == null || _editing) return;
     _editing = true;
@@ -202,7 +264,10 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
     } finally {
       // 上面的 await 等待页面关闭，不能用它锁住仍可操作的左栏入口。
       if (standalone) _openingStandalonePage = false;
-      if (mounted) unawaited(_refreshStats());
+      if (mounted) {
+        unawaited(_refreshStats());
+        unawaited(_loadUsage());
+      }
     }
   }
 
@@ -296,6 +361,15 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
                 ),
                 if (_statsError == null && _recentRecords.isNotEmpty)
                   _RecentRecords(records: _recentRecords, onOpen: _openRecord),
+                if (widget.usage != null)
+                  _AppUsageCard(
+                    loading: _usageLoading,
+                    disabled: _usageDisabled,
+                    today: _usageToday,
+                    top: _usageTop,
+                    supported: widget.usage!.supported,
+                    onOpen: _openUsage,
+                  ),
               ],
             ),
           ],
@@ -303,6 +377,88 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
       ),
     ),
   );
+}
+
+String _usageDuration(int seconds) {
+  final minutes = seconds ~/ 60;
+  final hours = minutes ~/ 60;
+  final rest = minutes % 60;
+  if (hours > 0) return '$hours 小时 $rest 分钟';
+  return '$rest 分钟';
+}
+
+/// 我的页的紧凑使用摘要；详情在独立页面，不阻塞其他卡片加载。
+class _AppUsageCard extends StatelessWidget {
+  const _AppUsageCard({
+    required this.loading,
+    required this.disabled,
+    required this.today,
+    required this.top,
+    required this.supported,
+    required this.onOpen,
+  });
+
+  final bool loading;
+  final bool disabled;
+  final AppUsageResult? today;
+  final String? top;
+  final bool supported;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final data = today;
+    return AppSectionCard(
+      key: const Key('profile-app-usage'),
+      child: InkWell(
+        onTap: supported ? onOpen : null,
+        borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('应用使用', style: theme.textTheme.titleMedium),
+                ),
+                if (supported)
+                  const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppMetrics.spaceSm),
+            if (!supported)
+              Text('仅 Android 支持应用使用记录', style: theme.textTheme.bodySmall)
+            else if (loading)
+              Text('正在读取…', style: theme.textTheme.bodySmall)
+            else if (disabled || data == null)
+              Text('开启应用感知后可查看今天的手机使用时长', style: theme.textTheme.bodySmall)
+            else ...[
+              Text(
+                '今天 ${_usageDuration(data.totalSeconds)} · '
+                '屏幕 ${_usageDuration(data.screenOnSeconds)}',
+                key: const Key('profile-app-usage-total'),
+                style: theme.textTheme.bodyMedium,
+              ),
+              if (top != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppMetrics.spaceXs),
+                  child: Text(
+                    'Top1 $top',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// 只展示资料与操作；资料读写和草稿生命周期仍由页面持有。

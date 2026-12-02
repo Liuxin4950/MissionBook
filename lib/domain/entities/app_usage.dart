@@ -1,0 +1,180 @@
+/// 本机应用使用明细的只读查询模型；原始日志不进入数据库或备份。
+class AppUsageQuery {
+  const AppUsageQuery({
+    required this.start,
+    required this.end,
+    required this.groupBy,
+    this.packageName,
+    this.limit = 10,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final String groupBy;
+  final String? packageName;
+  final int limit;
+}
+
+class AppUsageItem {
+  const AppUsageItem({
+    required this.key,
+    required this.label,
+    required this.seconds,
+    this.share,
+    this.start,
+    this.end,
+    this.hour,
+  });
+
+  final String key;
+  final String label;
+  final int seconds;
+  final double? share;
+  final DateTime? start;
+  final DateTime? end;
+  final int? hour;
+
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'label': label,
+    'seconds': seconds,
+    if (share != null) 'share': double.parse(share!.toStringAsFixed(4)),
+    if (start != null) 'start': start!.toUtc().toIso8601String(),
+    if (end != null) 'end': end!.toUtc().toIso8601String(),
+    if (hour != null) 'hour': hour,
+  };
+}
+
+class AppUsageDay {
+  const AppUsageDay({
+    required this.date,
+    required this.appSeconds,
+    required this.screenSeconds,
+  });
+
+  final DateTime date;
+  final int appSeconds;
+  final int screenSeconds;
+
+  Map<String, Object?> toJson() => {
+    'date':
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}',
+    'total_seconds': appSeconds,
+    'screen_on_seconds': screenSeconds,
+  };
+}
+
+class CurrentAppUsage {
+  const CurrentAppUsage({
+    required this.packageName,
+    required this.label,
+    required this.seconds,
+    required this.self,
+  });
+
+  final String packageName;
+  final String label;
+  final int seconds;
+  final bool self;
+
+  Map<String, Object?> toJson() => {
+    'package': packageName,
+    'label': self ? '$label（本应用）' : label,
+    'seconds': seconds,
+    'self': self,
+  };
+}
+
+class AppUsageResult {
+  const AppUsageResult({
+    required this.groupBy,
+    required this.start,
+    required this.end,
+    required this.totalSeconds,
+    required this.screenOnSeconds,
+    this.items = const [],
+    this.days = const [],
+    this.sessions = const [],
+    this.current,
+    this.truncated = false,
+    this.hasData = false,
+    this.note,
+    this.source = 'jsonl',
+    this.partial = false,
+    this.coverage = const {},
+  });
+
+  final String groupBy;
+  final DateTime start;
+  final DateTime end;
+  final int totalSeconds;
+  final int screenOnSeconds;
+  final List<AppUsageItem> items;
+  final List<AppUsageDay> days;
+  final List<AppUsageItem> sessions;
+  final CurrentAppUsage? current;
+  final bool truncated;
+  final bool hasData;
+  final String? note;
+
+  /// jsonl / system / mixed：当前结果使用了哪类来源。
+  final String source;
+
+  /// 时间线（hour/session）存在只有系统汇总的日期时为 true。
+  final bool partial;
+
+  /// 每天来源计数，例如 jsonl_days/system_days。
+  final Map<String, int> coverage;
+
+  Map<String, Object?> toJson() => {
+    'group_by': groupBy,
+    'start': start.toUtc().toIso8601String(),
+    'end': end.toUtc().toIso8601String(),
+    'timezone': start.timeZoneName,
+    'total_seconds': totalSeconds,
+    'screen_on_seconds': screenOnSeconds,
+    'current': current?.toJson(),
+    'items': [for (final item in items) item.toJson()],
+    if (days.isNotEmpty) 'days': [for (final day in days) day.toJson()],
+    if (sessions.isNotEmpty)
+      'sessions': [for (final session in sessions) session.toJson()],
+    'truncated': truncated,
+    'has_data': hasData,
+    'source': source,
+    'partial': partial,
+    'coverage': coverage,
+    if (note != null) 'note': note,
+  };
+}
+
+class SystemUsageApp {
+  const SystemUsageApp({
+    required this.packageName,
+    required this.label,
+    required this.foregroundSeconds,
+    required this.lastUsedAt,
+  });
+
+  final String packageName;
+  final String label;
+  final int foregroundSeconds;
+  final int lastUsedAt;
+}
+
+class SystemUsageAggregate {
+  const SystemUsageAggregate({
+    required this.apps,
+    required this.screenOnSeconds,
+  });
+
+  final List<SystemUsageApp> apps;
+  final int? screenOnSeconds;
+}
+
+class AppUsageException implements Exception {
+  const AppUsageException(this.reason, this.message);
+  final String reason;
+  final String message;
+}

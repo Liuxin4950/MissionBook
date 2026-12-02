@@ -51,6 +51,7 @@ class _AppServices {
       materials: repository,
     );
     _memory = MemoryService(DriftMemoryRepository(_database));
+    _usage = AppUsageService(createAppUsageRepository());
     _records = RecordService(recordRepository, _missionService, _attachments);
     final analysisStore = DriftAnalysisStore(_database);
     _web = WebService(
@@ -64,6 +65,7 @@ class _AppServices {
       analysis: analysisStore,
       unifiedReader: DriftUnifiedReader(_database),
       web: _web,
+      usage: _usage,
       sessionStore: DriftSessionStore(_database),
       settingsStore: const SecureAssistantSettingsStore(),
       missions: _missionService,
@@ -104,6 +106,7 @@ class _AppServices {
   late final MissionService _missionService;
   late final GoalService _goalService;
   late final MemoryService _memory;
+  late final AppUsageService _usage;
   late final RecordService _records;
   late final WebService _web;
   late final AssistantController _assistant;

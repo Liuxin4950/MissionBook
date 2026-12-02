@@ -24,6 +24,7 @@ import 'application/goals/goal_service.dart';
 import 'presentation/goals/list/goals_page.dart';
 import 'application/backup/backup_service.dart';
 import 'application/settings/app_device.dart';
+import 'application/usage/app_usage_service.dart';
 import 'presentation/me/me_page.dart';
 import 'presentation/widgets/detail_pane.dart';
 import 'presentation/widgets/app_interactive_surface.dart';
@@ -41,6 +42,7 @@ class AppShell extends StatefulWidget {
     this.notifications,
     this.assistant,
     this.assistantWorkspace,
+    this.usage,
     this.clock = DateTime.now,
   });
   // App 传入共享任务服务，本层转交给今天、历史及当前任务栏。
@@ -53,6 +55,7 @@ class AppShell extends StatefulWidget {
   final AppNotificationService? notifications;
   final AssistantController? assistant;
   final AssistantWorkspaceBridge? assistantWorkspace;
+  final AppUsageService? usage;
 
   /// 今天页使用的日期时钟；测试传入固定时刻，避免随运行日期改变查询。
   final DateTime Function() clock;
@@ -485,6 +488,7 @@ class _AppShellState extends State<AppShell> {
           device: widget.device,
           backup: widget.backupService,
           notifications: widget.notifications,
+          usage: widget.usage,
           clock: widget.clock,
           active: _selectedIndex == 3,
         )

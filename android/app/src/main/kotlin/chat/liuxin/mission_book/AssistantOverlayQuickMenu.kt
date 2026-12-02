@@ -74,8 +74,15 @@ internal class AssistantOverlayQuickMenu(
         if (showingMore) showMoreActions(animate = false) else showPrimary()
     }
 
-    private fun titleFor(action: QuickMenuAction): String =
-        action.label
+    private fun titleFor(action: QuickMenuAction): String = if (action == QuickMenuAction.Usage) {
+        when (usageTitle()) {
+            "监督中" -> "感知·开"
+            "已暂停" -> "感知·停"
+            "待授权" -> "感知·权"
+            "未开启" -> "感知·关"
+            else -> "感知·启"
+        }
+    } else action.label
 
     private fun descriptionFor(action: QuickMenuAction): String =
         if (action == QuickMenuAction.Usage) usageTitle() else action.label

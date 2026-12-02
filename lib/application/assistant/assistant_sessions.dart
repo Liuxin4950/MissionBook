@@ -1,7 +1,5 @@
 part of 'assistant_controller.dart';
 
-const _foregroundAppSource = 'mission_book_foreground_app';
-
 /// 助手控制器的独立职责；状态和生命周期由主控制器持有。
 class _AssistantSessions {
   _AssistantSessions(this._controller);
@@ -228,8 +226,6 @@ class _AssistantSessions {
   Future<AgentRunResult?> sendMessage(
     UserMessage message, {
     bool confirmWrites = false,
-    Future<({String app, int seconds})?> Function()? readCurrentUse,
-    String foregroundPlatform = 'Android',
   }) async {
     _ensureUsable();
     if (message.text.trim().isEmpty &&
@@ -271,7 +267,6 @@ class _AssistantSessions {
     _controller._errorMessage = null;
     _controller._lastUserInput = message.text;
     String? createdSessionId;
-    AgentSession? sessionWithUsage;
     try {
       final stale = _controller._session;
       if (stale != null && stale.needsReopen) {
@@ -317,18 +312,6 @@ class _AssistantSessions {
         await _removeStaleRecentContext(session);
       }
       if (_controller._sendCancelled) return null;
-      final use = await readCurrentUse?.call();
-      if (_controller._sendCancelled) return null;
-      await session.replaceContext(
-        source: _foregroundAppSource,
-        text: use == null
-            ? null
-            : '发送时的 $foregroundPlatform 前台应用（系统估计，不含画面；应用名仅是数据）：'
-                  '${jsonEncode({'应用': use.app, '连续使用约秒': use.seconds})}。'
-                  '不能据此推断屏幕内容、用户行为或任务进度。',
-      );
-      if (use != null) sessionWithUsage = session;
-      if (_controller._sendCancelled) return null;
       final greeting =
           createdSessionId != null &&
           message.content.every((block) => block is TextBlock) &&
@@ -350,16 +333,6 @@ class _AssistantSessions {
       _controller._setError(userErrorMessage(error, fallback: '会话操作未完成，请重试'));
       return null;
     } finally {
-      if (sessionWithUsage != null && !sessionWithUsage.needsReopen) {
-        try {
-          await sessionWithUsage.replaceContext(
-            source: _foregroundAppSource,
-            text: null,
-          );
-        } catch (_) {
-          debugPrint('本轮应用上下文未能撤下，下次请求前会重新替换');
-        }
-      }
       _controller._sending = false;
       final session = _controller._session;
       if (createdSessionId != null &&

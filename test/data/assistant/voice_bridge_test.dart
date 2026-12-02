@@ -288,10 +288,10 @@ void main() {
     expect(assistant.draft, isEmpty);
   });
 
-  test('Android 悬浮发送只注入原生返回的当前应用信息', () async {
+  test('Android 悬浮发送不再注入当前应用信息', () async {
     final model = ScriptedModel([
-      (_) => textResponse('已收到当前应用信息'),
-      (_) => textResponse('当前没有可用的应用信息'),
+      (_) => textResponse('已收到'),
+      (_) => textResponse('继续'),
     ]);
     await assistant.close();
     assistant = AssistantController(
@@ -305,16 +305,14 @@ void main() {
     );
     await assistant.initialize();
 
-    var currentUseAvailable = true;
     var currentUseReads = 0;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(AssistantWorkspaceBridge.channel, (
       call,
     ) async {
-      if (call.method != 'currentUse') return null;
-      currentUseReads++;
-      return currentUseAvailable ? {'app': '便签', 'seconds': 135} : null;
+      if (call.method == 'currentUse') currentUseReads++;
+      return null;
     });
     addTearDown(
       () => messenger.setMockMethodCallHandler(
@@ -339,21 +337,16 @@ void main() {
     }
 
     await send('这个应用里应该怎么做？', 1);
-    expect(currentUseReads, 1);
-    final withUse = model.requests.first.messages
-        .whereType<ContextMessage>()
-        .where((message) => message.source == 'mission_book_foreground_app');
-    expect(withUse, hasLength(1));
-    expect(withUse.single.text, contains('便签'));
-    expect(withUse.single.text, contains('135'));
-
-    currentUseAvailable = false;
     await send('继续回答', 2);
-    expect(currentUseReads, 2);
-    final withoutUse = model.requests.last.messages
-        .whereType<ContextMessage>()
-        .where((message) => message.source == 'mission_book_foreground_app');
-    expect(withoutUse, isEmpty);
+    expect(currentUseReads, 0);
+    for (final request in model.requests) {
+      expect(
+        request.messages.whereType<ContextMessage>().where(
+          (message) => message.source == 'mission_book_foreground_app',
+        ),
+        isEmpty,
+      );
+    }
   });
 
   test('截图附件在未打开聊天时仍同步到悬浮球，移除后资源点归零', () async {
