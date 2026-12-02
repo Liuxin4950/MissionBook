@@ -757,7 +757,7 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
             ),
           ),
           const SizedBox(height: AppMetrics.spaceSm),
-          if (detail.phase != MissionPhase.reportPending)
+          if (detail.phase != MissionPhase.reportPending) ...[
             Center(
               child: OutlinedButton.icon(
                 key: const Key('execution-extend'),
@@ -768,6 +768,8 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
                 label: const Text('延长时间'),
               ),
             ),
+            const SizedBox(height: AppMetrics.spaceMd),
+          ],
           if (detail.phase != MissionPhase.closed &&
               detail.phase != MissionPhase.cancelled)
             RecordsEntry(

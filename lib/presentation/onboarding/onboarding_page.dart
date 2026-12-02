@@ -270,7 +270,7 @@ class _OnboardingPageState extends State<OnboardingPage>
                                     constraints.maxHeight * 1.05,
                           ),
                         ),
-                        if (!inlineControls) _footer(context),
+                        if (!inlineControls) _footer(context, compact: true),
                       ],
                     );
                   },
@@ -485,7 +485,11 @@ class _OnboardingPageState extends State<OnboardingPage>
     );
   }
 
-  Widget _footer(BuildContext context, {bool inline = false}) {
+  Widget _footer(
+    BuildContext context, {
+    bool inline = false,
+    bool compact = false,
+  }) {
     return Padding(
       padding: inline
           ? const EdgeInsets.symmetric(horizontal: 16)
@@ -496,49 +500,91 @@ class _OnboardingPageState extends State<OnboardingPage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  for (var i = 0; i < _steps.length; i++)
-                    Expanded(
-                      child: Semantics(
+              // 手机上步骤指示只留圆点，避免占出第二排“导航栏”；名称交给读屏。
+              if (compact)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < _steps.length; i++)
+                      Semantics(
                         selected: i == _page,
-                        label: '第 ${i + 1} 步，共 3 步',
+                        label:
+                            '第 ${i + 1} 步，共 ${_steps.length} 步，${_steps[i].label}',
                         child: TextButton(
                           key: Key('onboarding-indicator-$i'),
                           onPressed: _saving ? null : () => _goTo(i),
                           style: TextButton.styleFrom(
-                            foregroundColor: i == _page
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
+                            minimumSize: const Size(
+                              AppMetrics.touchTargetMin,
+                              24,
+                            ),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.padded,
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_steps[i].label),
-                              const SizedBox(height: 5),
-                              AnimatedContainer(
-                                duration: AppMotion.resolve(
-                                  context,
-                                  AppMotion.quick,
-                                ),
-                                width: i == _page ? 20 : 4,
-                                height: 3,
-                                decoration: BoxDecoration(
-                                  color: i == _page
-                                      ? AppColors.primary
-                                      : AppColors.hairline,
-                                  borderRadius: BorderRadius.circular(
-                                    AppMetrics.radiusXs,
-                                  ),
-                                ),
+                          child: AnimatedContainer(
+                            duration: AppMotion.resolve(
+                              context,
+                              AppMotion.quick,
+                            ),
+                            width: i == _page ? 20 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: i == _page
+                                  ? AppColors.primary
+                                  : AppColors.hairline,
+                              borderRadius: BorderRadius.circular(
+                                AppMetrics.radiusPill,
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    for (var i = 0; i < _steps.length; i++)
+                      Expanded(
+                        child: Semantics(
+                          selected: i == _page,
+                          label: '第 ${i + 1} 步，共 3 步',
+                          child: TextButton(
+                            key: Key('onboarding-indicator-$i'),
+                            onPressed: _saving ? null : () => _goTo(i),
+                            style: TextButton.styleFrom(
+                              foregroundColor: i == _page
+                                  ? AppColors.primary
+                                  : AppColors.textSecondary,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_steps[i].label),
+                                const SizedBox(height: 5),
+                                AnimatedContainer(
+                                  duration: AppMotion.resolve(
+                                    context,
+                                    AppMotion.quick,
+                                  ),
+                                  width: i == _page ? 20 : 4,
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                    color: i == _page
+                                        ? AppColors.primary
+                                        : AppColors.hairline,
+                                    borderRadius: BorderRadius.circular(
+                                      AppMetrics.radiusXs,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               if (_error case final error?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),

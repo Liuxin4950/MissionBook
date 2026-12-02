@@ -981,8 +981,8 @@ void main() {
     expect(find.text('自选任务 4'), findsNothing);
     expect(find.text('展开全部（5）'), findsOneWidget);
     final titleStyle = tester.widget<Text>(find.text('自选任务 1')).style!;
-    expect(titleStyle.fontSize, AppTheme.light.textTheme.labelSmall?.fontSize);
-    expect(titleStyle.fontWeight, FontWeight.w500);
+    expect(titleStyle.fontSize, AppTheme.light.textTheme.titleSmall?.fontSize);
+    expect(titleStyle.fontWeight, FontWeight.w600);
     expect(find.text('5 项 · 计划 1 小时 40 分钟'), findsOneWidget);
     expect(find.text('安排概览'), findsNothing);
     expect(find.text('计划分钟'), findsNothing);

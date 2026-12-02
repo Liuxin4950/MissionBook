@@ -224,6 +224,43 @@ class _MissionDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final metaStyle = _todayMetadataStyle(context);
+    // 状态取主文字色，计划时长与地点保持次级说明；同一行在窄屏内省略。
+    final meta = Text.rich(
+      TextSpan(
+        children: [
+          if (item.statusLabel case final status?)
+            TextSpan(
+              text: '$status · ',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+          TextSpan(text: '计划 ${item.plannedDurationLabel}'),
+          if (item.location case final location?) ...[
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: AppMetrics.spaceSm,
+                  end: AppMetrics.spaceXs,
+                ),
+                child: Icon(
+                  Icons.place_outlined,
+                  size: AppMetrics.iconSm,
+                  color: metaStyle.color,
+                ),
+              ),
+            ),
+            TextSpan(text: location),
+          ],
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: metaStyle,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -232,20 +269,21 @@ class _MissionDetails extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: _todayTitleStyle(context).copyWith(
+            fontWeight: FontWeight.w600,
             // 已取消由分区和状态文字表达，保留可阅读的完整标题。
-            color: item.isCancelled ? theme.colorScheme.onSurfaceVariant : null,
+            color: item.isCancelled
+                ? colors.onSurfaceVariant
+                : colors.onSurface,
           ),
         ),
         const SizedBox(height: AppMetrics.spaceXs),
-        if (item.location case final location?)
-          MissionLocationLabel(
-            key: ValueKey('mission-location-${item.id}'),
-            location: location,
-            leadingText: item.durationLabel,
-            style: _todayMetadataStyle(context),
-          )
+        if (item.location == null)
+          meta
         else
-          Text(item.durationLabel, style: _todayMetadataStyle(context)),
+          KeyedSubtree(
+            key: ValueKey('mission-location-${item.id}'),
+            child: meta,
+          ),
         if (item.timeZoneLabel != null)
           Text(item.timeZoneLabel!, style: theme.textTheme.bodySmall),
       ],
@@ -273,9 +311,9 @@ class _SectionEmptyHint extends StatelessWidget {
   }
 }
 
-// 焦点只改变留白和高亮，同级任务使用相同字号；系统字体缩放照常生效。
+// 任务名按日程行的强调级别加粗；同级任务保持一致，系统字体缩放照常生效。
 TextStyle _todayTitleStyle(BuildContext context) =>
-    Theme.of(context).textTheme.labelSmall!;
+    Theme.of(context).textTheme.titleSmall!;
 
 TextStyle _todayMetadataStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodySmall!;

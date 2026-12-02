@@ -32,7 +32,6 @@ import '../widgets/app_segmented_control.dart';
 import '../widgets/app_animated_size.dart';
 import '../../domain/entities/mission_schedule_revision.dart';
 import '../../domain/entities/scheduled_mission.dart';
-import '../missions/shared/mission_location_label.dart';
 import '../missions/shared/mission_phase_display.dart';
 import '../missions/shared/mission_phase_icon.dart';
 import '../../domain/entities/mission_detail.dart';

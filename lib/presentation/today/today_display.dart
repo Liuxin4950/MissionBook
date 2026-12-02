@@ -83,13 +83,15 @@ TodayMissionItem _missionItem(ScheduledMission item, DateTime? now) {
   final schedule = item.schedule;
   final isFixed = schedule.timePolicy == TimePolicy.fixed;
   final isCancelled = item.mission.cancelledAt != null;
-  final executionLabel =
-      missionAttention(item.phase, schedule, now ?? DateTime.now()) ==
-          MissionAttention.overdue
-      ? '待处理 · '
+  // 状态与计划时长分开，行内可分别用主文字色和次级说明色呈现。
+  final String? statusLabel = isCancelled
+      ? '已取消'
+      : missionAttention(item.phase, schedule, now ?? DateTime.now()) ==
+            MissionAttention.overdue
+      ? '待处理'
       : item.phase == MissionPhase.notStarted
-      ? ''
-      : '${phaseLabel(item.phase)} · ';
+      ? null
+      : phaseLabel(item.phase);
   var startTime = '';
   if (isFixed) {
     final startAt = schedule.fixedStartAt;
@@ -117,9 +119,10 @@ TodayMissionItem _missionItem(ScheduledMission item, DateTime? now) {
     fixedStartAt: schedule.fixedStartAt,
     plannedDurationMinutes: schedule.plannedDurationMinutes,
     plannedDurationLabel: '${schedule.plannedDurationMinutes} 分钟',
-    durationLabel:
-        '${isCancelled ? '已取消 · ' : executionLabel}'
-        '计划 ${schedule.plannedDurationMinutes} 分钟',
+    statusLabel: statusLabel,
+    durationLabel: statusLabel == null
+        ? '计划 ${schedule.plannedDurationMinutes} 分钟'
+        : '$statusLabel · 计划 ${schedule.plannedDurationMinutes} 分钟',
     timeZoneLabel: schedule.timeZone == defaultScheduleTimeZone
         ? null
         : schedule.timeZone,
@@ -194,6 +197,7 @@ class TodayMissionItem {
     required this.fixedStartAt,
     required this.plannedDurationMinutes,
     required this.plannedDurationLabel,
+    this.statusLabel,
     required this.durationLabel,
     required this.timeZoneLabel,
     this.phase = MissionPhase.notStarted,
@@ -210,6 +214,9 @@ class TodayMissionItem {
   final DateTime? fixedStartAt;
   final int plannedDurationMinutes;
   final String plannedDurationLabel;
+
+  /// 真实阶段或待处理提示；未开始的普通任务没有状态前缀。
+  final String? statusLabel;
   final String durationLabel;
   final String? timeZoneLabel;
   final MissionPhase phase;

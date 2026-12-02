@@ -196,6 +196,10 @@ class _ActiveMissionsBarState extends State<ActiveMissionsBar>
                                     detail.mission.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
                                   ),
                                   MissionLiveStatus(
                                     phase: detail.phase,
