@@ -461,6 +461,7 @@ class _AppShellState extends State<AppShell> {
           key: ValueKey(_todayWidgetEntry),
           missionService: widget.missionService,
           goalService: widget.goalService,
+          usage: widget.usage,
           clock: widget.clock,
           active: _selectedIndex == 0,
         )

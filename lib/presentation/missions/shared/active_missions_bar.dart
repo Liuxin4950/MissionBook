@@ -155,6 +155,7 @@ class _ActiveMissionsBarState extends State<ActiveMissionsBar>
       final detail = active.first;
       final compact = AppLayout.windowClassOf(context) == WindowClass.compact;
       return SafeArea(
+        key: const Key('active-missions-bar'),
         top: false,
         bottom: !compact,
         minimum: const EdgeInsets.fromLTRB(
@@ -167,21 +168,16 @@ class _ActiveMissionsBarState extends State<ActiveMissionsBar>
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+            // 常驻在页面底部，不再套独立面板；点击反馈由透明 Material 承担。
             child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
-                side: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
+              type: MaterialType.transparency,
               child: Row(
                 children: [
                   Expanded(
                     child: InkWell(
                       key: const Key('active-mission'),
                       onTap: () => _open(detail),
+                      borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppMetrics.spaceMd,

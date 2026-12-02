@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../application/missions/mission_service.dart';
 import '../../application/goals/goal_service.dart';
+import '../../application/usage/app_usage_service.dart';
 import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/app_motion.dart';
@@ -19,7 +20,9 @@ import '../missions/detail/mission_detail_page.dart';
 import '../missions/execution/mission_execution_page.dart';
 import '../missions/all/all_missions_page.dart';
 import '../missions/record/mission_record_workspace.dart';
+import '../me/app_usage_page.dart';
 import 'today_display.dart' as display;
+import 'today_usage_card.dart';
 import 'schedule_section.dart';
 import 'empty_schedule.dart';
 import '../missions/all/mission_timetable.dart';
@@ -47,6 +50,7 @@ class TodayPage extends StatefulWidget {
     super.key,
     required this.missionService,
     this.goalService,
+    this.usage,
     this.clock = DateTime.now,
     this.active = true,
     this.initialDate,
@@ -55,6 +59,9 @@ class TodayPage extends StatefulWidget {
 
   final MissionService missionService;
   final GoalService? goalService;
+
+  /// 平板右栏的屏幕使用卡片使用；不支持本机使用记录的平台不显示。
+  final AppUsageService? usage;
   final DateTime? initialDate;
   final bool fullSchedule;
 
@@ -110,6 +117,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   bool _isPickingDate = false;
   bool _isOpeningSchedules = false;
   bool _isOpeningAllMissions = false;
+  bool _isOpeningUsage = false;
   bool _isOpeningRecord = false;
   bool _dayTimeline = true;
   StreamSubscription<void>? _changes;
@@ -383,6 +391,21 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     if (mounted) await _loadMissions();
   }
 
+  Future<void> _openUsage() async {
+    final usage = widget.usage;
+    if (usage == null || _isOpeningUsage) return;
+    _isOpeningUsage = true;
+    try {
+      await openDetailPane<void>(
+        context,
+        label: '应用使用',
+        builder: (_) => AppUsagePage(service: usage, clock: widget.clock),
+      );
+    } finally {
+      _isOpeningUsage = false;
+    }
+  }
+
   Future<void> _openPendingRecord(MissionDetail detail) async {
     if (_isOpeningRecord) return;
     _isOpeningRecord = true;
@@ -617,6 +640,18 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
             ),
             const SizedBox(height: AppMetrics.sectionGap),
             _ScheduleOverview(missions: missions),
+            // 平板宽屏右栏在汇总下方补当日使用图表；手机保持原单列密度。
+            if (wide && widget.usage?.supported == true) ...[
+              const SizedBox(height: AppMetrics.sectionGap),
+              TodayUsageCard(
+                key: ValueKey(
+                  'today-usage-${display.scheduleDateKey(selectedDate)}',
+                ),
+                service: widget.usage!,
+                date: selectedDate,
+                onOpen: _openUsage,
+              ),
+            ],
           ],
         );
         Widget schedule = ScheduleSection(

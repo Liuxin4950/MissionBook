@@ -1,5 +1,6 @@
 import '../../support/unused_mission_writes.dart';
 import '../../support/me_fakes.dart';
+import '../../support/usage_fakes.dart';
 import 'package:mission_book/domain/entities/mission_ownership.dart';
 import 'package:mission_book/domain/entities/execution_command.dart';
 import 'package:mission_book/domain/entities/execution_event.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/app_shell.dart';
 import 'package:mission_book/application/missions/mission_service.dart';
 import 'package:mission_book/application/goals/goal_service.dart';
+import 'package:mission_book/application/usage/app_usage_service.dart';
 import 'package:mission_book/domain/entities/goal.dart';
 import 'package:mission_book/domain/repositories/goal_repository.dart';
 import 'package:mission_book/domain/entities/mission_detail.dart';
@@ -160,6 +162,7 @@ Widget testApp(
   MissionRepository repository, {
   bool shell = false,
   DateTime Function()? clock,
+  AppUsageService? usage,
 }) {
   final effectiveClock = clock ?? _todayClock;
   final missionService = _testServices[repository] ??= MissionService(
@@ -182,11 +185,13 @@ Widget testApp(
             device: TestAppDevice(),
             missionService: missionService,
             goalService: _goalServices[repository]!,
+            usage: usage,
             clock: effectiveClock,
           )
         : Scaffold(
             body: TodayPage(
               missionService: missionService,
+              usage: usage,
               clock: effectiveClock,
             ),
           ),
@@ -1312,6 +1317,35 @@ void main() {
     expect(find.byKey(const Key('today-flexible-section')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('平板宽屏右栏显示屏幕使用，手机单列保持原密度', (tester) async {
+    for (final (width, expectCard) in [(1200.0, true), (390.0, false)]) {
+      tester.view.physicalSize = Size(width, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = ControlledQueryRepository();
+      final usage = FakeUsageService();
+      await tester.pumpWidget(testApp(repository, usage: usage));
+      repository.requests.single.complete([example('固定任务', fixed: true)]);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('today-usage-card')).evaluate().isNotEmpty,
+        expectCard,
+        reason: '宽度 $width 的屏幕使用卡片',
+      );
+      if (expectCard) {
+        expect(find.text('屏幕使用 · 10月21日'), findsOneWidget);
+        expect(find.byKey(const Key('today-usage-total')), findsOneWidget);
+        expect(usage.queries.single.start, '2026-10-21');
+        expect(usage.queries.single.end, '2026-10-21');
+      } else {
+        expect(usage.queries, isEmpty);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('宽仪表盘仍在正文宽度 840dp 处开始分栏', (tester) async {
