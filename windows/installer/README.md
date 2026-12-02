@@ -14,6 +14,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool/windows/build_windows_i
 
 已装 Inno Setup 6/7 时，可以省略该参数；脚本查找 PATH 和标准安装目录，也可以传 `-CompilerPath 'C:\工具\Inno Setup 6\ISCC.exe'`。已有完整 Release 可使用 `-SkipBuild`，但会严格核对 EXE 数值版本、产品版本和关键资源/插件/CRT 文件，避免把旧二进制标成新版。修改资源后建议完整构建。
 
+为发布构建启用远端服务时，给脚本传入 `-ApiBaseUrl` 和实际 HTTPS 后端地址。参数 `-ReleaseChannel` 默认为 `stable`。服务地址和渠道在 Flutter 构建时写入，变更后应重新构建。详见[客户端远端服务](../../docs/架构/前端/远端服务/README.md)。
+
 默认输出至 `build/deliverables/`，当前版本为 `0.2.31+2033`：
 
 - `MissionBook-Setup-0.2.31+2033-Windows-x64.exe`：独立安装程序，发布时只需分发此文件。

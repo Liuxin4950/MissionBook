@@ -1,0 +1,212 @@
+import 'mission_sync_task.dart';
+
+class MissionSyncException implements Exception {
+  const MissionSyncException(this.message);
+  final String message;
+}
+
+class RemoteMissionSnapshot {
+  const RemoteMissionSnapshot(this.id, this.revision, this.task);
+  final String id;
+  final int revision;
+  // 空任务代表永久删除。
+  final MissionSyncTask? task;
+  String? get fingerprint => task?.fingerprint;
+}
+
+typedef MissionSyncPage = ({
+  String account,
+  List<RemoteMissionSnapshot> missions,
+  String? nextAfter,
+});
+
+typedef MissionSyncBaseline = ({int revision, String? fingerprint});
+
+typedef LocalMissionSyncState = ({
+  bool exists,
+  MissionSyncTask? task,
+  MissionSyncBaseline? baseline,
+  MissionSyncBaseline? pending,
+});
+
+typedef MissionSyncResult = ({
+  int uploaded,
+  int applied,
+  int skipped,
+  List<String> conflicts,
+});
+
+abstract interface class MissionSyncRemote {
+  Future<MissionSyncPage> listMissions(String token, {String? after});
+
+  /// null 表示比较并写入时发生了版本冲突。
+  Future<RemoteMissionSnapshot?> writeMission(
+    String token,
+    String id,
+    int baseRevision,
+    MissionSyncTask? task,
+  );
+}
+
+abstract interface class MissionSyncReplica {
+  Future<void> bind(String account);
+  Future<Set<String>> localIds();
+  Future<LocalMissionSyncState> read(String id);
+  Future<bool> markPending(
+    String id,
+    int baseRevision,
+    LocalMissionSyncState expected,
+  );
+  Future<void> acknowledge(RemoteMissionSnapshot snapshot);
+  Future<bool> apply(
+    RemoteMissionSnapshot snapshot,
+    LocalMissionSyncState expected,
+  );
+}
+
+/// 每次由设置页发起，网络往返在本地事务外进行。
+class MissionSyncService {
+  MissionSyncService(this._remote, this._local);
+
+  final MissionSyncRemote _remote;
+  final MissionSyncReplica _local;
+  static final _token = RegExp(r'^[A-Za-z0-9_-]{43}$');
+  Future<MissionSyncResult>? _active;
+  bool _closed = false;
+
+  bool get busy => _active != null;
+
+  Future<MissionSyncResult> sync(String token) async {
+    if (_closed || busy) throw const MissionSyncException('当前工作区无法开始同步');
+    if (!_token.hasMatch(token)) throw const MissionSyncException('同步凭据格式有误');
+    final operation = _run(token);
+    _active = operation;
+    try {
+      return await operation;
+    } finally {
+      _active = null;
+    }
+  }
+
+  Future<void> close() async {
+    _closed = true;
+    try {
+      await _active;
+    } catch (_) {
+      // 进行中的操作由设置页负责呈现错误。
+    }
+  }
+
+  Future<MissionSyncResult> _run(String token) async {
+    var page = await _remote.listMissions(token);
+    _ensureOpen();
+    final account = page.account;
+    await _local.bind(account);
+    final remaining = await _local.localIds();
+    var uploaded = 0;
+    var applied = 0;
+    var skipped = 0;
+    final conflicts = <String>[];
+
+    do {
+      _ensureOpen();
+      if (page.account != account) throw const MissionSyncException('同步账号已变化');
+      for (final cloud in page.missions) {
+        _ensureOpen();
+        remaining.remove(cloud.id);
+        var local = await _local.read(cloud.id);
+        final pending = local.pending;
+        // 已发出的请求可能在响应丢失前提交。先认领其版本，再比较此后的本机编辑或删除。
+        if (pending != null &&
+            cloud.revision > pending.revision &&
+            cloud.fingerprint == pending.fingerprint) {
+          await _local.acknowledge(cloud);
+          local = await _local.read(cloud.id);
+        }
+        final task = local.task;
+        final label = task?.title ?? cloud.task?.title ?? cloud.id;
+        final base = local.baseline;
+        if (local.exists && task == null) {
+          // 执行、改归属等操作会使任务退出 v1 范围。退出范围不代表删除。
+          skipped++;
+        } else if (base != null && cloud.revision < base.revision) {
+          conflicts.add(label);
+        } else if (task?.fingerprint == cloud.fingerprint) {
+          if ((task != null || base != null) &&
+              base?.revision != cloud.revision) {
+            await _local.acknowledge(cloud);
+          }
+        } else if (base?.revision == cloud.revision &&
+            base?.fingerprint == cloud.fingerprint) {
+          if (await _upload(token, cloud.id, cloud.revision, local)) {
+            uploaded++;
+          } else {
+            conflicts.add(label);
+          }
+        } else if ((task == null && base == null && local.pending == null) ||
+            (base != null &&
+                task?.fingerprint == base.fingerprint &&
+                cloud.revision > base.revision)) {
+          if (await _local.apply(cloud, local)) {
+            applied++;
+          } else {
+            conflicts.add(label);
+          }
+        } else {
+          conflicts.add(label);
+        }
+      }
+      final next = page.nextAfter;
+      if (next == null) break;
+      page = await _remote.listMissions(token, after: next);
+    } while (true);
+
+    for (final id in remaining) {
+      _ensureOpen();
+      final local = await _local.read(id);
+      final task = local.task;
+      if (task == null) {
+        if (local.exists) skipped++;
+        continue;
+      }
+      if (local.baseline != null) {
+        conflicts.add(task.title);
+        continue;
+      }
+      if (await _upload(token, id, 0, local)) {
+        uploaded++;
+      } else {
+        conflicts.add(task.title);
+      }
+    }
+    return (
+      uploaded: uploaded,
+      applied: applied,
+      skipped: skipped,
+      conflicts: List<String>.unmodifiable(conflicts),
+    );
+  }
+
+  Future<bool> _upload(
+    String token,
+    String id,
+    int baseRevision,
+    LocalMissionSyncState local,
+  ) async {
+    if (!await _local.markPending(id, baseRevision, local)) return false;
+    _ensureOpen();
+    final saved = await _remote.writeMission(
+      token,
+      id,
+      baseRevision,
+      local.task,
+    );
+    if (saved == null) return false;
+    await _local.acknowledge(saved);
+    return true;
+  }
+
+  void _ensureOpen() {
+    if (_closed) throw const MissionSyncException('工作区已关闭');
+  }
+}

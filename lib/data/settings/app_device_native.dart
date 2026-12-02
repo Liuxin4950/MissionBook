@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:ffi';
 import 'package:flutter/services.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:path_provider/path_provider.dart';
@@ -53,6 +54,15 @@ class NativeAppDevice implements AppDevice {
     ))!;
     return DeviceCapabilities(
       version: value['version'] as String,
+      buildNumber: value['buildNumber'] as int?,
+      architecture: switch (Abi.current()) {
+        Abi.androidArm64 || Abi.windowsArm64 => 'arm64',
+        Abi.androidArm => 'arm',
+        Abi.androidX64 || Abi.windowsX64 => 'x64',
+        Abi.androidIA32 || Abi.windowsIA32 => 'x86',
+        Abi.androidRiscv64 => 'riscv64',
+        _ => null,
+      },
       notifications: value['notifications'] as bool?,
       exactAlarms: value['exactAlarms'] as bool?,
       platform: platform,

@@ -41,6 +41,7 @@ bool FlutterWindow::OnCreate() {
     if (call.method_name() == "capabilities") {
       flutter::EncodableMap values;
       values[flutter::EncodableValue("version")] = flutter::EncodableValue(FLUTTER_VERSION);
+      values[flutter::EncodableValue("buildNumber")] = flutter::EncodableValue(FLUTTER_VERSION_BUILD);
       result->Success(flutter::EncodableValue(values));
     } else if (call.method_name() == "syncAssistantOverlayPersona" ||
                call.method_name() == "syncAssistantOverlayMotion") {

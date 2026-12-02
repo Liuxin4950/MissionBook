@@ -139,6 +139,7 @@ class MainActivity : FlutterActivity() {
                                     val focus = XiaomiFocusSupport.read(applicationContext)
                                     val value = mapOf(
                                         "version" to "${info.versionName} ($code)",
+                                        "buildNumber" to code,
                                         "notifications" to manager.areNotificationsEnabled(),
                                         "exactAlarms" to (Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()),
                                         "executionNotifications" to channelEnabled,

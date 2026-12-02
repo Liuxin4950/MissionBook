@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/application/backup/backup_service.dart';
+import 'package:mission_book/application/cloud/release_check.dart';
 import 'package:mission_book/application/settings/app_device.dart';
 import 'package:mission_book/application/settings/motion_settings.dart';
 import 'package:mission_book/core/theme/app_theme.dart';
@@ -67,6 +68,25 @@ class _Device extends TestAppDevice {
   }
 }
 
+class _ReleaseChecker implements ReleaseChecker {
+  int calls = 0;
+  @override
+  Future<ReleaseCheckResult> check(DeviceCapabilities device) async {
+    calls++;
+    expect(device.version, '0.2.2 (4)');
+    return (
+      update: calls == 1 ? null : AvailableRelease(
+        version: '0.2.3',
+        buildNumber: 5,
+        downloadUrl: Uri.parse('https://downloads.example.test/app.apk'),
+        notes: '加入任务同步功能',
+        sha256: 'a' * 64,
+      ),
+      published: true,
+    );
+  }
+}
+
 void main() {
   late _Backup backup;
   late _Device device;
@@ -81,6 +101,7 @@ void main() {
     double width = 390,
     double textScale = 1,
     MotionSettings? motion,
+    ReleaseChecker? releaseChecker,
   }) async {
     tester.view.physicalSize = Size(width, 1000);
     tester.view.devicePixelRatio = 1;
@@ -103,12 +124,41 @@ void main() {
           return content;
         },
         home: Scaffold(
-          body: SettingsPage(device: device, backup: backup),
+          body: SettingsPage(
+            device: device,
+            backup: backup,
+            releaseChecker: releaseChecker,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('检查更新仅在按刷新时查版本，刷新后可展示新版本与下载入口', (tester) async {
+    final checker = _ReleaseChecker();
+    await open(tester, releaseChecker: checker);
+    expect(checker.calls, 0);
+    final refresh = find.descendant(
+      of: find.byKey(const Key('check-app-update')),
+      matching: find.text('刷新'),
+    );
+    await tester.scrollUntilVisible(
+      refresh,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(refresh);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.text('当前已是可用的最新版本'), findsOneWidget);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本 0.2.3（5）'), findsOneWidget);
+    expect(find.text('加入任务同步功能'), findsOneWidget);
+    expect(find.text('打开下载链接'), findsOneWidget);
+    expect(checker.calls, 2);
+  });
 
   testWidgets('分页偏好开关即时保存并在重载后保留', (tester) async {
     String? saved;

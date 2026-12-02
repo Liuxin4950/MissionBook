@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../application/backup/backup_service.dart';
+import '../../application/cloud/mission_sync_service.dart';
+import '../../application/cloud/release_check.dart';
 import '../../application/goals/goal_service.dart';
 import '../../application/missions/mission_service.dart';
 import '../../application/notifications/app_notification_service.dart';
@@ -41,6 +43,8 @@ class MePage extends StatefulWidget {
     required this.goals,
     this.notifications,
     this.usage,
+    this.releaseChecker,
+    this.missionSync,
     this.active = true,
     this.clock = DateTime.now,
   });
@@ -50,6 +54,8 @@ class MePage extends StatefulWidget {
   final GoalService goals;
   final AppNotificationService? notifications;
   final AppUsageService? usage;
+  final ReleaseChecker? releaseChecker;
+  final MissionSyncService? missionSync;
   final bool active;
   final DateTime Function() clock;
 
@@ -277,6 +283,8 @@ class _MePageState extends State<MePage> with WidgetsBindingObserver {
       device: widget.device,
       backup: widget.backup,
       notifications: widget.notifications,
+      releaseChecker: widget.releaseChecker,
+      missionSync: widget.missionSync,
     ),
   );
 

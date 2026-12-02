@@ -57,6 +57,9 @@ import 'data/repositories/drift_goal_package_repository.dart';
 import 'data/repositories/drift_goal_repository.dart';
 import 'data/goal_import/goal_file_picker_platform.dart' as goal_file_platform;
 import 'application/backup/backup_service.dart';
+import 'application/cloud/mission_sync_service.dart';
+import 'data/cloud/drift_mission_sync_replica.dart';
+import 'data/cloud/missionbook_api.dart';
 import 'data/backup/database_backup_service.dart';
 import 'data/backup/database_backup_restorer.dart';
 import 'data/backup/local_resources.dart';
@@ -733,6 +736,9 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
   Future<BackupRestoreResult> _runRestore(
     Future<BackupRestoreResult> Function() restore,
   ) async {
+    if (widget.services._missionSync?.busy == true) {
+      throw StateError('请等待任务同步结束后恢复备份');
+    }
     if (_restoring ||
         _assistant.isBusy ||
         _goalService.packages?.busy == true) {
@@ -761,6 +767,10 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     await widget.services._overlay?.resetObservation();
     widget.services.stopExternalEntry();
     final stopped = await closeResources([
+      (
+        name: 'mission sync',
+        close: () async => widget.services._missionSync?.close(),
+      ),
       (
         name: 'today widget',
         close: () async => widget.services._todayWidget?.close(),
@@ -909,6 +919,8 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
                   device: _device,
                   notifications: _notifications,
                   usage: widget.services._usage,
+                  releaseChecker: widget.services._cloudApi,
+                  missionSync: widget.services._missionSync,
                 ),
         ),
       ),

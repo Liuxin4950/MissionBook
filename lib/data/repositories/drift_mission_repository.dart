@@ -330,6 +330,10 @@ WHERE m.cancelled_at IS NULL AND r.time_policy='FIXED'
   @override
   Future<void> cancel(String missionId, {String? operationId}) =>
       _commands.cancel(missionId, operationId: operationId);
+
+  /// 云端已提交的取消仍通过同一份执行事实校验，保留另一设备记录的取消时刻。
+  Future<void> applySyncedCancellation(String missionId, DateTime occurredAt) =>
+      _commands.cancel(missionId, syncedCancellation: occurredAt);
   @override
   Future<MissionDetail?> findDetail(String missionId) =>
       _queries.findDetail(missionId);

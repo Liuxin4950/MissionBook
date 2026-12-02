@@ -23,8 +23,15 @@ class WebAppDevice implements AppDevice {
   }
 
   @override
-  Future<DeviceCapabilities> capabilities() async =>
-      const DeviceCapabilities(version: '浏览器预览版', platform: DevicePlatform.web);
+  Future<DeviceCapabilities> capabilities() async => const DeviceCapabilities(
+    version: String.fromEnvironment(
+      'MISSIONBOOK_WEB_VERSION',
+      defaultValue: '浏览器预览版',
+    ),
+    buildNumber: int.fromEnvironment('MISSIONBOOK_WEB_BUILD_NUMBER'),
+    architecture: 'any',
+    platform: DevicePlatform.web,
+  );
   @override
   Future<void> openSettings({required bool exactAlarms}) async =>
       throw UnsupportedError('请在浏览器网站设置中管理权限');

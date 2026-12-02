@@ -5,13 +5,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../application/cloud/mission_sync_service.dart';
+import '../../application/cloud/release_check.dart';
 import '../../application/notifications/app_notification_service.dart';
 import '../widgets/adaptive_sheet.dart';
 import '../widgets/app_section_card.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_settings_row.dart';
 import 'data_backup_page.dart';
+import 'mission_sync_sheet.dart';
 import 'motion_style_sheet.dart';
 import 'motion_preferences_sheet.dart';
 import 'today_widget_appearance_sheet.dart';
@@ -36,10 +40,14 @@ class SettingsPage extends StatefulWidget {
     required this.device,
     required this.backup,
     this.notifications,
+    this.releaseChecker,
+    this.missionSync,
   });
   final AppDevice device;
   final BackupExporter backup;
   final AppNotificationService? notifications;
+  final ReleaseChecker? releaseChecker;
+  final MissionSyncService? missionSync;
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -52,6 +60,9 @@ class _SettingsPageState extends State<SettingsPage>
   bool _refreshAgain = false;
   bool _openingSettings = false;
   String? _capabilityError;
+  bool _checkingForUpdate = false;
+  String? _updateStatus;
+  AvailableRelease? _availableRelease;
   bool _savingScheduleSettings = false;
   String? _scheduleSettingsError;
   bool _showTodayWidgetEditor = false;
@@ -673,33 +684,149 @@ class _SettingsPageState extends State<SettingsPage>
 
   Widget _buildBackupSection(BuildContext context) => _section(
     '数据',
-    child: AppSettingsRow(
-      key: const Key('settings-backup-entry'),
-      icon: Icons.archive_outlined,
-      title: '数据备份',
-      subtitle: '导出任务、记录、附件与助手会话',
-      onTap: () => openDetailPane<void>(
-        context,
-        label: '数据备份',
-        builder: (_) =>
-            DataBackupPage(backup: widget.backup, device: widget.device),
-      ),
+    child: Column(
+      children: [
+        AppSettingsRow(
+          key: const Key('settings-backup-entry'),
+          icon: Icons.archive_outlined,
+          title: '数据备份',
+          subtitle: '导出任务、记录、附件与助手会话',
+          onTap: () => openDetailPane<void>(
+            context,
+            label: '数据备份',
+            builder: (_) =>
+                DataBackupPage(backup: widget.backup, device: widget.device),
+          ),
+        ),
+        if (widget.missionSync case final service?) ...[
+          _rowDivider,
+          AppSettingsRow(
+            key: const Key('settings-mission-sync-entry'),
+            icon: Icons.cloud_sync_outlined,
+            title: '任务同步',
+            subtitle: '手动上传并拉取任务',
+            onTap: () => showAdaptiveSheet<void>(
+              context: context,
+              isDismissible: false,
+              enableDrag: false,
+              builder: (_) => MissionSyncSheet(service: service),
+            ),
+          ),
+        ],
+      ],
     ),
   );
 
+  Future<void> _checkRelease() async {
+    final checker = widget.releaseChecker;
+    if (checker == null || _checkingForUpdate) return;
+    setState(() {
+      _checkingForUpdate = true;
+      _availableRelease = null;
+      _updateStatus = null;
+    });
+    try {
+      final device = _capabilities ?? await widget.device.capabilities();
+      final result = await checker.check(device);
+      if (!mounted) return;
+      setState(() {
+        _availableRelease = result.update;
+        _updateStatus = result.update != null
+            ? '发现新版本 ${result.update!.version}（${result.update!.buildNumber}）'
+            : result.published
+            ? '当前已是可用的最新版本'
+            : '当前平台和渠道暂无发布记录';
+      });
+    } on MissionSyncException catch (error) {
+      if (mounted) setState(() => _updateStatus = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _updateStatus = '暂时无法检查更新，请重试');
+    } finally {
+      if (mounted) setState(() => _checkingForUpdate = false);
+    }
+  }
+
+  Future<void> _openRelease(AvailableRelease release) async {
+    try {
+      if (await launchUrl(
+        release.downloadUrl,
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {
+      // 当系统没有可用的链接处理器时展示反馈。
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('无法打开更新链接')),
+      );
+    }
+  }
+
   Widget _buildAboutSection(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final release = _availableRelease;
     return _section(
       '关于',
-      child: AppSettingsRow(
-        key: const Key('about-toggle'),
-        icon: Icons.info_outline,
-        title: '关于 MissionBook',
-        subtitle: _capabilities?.version ?? '版本读取中…',
-        onTap: () => openDetailPane<void>(
-          context,
-          label: '关于 MissionBook',
-          builder: (_) => AboutPage(version: _capabilities?.version),
-        ),
+      child: Column(
+        children: [
+          AppSettingsRow(
+            key: const Key('about-toggle'),
+            icon: Icons.info_outline,
+            title: '关于 MissionBook',
+            subtitle: _capabilities?.version ?? '版本读取中…',
+            onTap: () => openDetailPane<void>(
+              context,
+              label: '关于 MissionBook',
+              builder: (_) => AboutPage(version: _capabilities?.version),
+            ),
+          ),
+          if (widget.releaseChecker != null) ...[
+            _rowDivider,
+            AppSettingsRow(
+              key: const Key('check-app-update'),
+              icon: Icons.system_update_outlined,
+              title: '检查更新',
+              trailing: TextButton(
+                onPressed: _checkingForUpdate ? null : _checkRelease,
+                child: Text(_checkingForUpdate ? '检查中…' : '刷新'),
+              ),
+              onTap: _checkingForUpdate ? null : _checkRelease,
+            ),
+            if (_updateStatus != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppMetrics.spaceLg,
+                  0,
+                  AppMetrics.spaceLg,
+                  AppMetrics.spaceMd,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(_updateStatus!, style: text.bodyMedium),
+                    ),
+                    if (release != null) ...[
+                      if (release.notes case final notes? when notes.trim().isNotEmpty)
+                        Text(notes, style: text.bodyMedium),
+                      if (release.sha256 case final hash?)
+                        SelectableText('SHA-256 $hash', style: text.bodySmall),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton(
+                          onPressed: () => _openRelease(release),
+                          child: Text(kIsWeb ? '打开新版网页' : '打开下载链接'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }

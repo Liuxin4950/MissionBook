@@ -3,7 +3,10 @@ param(
     [switch]$SkipBuild,
     [string]$CompilerPath,
     [switch]$BootstrapCompiler,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [string]$ApiBaseUrl,
+    [ValidatePattern('^[a-z0-9][a-z0-9_-]{0,31}$')]
+    [string]$ReleaseChannel = 'stable'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +18,15 @@ if (-not $match.Success) { throw 'pubspec.yaml 必须使用 major.minor.patch+bu
 $version = $match.Groups[1].Value
 $buildNumber = $match.Groups[2].Value
 $fullVersion = "$version+$buildNumber"
+if ($ApiBaseUrl) {
+    $apiUri = $null
+    if (-not [Uri]::TryCreate($ApiBaseUrl, [UriKind]::Absolute, [ref]$apiUri) -or
+        $apiUri.Scheme -ne 'https' -or -not $apiUri.Host -or
+        $apiUri.UserInfo -or $apiUri.Query -or $apiUri.Fragment) {
+        throw 'ApiBaseUrl 需要有效的 HTTPS 服务地址。'
+    }
+    if ($SkipBuild) { throw '写入 ApiBaseUrl 需要重新构建 Release。' }
+}
 if (@($version.Split('.') + @($buildNumber) | Where-Object { [long]$_ -gt 65535 }).Count -gt 0) {
     throw 'Windows 四段版本号的每段必须在 0..65535 范围内。'
 }
@@ -50,7 +62,12 @@ $CompilerPath = (Resolve-Path -LiteralPath $CompilerPath).Path
 if (-not $SkipBuild) {
     Push-Location $repoRoot
     try {
-        & flutter build windows --release
+        $cloudBuildArgs = @()
+        if ($ApiBaseUrl) {
+            $cloudBuildArgs += "--dart-define=MISSIONBOOK_API_BASE_URL=$ApiBaseUrl"
+            $cloudBuildArgs += "--dart-define=MISSIONBOOK_RELEASE_CHANNEL=$ReleaseChannel"
+        }
+        & flutter build windows --release @cloudBuildArgs
         if ($LASTEXITCODE -ne 0) { throw "Windows Release 构建失败：$LASTEXITCODE" }
     } finally { Pop-Location }
 }

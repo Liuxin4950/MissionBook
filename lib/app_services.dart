@@ -23,6 +23,18 @@ class _AppServices {
       ),
     );
     _missionService = MissionService(repository, attachments: _attachments);
+    _cloudApi = MissionBookApi.configured();
+    final api = _cloudApi;
+    _missionSync = api == null
+        ? null
+        : MissionSyncService(
+            api,
+            DriftMissionSyncReplica(
+              repository,
+              server: api.baseUrl,
+              onCommitted: _missionService.refreshAfterExternalCommit,
+            ),
+          );
     // 启动即回收无引用原件：崩溃或取消留下的副本不必等用户下次打开编辑器才清理。
     // 协调器只执行一次并与提交互斥；失败只记录，不影响启动和后续准备。
     unawaited(() async {
@@ -104,6 +116,8 @@ class _AppServices {
 
   late final AppDatabase _database;
   late final MissionService _missionService;
+  late final MissionBookApi? _cloudApi;
+  late final MissionSyncService? _missionSync;
   late final GoalService _goalService;
   late final MemoryService _memory;
   late final AppUsageService _usage;
@@ -128,6 +142,7 @@ class _AppServices {
     await closeResources(
       [
         (name: 'frontend', close: () async => closeFrontend?.call()),
+        (name: 'mission sync', close: () async => _missionSync?.close()),
         (name: 'today widget', close: () async => _todayWidget?.close()),
         (name: 'voice', close: _assistantVoice.close),
         (name: 'assistant', close: _assistant.close),

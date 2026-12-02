@@ -237,7 +237,11 @@ class _MissionCommands {
       a.fixedStartAt == b.fixedStartAt &&
       a.plannedDurationMinutes == b.plannedDurationMinutes &&
       a.evidenceDeadlineAt == b.evidenceDeadlineAt;
-  Future<void> cancel(String missionId, {String? operationId}) async {
+  Future<void> cancel(
+    String missionId, {
+    String? operationId,
+    DateTime? syncedCancellation,
+  }) async {
     if (missionId.trim().isEmpty) {
       throw ArgumentError('任务编号不能为空');
     }
@@ -293,7 +297,12 @@ class _MissionCommands {
       );
       // 普通 Companion 只写这两个字段；标题、排期历史和方案保持原样。
       final changed = await update.write(
-        MissionsCompanion(cancelledAt: Value(now), updatedAt: Value(now)),
+        MissionsCompanion(
+          cancelledAt: Value(syncedCancellation?.millisecondsSinceEpoch ?? now),
+          updatedAt: Value(
+            syncedCancellation != null && row.updatedAt > now ? row.updatedAt : now,
+          ),
+        ),
       );
       if (changed != 1) {
         throw StateError('任务状态已变化，请刷新后重试');

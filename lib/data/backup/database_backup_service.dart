@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../application/backup/backup_service.dart';
 import '../../application/attachments/attachment_coordinator.dart';
 import '../assistant/drift_session_store.dart';
+import '../cloud/drift_mission_sync_replica.dart';
 import '../local/app_database.dart';
 import '../repositories/drift_mission_repository.dart';
 import 'backup_archive.dart';
@@ -48,7 +49,8 @@ class DatabaseBackupService implements BackupExporter {
                 .where(
                   (row) =>
                       name != 'app_settings' ||
-                      !DriftSessionStore.isDerivedSetting(row['key']),
+                      (!DriftSessionStore.isDerivedSetting(row['key']) &&
+                          !DriftMissionSyncReplica.isLocalSetting(row['key'])),
                 )
                 .toList();
       }

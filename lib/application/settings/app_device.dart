@@ -8,6 +8,8 @@ enum DevicePlatform { android, windows, web, other }
 class DeviceCapabilities {
   const DeviceCapabilities({
     required this.version,
+    this.buildNumber,
+    this.architecture,
     this.notifications,
     this.exactAlarms,
     required this.platform,
@@ -17,6 +19,8 @@ class DeviceCapabilities {
     this.focusConfigured,
   });
   final String version;
+  final int? buildNumber;
+  final String? architecture;
   final bool? notifications;
   final bool? exactAlarms;
   final DevicePlatform platform;
