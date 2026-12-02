@@ -15,7 +15,7 @@ Future<DateTime?> showAppDatePicker({
   required String title,
 }) => showAdaptiveSheet<DateTime>(
   context: context,
-  backgroundColor: AppColors.card,
+  backgroundColor: context.appColors.card,
   builder: (sheetContext) => Padding(
     padding: EdgeInsets.only(
       bottom: AppLayout.windowClassOf(sheetContext) == WindowClass.compact

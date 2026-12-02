@@ -181,7 +181,7 @@ class GoalImportSectionState extends State<GoalImportSection> {
       key: const Key('goal-import-section'),
       padding: const EdgeInsets.all(AppMetrics.spaceXl),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: context.appColors.card,
         borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
       ),
       child: Column(
@@ -200,7 +200,7 @@ class GoalImportSectionState extends State<GoalImportSection> {
             decoration: InputDecoration(
               hintText: '粘贴目标大纲 JSON',
               filled: true,
-              fillColor: AppColors.primarySoft.withValues(alpha: .5),
+              fillColor: context.appColors.primarySoft.withValues(alpha: .5),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
               ),
@@ -235,7 +235,7 @@ class GoalImportSectionState extends State<GoalImportSection> {
                 _error!,
                 key: const Key('goal-import-error'),
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.error,
+                  color: context.appColors.error,
                 ),
               ),
             ),
@@ -294,7 +294,7 @@ class GoalImportSectionState extends State<GoalImportSection> {
           '• ${node.title}',
           style: Theme.of(
             context,
-          ).textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary),
+          ).textTheme.bodyMedium?.copyWith(color: context.appColors.textPrimary),
         ),
         if (node.description != null)
           Text(

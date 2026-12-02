@@ -422,7 +422,7 @@ class _RecordTile extends StatelessWidget {
                         ? Icons.attach_file
                         : Icons.notes_rounded,
                     size: AppMetrics.iconMd,
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                   const SizedBox(width: AppMetrics.spaceSm),
                   Expanded(child: Text(date, style: text.bodySmall)),
@@ -463,7 +463,7 @@ class _RecordTile extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: text.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                 ),
               ],

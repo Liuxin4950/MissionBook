@@ -506,7 +506,7 @@ class MissionEvidenceSectionState extends State<MissionEvidenceSection>
         key: Key('evidence-section-${_detail.mission.id}'),
         padding: const EdgeInsets.all(AppMetrics.spaceXl),
         decoration: BoxDecoration(
-          color: AppColors.primarySoft,
+          color: context.appColors.primarySoft,
           borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
         ),
         child: Column(
@@ -664,7 +664,7 @@ class MissionEvidenceSectionState extends State<MissionEvidenceSection>
                 ),
               ],
               if (_imageError != null) ...[
-                Text(_imageError!, style: TextStyle(color: AppColors.error)),
+                Text(_imageError!, style: TextStyle(color: context.appColors.error)),
                 const SizedBox(height: AppMetrics.spaceSm),
                 OutlinedButton(
                   onPressed: _prepareImages,
@@ -709,7 +709,7 @@ class MissionEvidenceSectionState extends State<MissionEvidenceSection>
               const SizedBox(height: AppMetrics.spaceMd),
               Semantics(
                 liveRegion: true,
-                child: Text(_error!, style: TextStyle(color: AppColors.error)),
+                child: Text(_error!, style: TextStyle(color: context.appColors.error)),
               ),
               OutlinedButton(
                 onPressed: _busy ? null : _readLatest,

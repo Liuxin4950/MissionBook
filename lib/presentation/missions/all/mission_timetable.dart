@@ -190,7 +190,7 @@ class _MissionTimetableState extends State<MissionTimetable>
                   ),
                   label: const Text('查看时间冲突'),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.error,
+                    foregroundColor: context.appColors.error,
                     textStyle: theme.textTheme.labelMedium,
                   ),
                 ),
@@ -208,9 +208,9 @@ class _MissionTimetableState extends State<MissionTimetable>
               runSpacing: AppMetrics.spaceXs,
               children: [
                 if (plannedCount > 0)
-                  _legend(context, '计划', AppColors.primary, '按任务的固定计划时段绘制'),
+                  _legend(context, '计划', context.appColors.primary, '按任务的固定计划时段绘制'),
                 if (actualCount > 0)
-                  _legend(context, '实际', AppColors.warning, '按执行记录绘制，不占用计划时段'),
+                  _legend(context, '实际', context.appColors.warning, '按执行记录绘制，不占用计划时段'),
               ],
             ),
           ],
@@ -297,7 +297,7 @@ class _MissionTimetableState extends State<MissionTimetable>
                                       children: [
                                         Container(
                                           width: gutter - 4,
-                                          color: AppColors.primary,
+                                          color: context.appColors.primary,
                                           padding: const EdgeInsets.symmetric(
                                             vertical: 2,
                                           ),
@@ -306,13 +306,13 @@ class _MissionTimetableState extends State<MissionTimetable>
                                             textAlign: TextAlign.center,
                                             style: theme.textTheme.bodySmall
                                                 ?.copyWith(
-                                                  color: AppColors.onPrimary,
+                                                  color: context.appColors.onPrimary,
                                                 ),
                                           ),
                                         ),
-                                        const Expanded(
+                                        Expanded(
                                           child: Divider(
-                                            color: AppColors.primary,
+                                            color: context.appColors.primary,
                                             thickness: 1.5,
                                             height: 1,
                                           ),
@@ -388,9 +388,9 @@ class _MissionTimetableState extends State<MissionTimetable>
                   : Icons.schedule_rounded,
               size: AppMetrics.iconSm,
               color: slot.conflicts.isNotEmpty
-                  ? AppColors.error
+                  ? context.appColors.error
                   : slot.actual
-                  ? AppColors.warning
+                  ? context.appColors.warning
                   : theme.colorScheme.primary,
             ),
             title: Row(
@@ -424,7 +424,7 @@ class _MissionTimetableState extends State<MissionTimetable>
                   Text(
                     '计划冲突 ${slot.conflictMinutes.ceil()} 分钟',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.error,
+                      color: context.appColors.error,
                     ),
                   ),
               ],
@@ -490,10 +490,10 @@ class _MissionTimetableState extends State<MissionTimetable>
         : phaseLabel(phase);
     // 实际区间用“提醒棕”浅底与计划时段区分；运行中的计划时段仍用强调面。
     final color = slot.actual
-        ? AppColors.warningSoft
+        ? context.appColors.warningSoft
         : phase == MissionPhase.running
-        ? AppColors.primarySoft
-        : AppColors.surfaceMuted;
+        ? context.appColors.primarySoft
+        : context.appColors.surfaceMuted;
     final location = slot.detail.mission.location;
     return Semantics(
       label:
@@ -516,7 +516,13 @@ class _MissionTimetableState extends State<MissionTimetable>
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(painter: _ConflictPainter(slot)),
+                  child: CustomPaint(
+                    painter: _ConflictPainter(
+                      slot,
+                      context.appColors.errorSoft,
+                      context.appColors.error,
+                    ),
+                  ),
                 ),
                 Positioned(
                   left: 0,
@@ -525,10 +531,10 @@ class _MissionTimetableState extends State<MissionTimetable>
                   child: Container(
                     width: 3,
                     color: hasConflict
-                        ? AppColors.error
+                        ? context.appColors.error
                         : slot.actual
-                        ? AppColors.warning
-                        : AppColors.primary,
+                        ? context.appColors.warning
+                        : context.appColors.primary,
                   ),
                 ),
                 if (minutes * pixelsPerMinute >= 48 * scale)
@@ -583,7 +589,7 @@ class _MissionTimetableState extends State<MissionTimetable>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelMedium?.copyWith(
-                                  color: AppColors.error,
+                                  color: context.appColors.error,
                                 ),
                               ),
                             ),
@@ -619,8 +625,10 @@ class _MissionTimetableState extends State<MissionTimetable>
 
 /// 斜纹只覆盖实际重叠区间，不把整张任务卡涂成错误状态。
 class _ConflictPainter extends CustomPainter {
-  const _ConflictPainter(this.slot);
+  const _ConflictPainter(this.slot, this.errorSoft, this.error);
   final TimetableSlot slot;
+  final Color errorSoft;
+  final Color error;
   @override
   void paint(Canvas canvas, Size size) {
     for (final conflict in slot.conflicts) {
@@ -633,10 +641,10 @@ class _ConflictPainter extends CustomPainter {
       canvas.clipRect(rect);
       canvas.drawRect(
         rect,
-        Paint()..color = AppColors.errorSoft.withValues(alpha: .8),
+        Paint()..color = errorSoft.withValues(alpha: .8),
       );
       final paint = Paint()
-        ..color = AppColors.error.withValues(alpha: .09)
+        ..color = error.withValues(alpha: .09)
         ..strokeWidth = 4;
       for (var x = -rect.height; x < size.width; x += 12) {
         canvas.drawLine(Offset(x, bottom), Offset(x + rect.height, top), paint);
@@ -647,5 +655,7 @@ class _ConflictPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ConflictPainter oldDelegate) =>
-      oldDelegate.slot != slot;
+      oldDelegate.slot != slot ||
+      oldDelegate.errorSoft != errorSoft ||
+      oldDelegate.error != error;
 }

@@ -18,10 +18,13 @@ import 'data/web/web_settings_store.dart';
 import 'data/web/public_http_client.dart';
 import 'presentation/records/shared/record_scope.dart';
 import 'application/settings/motion_settings.dart';
+import 'application/settings/theme_settings.dart';
 import 'application/settings/onboarding_store.dart';
 import 'data/settings/motion_settings_store.dart';
+import 'data/settings/theme_settings_store.dart';
 import 'data/settings/onboarding_store.dart';
 import 'presentation/motion/motion_settings_scope.dart';
+import 'presentation/theme/theme_settings_scope.dart';
 import 'dart:async';
 import 'dart:io';
 import 'application/missions/planned_mission_scheduler.dart';
@@ -151,43 +154,60 @@ class _AppHostState extends State<App> {
   Widget _buildDesktopStartup() => MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
-    home: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(AppMetrics.spaceXl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 40,
-                  color: AppColors.primary,
+    darkTheme: AppTheme.dark,
+    themeMode: ThemeMode.system,
+    // Builder 让启动页读取到本 MaterialApp 提供的主题色板。
+    home: Builder(
+      builder: (context) {
+        final colors = context.appColors;
+        return Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppMetrics.spaceXl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 40,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(height: AppMetrics.spaceMd),
+                    Text(
+                      '正在准备书祺',
+                      style: AppTypography.pageTitle.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppMetrics.spaceSm),
+                    Text(
+                      _startupError == null
+                          ? '正在打开本机工作区…'
+                          : '工作区启动失败，请检查运行环境后重试。',
+                      style: AppTypography.metadata.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_startupError == null) ...[
+                      const SizedBox(height: AppMetrics.spaceLg),
+                      const CircularProgressIndicator(semanticsLabel: '正在启动'),
+                    ] else ...[
+                      const SizedBox(height: AppMetrics.spaceLg),
+                      FilledButton.icon(
+                        onPressed: _startDesktopWorkspace,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('重试'),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: AppMetrics.spaceMd),
-                const Text('正在准备书祺', style: AppTypography.pageTitle),
-                const SizedBox(height: AppMetrics.spaceSm),
-                Text(
-                  _startupError == null ? '正在打开本机工作区…' : '工作区启动失败，请检查运行环境后重试。',
-                  style: AppTypography.metadata,
-                  textAlign: TextAlign.center,
-                ),
-                if (_startupError == null) ...[
-                  const SizedBox(height: AppMetrics.spaceLg),
-                  const CircularProgressIndicator(semanticsLabel: '正在启动'),
-                ] else ...[
-                  const SizedBox(height: AppMetrics.spaceLg),
-                  FilledButton.icon(
-                    onPressed: _startDesktopWorkspace,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('重试'),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
 
@@ -271,6 +291,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
   GoalService get _goalService => widget.services._goalService;
   late final BackupExporter _backupService; // 备份服务，负责导出数据。
   late final MotionSettings _motionSettings;
+  late final ThemeSettings _themeSettings;
   late final AppDevice _device; // 设备服务，负责平台能力。
   // 系统提醒编排：装配层只负责创建与生命周期；业务规则在应用服务里。
   AppNotificationService? _notifications;
@@ -316,6 +337,9 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     }
     final motionLoaded = _motionSettings.load();
     unawaited(motionLoaded);
+    _themeSettings = createThemeSettings();
+    final themeLoaded = _themeSettings.load();
+    unawaited(themeLoaded);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _plannedBridge = PlannedAlarmBridge()
         ..listenForCommits(_missionService.refreshAfterExternalCommit);
@@ -348,7 +372,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     });
     // 首帧先呈现品牌页；短暂过渡后才装载四个主页面。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_prepareLaunch(motionLoaded));
+      if (mounted) unawaited(_prepareLaunch(motionLoaded, themeLoaded));
     });
     WidgetsBinding.instance.addObserver(this);
     _evidenceDeadlines = EvidenceDeadlineScheduler(
@@ -374,9 +398,12 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     }());
   }
 
-  Future<void> _prepareLaunch(Future<void> motionLoaded) async {
+  Future<void> _prepareLaunch(
+    Future<void> motionLoaded,
+    Future<void> themeLoaded,
+  ) async {
     final externalEntry = _readExternalLaunch();
-    await Future.wait([motionLoaded, _onboardingLoad]);
+    await Future.wait([motionLoaded, themeLoaded, _onboardingLoad]);
     if (!mounted) return;
     setState(() => _launchReady = true);
     final enteredFromOutside = await externalEntry;
@@ -822,106 +849,135 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       ),
       (name: 'notifications', close: () async => _notifications?.dispose()),
       (name: 'motion', close: _motionSettings.dispose),
+      (name: 'theme', close: _themeSettings.dispose),
     ], onError: _logCloseFailure);
     _pendingNotificationResponses.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      scaffoldMessengerKey: _messenger,
-      title: 'MissionBook',
-      builder: (context, child) => MotionSettingsHost(
-        settings: _motionSettings,
-        child: AssistantScope(
-          createVoiceTest: () => AssistantVoiceController(
-            ConfiguredAssistantSpeech(const SecureAssistantSettingsStore()),
-            operationTimeout: const Duration(seconds: 60),
+    // 外观偏好变化时重建 MaterialApp，themeMode 与色板一起切换。
+    return ListenableBuilder(
+      listenable: _themeSettings,
+      builder: (_, _) => MaterialApp(
+        scaffoldMessengerKey: _messenger,
+        title: 'MissionBook',
+        // 页面没有 AppBar 时也需要与底色相反的状态栏图标；页面内 AppBar 会覆盖此默认。
+        // 只声明状态栏字段，不改变系统导航栏原有配色。
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness:
+                Theme.of(context).brightness == Brightness.dark
+                ? Brightness.light
+                : Brightness.dark,
+            statusBarBrightness:
+                Theme.of(context).brightness == Brightness.dark
+                ? Brightness.dark
+                : Brightness.light,
           ),
-          controller: _assistant,
-          voice: _assistantVoice,
-          missions: _missionService,
-          goals: _goalService,
-          backup: _backupService,
-          device: _device,
-          child: RecordScope(
-            service: _records,
-            memory: _memory,
-            analysis: _analysis,
-            web: _web,
-            goals: _goalService,
-            child: Stack(
-              children: [
-                AbsorbPointer(absorbing: _restoring, child: child!),
-                if (_restoring)
-                  const Positioned.fill(
-                    child: Material(
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(),
-                            SizedBox(height: AppMetrics.spaceLg),
-                            Text('正在恢复数据，请稍候…'),
-                          ],
-                        ),
-                      ),
-                    ),
+          child: ThemeSettingsScope(
+            settings: _themeSettings,
+            child: MotionSettingsHost(
+              settings: _motionSettings,
+              child: AssistantScope(
+                createVoiceTest: () => AssistantVoiceController(
+                  ConfiguredAssistantSpeech(
+                    const SecureAssistantSettingsStore(),
                   ),
-              ],
+                  operationTimeout: const Duration(seconds: 60),
+                ),
+                controller: _assistant,
+                voice: _assistantVoice,
+                missions: _missionService,
+                goals: _goalService,
+                backup: _backupService,
+                device: _device,
+                child: RecordScope(
+                  service: _records,
+                  memory: _memory,
+                  analysis: _analysis,
+                  web: _web,
+                  goals: _goalService,
+                  child: Stack(
+                    children: [
+                      AbsorbPointer(absorbing: _restoring, child: child!),
+                      if (_restoring)
+                        const Positioned.fill(
+                          child: Material(
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(),
+                                  SizedBox(height: AppMetrics.spaceLg),
+                                  Text('正在恢复数据，请稍候…'),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-      ),
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      themeMode: ThemeMode.light,
-      locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      // build 可以重复执行，但这里始终传入已创建的同一个业务对象。
-      home: Builder(
-        builder: (context) => AnimatedSwitcher(
-          duration: AppMotion.resolve(context, AppMotion.quick),
-          child: !_launchReady
-              ? const ColoredBox(color: AppColors.background)
-              : !_launchComplete
-              ? LaunchPage(
-                  key: const ValueKey('launch-page'),
-                  onContinue: _onboardingLoaded ? _completeLaunch : null,
-                )
-              : !_onboardingCompleted && !_skipOnboardingForEntry
-              ? OnboardingPage(
-                  key: const ValueKey('onboarding-page'),
-                  onFinish: _finishOnboarding,
-                  permissionGateway:
-                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                      ? createAndroidPermissionGateway()
-                      : null,
-                  permissionSetupPending: _onboardingPermissionSetupPending,
-                  onStartPermissionSetup:
-                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                      ? _startOnboardingPermissionSetup
-                      : null,
-                  onBackFromPermissionSetup: _returnToOnboardingIntroduction,
-                  onOpenFullPermissionSettings:
-                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                      ? _openPermissionSetup
-                      : null,
-                )
-              : AppShell(
-                  key: const ValueKey('app-shell'),
-                  assistant: _assistant,
-                  assistantWorkspace: widget.services._overlay,
-                  missionService: _missionService,
-                  goalService: _goalService,
-                  backupService: _backupService,
-                  device: _device,
-                  notifications: _notifications,
-                  usage: widget.services._usage,
-                  releaseChecker: widget.services._cloudApi,
-                  missionSync: widget.services._missionSync,
-                ),
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: _themeSettings.preference.themeMode,
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // build 可以重复执行，但这里始终传入已创建的同一个业务对象。
+        home: Builder(
+          builder: (context) => AnimatedSwitcher(
+            duration: AppMotion.resolve(context, AppMotion.quick),
+            child: !_launchReady
+                ? ColoredBox(color: context.appColors.background)
+                : !_launchComplete
+                ? LaunchPage(
+                    key: const ValueKey('launch-page'),
+                    onContinue: _onboardingLoaded ? _completeLaunch : null,
+                  )
+                : !_onboardingCompleted && !_skipOnboardingForEntry
+                ? OnboardingPage(
+                    key: const ValueKey('onboarding-page'),
+                    onFinish: _finishOnboarding,
+                    permissionGateway:
+                        !kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android
+                        ? createAndroidPermissionGateway()
+                        : null,
+                    permissionSetupPending: _onboardingPermissionSetupPending,
+                    onStartPermissionSetup:
+                        !kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android
+                        ? _startOnboardingPermissionSetup
+                        : null,
+                    onBackFromPermissionSetup: _returnToOnboardingIntroduction,
+                    onOpenFullPermissionSettings:
+                        !kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android
+                        ? _openPermissionSetup
+                        : null,
+                  )
+                : AppShell(
+                    key: const ValueKey('app-shell'),
+                    assistant: _assistant,
+                    assistantWorkspace: widget.services._overlay,
+                    missionService: _missionService,
+                    goalService: _goalService,
+                    backupService: _backupService,
+                    device: _device,
+                    notifications: _notifications,
+                    usage: widget.services._usage,
+                    releaseChecker: widget.services._cloudApi,
+                    missionSync: widget.services._missionSync,
+                  ),
+          ),
         ),
       ),
     );

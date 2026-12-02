@@ -13,8 +13,12 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [colors.dart](../../../../lib/core/theme/colors.dart) | 颜色语义来源 |
-| [app_theme.dart](../../../../lib/core/theme/app_theme.dart) | 按钮、输入、卡片等全局组件主题 |
+| [colors.dart](../../../../lib/core/theme/colors.dart) | 颜色语义来源；浅色/深色两套色板与 `context.appColors` 入口 |
+| [app_theme.dart](../../../../lib/core/theme/app_theme.dart) | 按钮、输入、卡片等全局组件主题；`AppTheme.light/dark` |
+| [theme_settings.dart](../../../../lib/application/settings/theme_settings.dart) | 本机外观偏好（跟随系统/浅色/深色）与保存状态 |
+| [theme_settings_store.dart](../../../../lib/data/settings/theme_settings_store.dart) | 外观偏好原生/Web 存储装配 |
+| [theme_settings_scope.dart](../../../../lib/presentation/theme/theme_settings_scope.dart) | 外观偏好的导航树作用域与 ThemeMode 映射 |
+| [theme_preferences_sheet.dart](../../../../lib/presentation/me/theme_preferences_sheet.dart) | 设置页外观选择弹层 |
 | [app_typography.dart](../../../../lib/core/theme/app_typography.dart) | 文字角色 |
 | [app_metrics.dart](../../../../lib/core/theme/app_metrics.dart) | 通用间距、圆角、触控与组件视觉尺寸 |
 | [app_layout.dart](../../../../lib/core/layout/app_layout.dart) | 页面限宽、响应式边距、窗口断点与分栏规则 |
@@ -49,7 +53,9 @@
 
 信息密度以帮助当前操作为准：先安排标题、关键时间和真实状态，再决定容器和留白。同一信息不换单位或换句式重复展示；精确执行计时集中在执行页/记录，日程浏览只呈现计划与阶段。进度条只在当前有效时段表达变化，未来空条、结束满条不作为装饰。已有分区足以表达的分类、任务名称和入口，不在概览再复制；汇总优先使用一行信息，提示文字优先写入必要的空态或错误反馈。页面文案优先使用字段名、短状态和统计行；控件已表达的信息不再解释，详细规则放入按需打开的说明中。保留影响数据范围、自动行为、外部传输和安全判断的信息。
 
-当前产品只实现浅色主题；`MaterialApp` 显式使用 `ThemeMode.light`，系统暗色模式不会切换配色。
+提供浅色、深色与跟随系统三种外观，本机选择保存于 `page_theme.txt` / Web localStorage。`AppColors` 是 `ThemeExtension`：同一组语义角色分别给出浅色与深色取值，页面通过 `context.appColors` 读取，主题切换时依赖 `Theme` 自动重建。`MaterialApp` 的 `theme`、`darkTheme` 与 `themeMode` 由 `ThemeSettings` 驱动，未保存或读取失败时跟随系统。设置入口为「设置 → 界面 → 外观」，保存成功后才切换；Windows 悬浮小窗读取同一文件，启动后不再随主窗口热切换。系统状态栏图标随当前主题明暗取反；相机取景与图片全屏查看的媒体底色保持固定黑/高对比白。
+
+下表是浅色取值；深色为同一语义角色的对应取值（例如 background #121513、card #1B211D、primary #A8CFB8、textPrimary #E7EBE6），不改变角色含义。
 
 ## 首次体验与媒体上下文
 
@@ -107,6 +113,8 @@ flowchart LR
 宽屏今天页在右栏汇总下方增加「屏幕使用」卡：显示所选日期的应用/亮屏总时长与 24 小时柱状分布，数据取自现有只读使用记录，未开启感知、读取失败和该日无记录分别给出提示与重试；卡片仅在本机支持使用记录时出现，手机单列不增加，避免压缩原有日程密度。底部当前任务栏不再绘制独立面板，标题、阶段、实时专注与展开入口直接落在页面背景上，透明 Material 只承担点击反馈，跨页常驻与暂停任务选择器保持不变。
 
 ## 动效管理
+
+设置页「界面」先列外观（跟随系统、浅色、深色），再列动效与子页面分页。外观选择即时作用于整棵导航树和未进入工作区前的品牌页；保存失败保留原主题并在设置行内提示重试。
 
 动效强度为跟随系统、开启动效、减少动效三档。页面切换提供跟随平台、淡入、轻滑动、柔和缩放、上移进入、横向推入、淡出穿入七种选择。柔和缩放从 94% 放大至原尺寸，上移进入使用短纵向位移，横向推入配合底页轻移，淡出穿入先淡出底页再淡入新页。主导航与路由复用 AppPageMotion，普通进入和返回使用同一风格绘制。
 

@@ -40,7 +40,7 @@ Future<T?> showAdaptiveSheet<T>({
     animationStyle: AppMotion.overlayStyle(context),
     barrierDismissible: isDismissible,
     builder: (dialogContext) => Dialog(
-      backgroundColor: backgroundColor ?? AppColors.background,
+      backgroundColor: backgroundColor ?? context.appColors.background,
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.all(AppMetrics.spaceXxl),
       child: ConstrainedBox(

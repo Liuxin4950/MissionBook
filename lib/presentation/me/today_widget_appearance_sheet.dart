@@ -376,7 +376,7 @@ class TodayWidgetAppearanceEditorState
           child: Text(
             error,
             key: const Key('today-widget-load-error'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.error),
+            style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.error),
           ),
         ),
         Align(
@@ -470,7 +470,7 @@ class TodayWidgetAppearanceEditorState
               '预设会一次调整版式、颜色、字号和间距；应用后仍可继续细调。',
               style: Theme.of(
                 context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+              ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
             ),
             const SizedBox(height: AppMetrics.spaceSm),
             _presetPicker(context, draft),
@@ -723,7 +723,7 @@ class TodayWidgetAppearanceEditorState
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ),
                   ],
@@ -759,7 +759,7 @@ class TodayWidgetAppearanceEditorState
       text,
       style: Theme.of(
         context,
-      ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+      ).textTheme.bodyMedium?.copyWith(color: context.appColors.textSecondary),
     ),
   );
 
@@ -914,7 +914,7 @@ class TodayWidgetAppearanceEditorState
                     Text(
                       subtitle,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ),
                 ],
@@ -943,7 +943,7 @@ class TodayWidgetAppearanceEditorState
               error,
               key: const Key('today-widget-save-error'),
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.error,
+                color: context.appColors.error,
               ),
             ),
           ),
@@ -957,7 +957,7 @@ class TodayWidgetAppearanceEditorState
                   '已保存，桌面暂未更新',
                   key: const Key('today-widget-widgets-warning'),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.warning,
+                    color: context.appColors.warning,
                   ),
                 ),
               ),
@@ -998,8 +998,8 @@ class TodayWidgetAppearanceEditorState
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: _saveError != null
-                  ? AppColors.error
-                  : AppColors.textSecondary,
+                  ? context.appColors.error
+                  : context.appColors.textSecondary,
             ),
           ),
         ),
@@ -1020,7 +1020,7 @@ class _Notice extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(AppMetrics.spaceSm),
         decoration: BoxDecoration(
-          color: AppColors.warningSoft,
+          color: context.appColors.warningSoft,
           borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
         ),
         child: Text(
@@ -1028,7 +1028,7 @@ class _Notice extends StatelessWidget {
           key: const Key('today-widget-load-notice'),
           style: Theme.of(
             context,
-          ).textTheme.bodyMedium?.copyWith(color: AppColors.warning),
+          ).textTheme.bodyMedium?.copyWith(color: context.appColors.warning),
         ),
       ),
     );

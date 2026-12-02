@@ -6,25 +6,32 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../../application/assistant/assistant_settings.dart';
+import '../../../application/settings/theme_settings.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/colors.dart';
+import '../../theme/theme_settings_scope.dart';
 import '../shared/assistant_avatar.dart';
 import '../shared/assistant_markdown.dart';
 import '../shared/assistant_output_scroll.dart';
 
 part 'windows_overlay_chat.dart';
 
-/// Renders the native desktop overlay with the main engine as its sole workspace.
-void runWindowsAssistantOverlay() {
-  WidgetsFlutterBinding.ensureInitialized();
-  debugPrint('Windows overlay isolate started');
-  runApp(
-    MaterialApp(
+/// 悬浮小窗读取与主应用相同的外观偏好；由根装配入口传入。
+class WindowsAssistantOverlayApp extends StatelessWidget {
+  const WindowsAssistantOverlayApp({super.key, required this.themeSettings});
+  final ThemeSettings themeSettings;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: themeSettings,
+    builder: (_, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: themeSettings.preference.themeMode,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -502,7 +509,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
         orElse: () => AssistantAvatar.spark,
       ),
       customAvatarBase64: _persona['customAvatarBase64'] as String?,
-      color: AppColors.onPrimary,
+      color: context.appColors.onPrimary,
       size: size,
     );
   }
@@ -525,7 +532,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
       child: Material(
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
-        color: AppColors.primary,
+        color: context.appColors.primary,
         child: Semantics(
           label: '书祺助手，拖动到侧边收起',
           button: true,
@@ -551,7 +558,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
   );
 
   Widget _badge() => Material(
-    color: AppColors.primarySoft,
+    color: context.appColors.primarySoft,
     borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
     child: InkWell(
       onTap: () => _mode('chat', focus: true),
@@ -565,16 +572,16 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.image_outlined,
                   size: 14,
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                 ),
                 const SizedBox(width: 2),
                 Text(
                   '${_images.length}',
                   style: AppTypography.calendarLabel.copyWith(
-                    color: AppColors.primary,
+                    color: context.appColors.primary,
                   ),
                 ),
               ],
@@ -604,7 +611,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
             width: AppMetrics.spaceXs,
             height: _edgeHandleHeight,
             decoration: BoxDecoration(
-              color: AppColors.primary,
+              color: context.appColors.primary,
               borderRadius: BorderRadius.circular(AppMetrics.radiusXs),
             ),
           ),
@@ -624,8 +631,12 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
     builder: (context) {
       final duration = AppMotion.resolve(context, AppMotion.quick);
       return Material(
-        color: selected ? AppColors.primarySoft : AppColors.card,
-        shape: const CircleBorder(side: BorderSide(color: AppColors.hairline)),
+        color: selected
+            ? context.appColors.primarySoft
+            : context.appColors.card,
+        shape: CircleBorder(
+          side: BorderSide(color: context.appColors.hairline),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
           label: tooltip ?? label,
@@ -657,13 +668,13 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
                       children: [
                         Icon(
                           icon,
-                          color: AppColors.primary,
+                          color: context.appColors.primary,
                           size: AppMetrics.iconMd,
                         ),
                         Text(
                           label,
                           style: AppTypography.calendarLabel.copyWith(
-                            color: AppColors.primary,
+                            color: context.appColors.primary,
                           ),
                         ),
                       ],
@@ -679,7 +690,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
   );
 
   Widget _noticeCard() => Material(
-    color: AppColors.card,
+    color: context.appColors.card,
     child: Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppMetrics.spaceMd,
@@ -692,7 +703,9 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
             child: SingleChildScrollView(
               child: Text(
                 _text(_notice, 'message'),
-                style: AppTypography.itemTitle,
+                style: AppTypography.itemTitle.copyWith(
+                  color: context.appColors.textPrimary,
+                ),
               ),
             ),
           ),
@@ -748,7 +761,7 @@ class _WindowsOverlayState extends State<_WindowsOverlay> {
           child: Scaffold(
             // Flutter paints the control surfaces; Win32 clips the space between them.
             backgroundColor: _number(_layout, 'dock') == 0
-                ? AppColors.card
+                ? context.appColors.card
                 : Colors.transparent,
             body: LayoutBuilder(
               builder: (context, box) {

@@ -126,7 +126,7 @@ class _ModelOverviewState extends State<_ModelOverview> {
                         const SizedBox(height: AppMetrics.spaceSm),
                         Text(
                           _controller.catalogWarning!,
-                          style: const TextStyle(color: AppColors.error),
+                          style: TextStyle(color: context.appColors.error),
                         ),
                       ],
                     ),
@@ -292,8 +292,8 @@ class _ModelOverviewState extends State<_ModelOverview> {
                       _error ?? _message!,
                       style: TextStyle(
                         color: _error != null
-                            ? AppColors.error
-                            : AppColors.primary,
+                            ? context.appColors.error
+                            : context.appColors.primary,
                       ),
                     ),
                   ),

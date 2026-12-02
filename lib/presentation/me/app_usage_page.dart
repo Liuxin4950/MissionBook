@@ -294,7 +294,7 @@ class _AppUsagePageState extends State<AppUsagePage>
                       '第三方只能拿到前台包名、标签和时长，看不到 Termux 内部、屏幕内容或应用内操作。'
                       '原始明细仅保存在本机，不进入备份或云同步；询问 AI 时汇总会发送给当前模型，对话引用会作为会话记录保存并随备份导出。',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ),
                   ),
@@ -337,8 +337,8 @@ class _AppUsagePageState extends State<AppUsagePage>
                 : Icons.pause_circle_outline,
             size: AppMetrics.iconSm,
             color: running && enabled && granted && !paused
-                ? AppColors.primary
-                : AppColors.textSecondary,
+                ? context.appColors.primary
+                : context.appColors.textSecondary,
           ),
           const SizedBox(width: AppMetrics.spaceSm),
           Expanded(
@@ -450,7 +450,7 @@ class _AppUsagePageState extends State<AppUsagePage>
           Text(
             comparison,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
+              color: context.appColors.textSecondary,
             ),
           ),
           if (gapNote)
@@ -459,7 +459,7 @@ class _AppUsagePageState extends State<AppUsagePage>
               child: Text(
                 '本机记录 $coveredDays/$rangeDays 天；更早日期没有本地明细',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.appColors.textSecondary,
                 ),
               ),
             ),
@@ -522,7 +522,9 @@ class _AppUsagePageState extends State<AppUsagePage>
                                 color: item.seconds == 0
                                     ? theme.colorScheme.surfaceContainerHighest
                                     : theme.colorScheme.primary,
-                                borderRadius: BorderRadius.circular(2),
+                                borderRadius: BorderRadius.circular(
+                                  AppMetrics.radiusXxs,
+                                ),
                               ),
                             ),
                           ],
@@ -572,7 +574,7 @@ class _AppUsagePageState extends State<AppUsagePage>
                   ),
                   Expanded(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(AppMetrics.radiusXs),
                       child: LinearProgressIndicator(
                         value: day.appSeconds / maximum,
                         minHeight: 8,
@@ -652,7 +654,9 @@ class _AppUsagePageState extends State<AppUsagePage>
                           ),
                           const SizedBox(height: 3),
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
+                            borderRadius: BorderRadius.circular(
+                              AppMetrics.radiusXxs,
+                            ),
                             child: LinearProgressIndicator(
                               value: item.share ?? 0,
                               minHeight: 4,

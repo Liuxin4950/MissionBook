@@ -7,7 +7,7 @@ class _OutcomePendingBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     key: const Key('assistant-outcome-pending'),
-    color: AppColors.accentSoft,
+    color: context.appColors.accentSoft,
     borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
     child: Padding(
       padding: const EdgeInsets.all(AppMetrics.spaceMd),
@@ -42,7 +42,7 @@ class _ReferenceBanner extends StatelessWidget {
     final reference = controller.reference!;
     return Container(
       width: double.infinity,
-      color: AppColors.primarySoft,
+      color: context.appColors.primarySoft,
       padding: const EdgeInsets.symmetric(
         horizontal: AppMetrics.spaceLg,
         vertical: AppMetrics.spaceSm,
@@ -53,7 +53,7 @@ class _ReferenceBanner extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: Theme.of(
           context,
-        ).textTheme.bodySmall?.copyWith(color: AppColors.primary),
+        ).textTheme.bodySmall?.copyWith(color: context.appColors.primary),
       ),
     );
   }
@@ -65,7 +65,7 @@ class _ErrorBanner extends StatelessWidget {
   final VoidCallback onSettings;
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.errorSoft,
+    color: context.appColors.errorSoft,
     borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
     child: Padding(
       padding: const EdgeInsets.symmetric(
@@ -81,7 +81,7 @@ class _ErrorBanner extends StatelessWidget {
                 controller.errorMessage!,
                 style: Theme.of(
                   context,
-                ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+                ).textTheme.bodyMedium?.copyWith(color: context.appColors.error),
               ),
             ),
           ),
@@ -108,7 +108,7 @@ class _CredentialBanner extends StatelessWidget {
   final VoidCallback onPressed;
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.accentSoft,
+    color: context.appColors.accentSoft,
     borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
     child: Padding(
       padding: const EdgeInsets.symmetric(

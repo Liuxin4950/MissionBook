@@ -119,7 +119,7 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
               group,
               style: Theme.of(
                 context,
-              ).textTheme.labelLarge?.copyWith(color: AppColors.textSecondary),
+              ).textTheme.labelLarge?.copyWith(color: context.appColors.textSecondary),
             ),
           ),
         );
@@ -144,10 +144,10 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
             ),
             child: Row(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 20,
-                  backgroundColor: AppColors.primarySoft,
-                  foregroundColor: AppColors.primary,
+                  backgroundColor: context.appColors.primarySoft,
+                  foregroundColor: context.appColors.primary,
                   child: Icon(
                     Icons.chat_bubble_outline_rounded,
                     size: AppMetrics.iconMd,
@@ -178,7 +178,7 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                             Text(
                               '当前',
                               style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: AppColors.primary),
+                                  ?.copyWith(color: context.appColors.primary),
                             ),
                         ],
                       ),

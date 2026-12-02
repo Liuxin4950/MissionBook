@@ -62,7 +62,7 @@ class MissionDetailContent extends StatelessWidget {
                         Text(
                           '独立任务',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
+                            color: context.appColors.textSecondary,
                           ),
                         ),
                       const SizedBox(height: AppMetrics.spaceMd),
@@ -112,7 +112,7 @@ class MissionDetailContent extends StatelessWidget {
                             child: Text(
                               cancelError!,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: AppColors.error,
+                                color: context.appColors.error,
                               ),
                             ),
                           ),
@@ -158,7 +158,7 @@ class MissionDetailContent extends StatelessWidget {
                               Text(
                                 plan.objective,
                                 style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: context.appColors.textSecondary,
                                 ),
                               ),
                               if (plan.steps.isNotEmpty) ...[
@@ -178,7 +178,7 @@ class MissionDetailContent extends StatelessWidget {
                           ),
                         ),
                       if (showMaterialRequirements) ...[
-                        const Divider(height: 1, color: AppColors.hairline),
+                        Divider(height: 1, color: context.appColors.hairline),
                         const SizedBox(height: AppMetrics.spaceXl),
                         _MaterialRequirementsCard(detail: detail),
                       ],
@@ -250,8 +250,8 @@ class _ActionStep extends StatelessWidget {
                 width: 32,
                 height: 32,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: AppColors.primarySoft,
+                decoration: BoxDecoration(
+                  color: context.appColors.primarySoft,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -263,7 +263,7 @@ class _ActionStep extends StatelessWidget {
                 Expanded(
                   child: Container(
                     width: AppMetrics.strokeThin,
-                    color: AppColors.hairline,
+                    color: context.appColors.hairline,
                   ),
                 ),
             ],
@@ -305,18 +305,18 @@ class _MaterialRequirementsCard extends StatelessWidget {
         vertical: AppMetrics.spaceLg,
       ),
       decoration: BoxDecoration(
-        color: AppColors.primarySoft,
+        color: context.appColors.primarySoft,
         borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: AppMetrics.spaceMd),
             child: Icon(
               Icons.attach_file_rounded,
               size: AppMetrics.iconLg,
-              color: AppColors.primary,
+              color: context.appColors.primary,
             ),
           ),
           const SizedBox(width: AppMetrics.spaceLg),
@@ -343,13 +343,13 @@ class _MaterialRequirementsCard extends StatelessWidget {
                       vertical: AppMetrics.spaceXs,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.45),
+                      color: context.appColors.accent.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
                     ),
                     child: Text(
                       label,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppColors.primary,
+                        color: context.appColors.primary,
                       ),
                     ),
                   ),
@@ -360,36 +360,36 @@ class _MaterialRequirementsCard extends StatelessWidget {
                   Text(
                     criteria!,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.appColors.textSecondary,
                     ),
                   )
                 else if (policy == VerificationPolicy.selfReport)
                   Text(
                     '报告完成即可结束，无需提交材料',
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.appColors.textSecondary,
                     ),
                   ),
                 if (policy == VerificationPolicy.requiredEvidence &&
                     deadline != null) ...[
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: AppMetrics.spaceMd),
-                    child: Divider(height: 1, color: AppColors.hairline),
+                    child: Divider(height: 1, color: context.appColors.hairline),
                   ),
                   Wrap(
                     spacing: AppMetrics.spaceSm,
                     runSpacing: AppMetrics.spaceXs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.access_time,
                         size: AppMetrics.iconMd,
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                       Text(
                         '截止',
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.appColors.textSecondary,
                         ),
                       ),
                       Text(

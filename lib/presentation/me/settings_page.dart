@@ -1,6 +1,8 @@
 import '../../application/errors/user_error_message.dart';
 import '../../application/settings/motion_settings.dart';
+import '../../application/settings/theme_settings.dart';
 import '../motion/motion_settings_scope.dart';
+import '../theme/theme_settings_scope.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -18,6 +20,7 @@ import 'data_backup_page.dart';
 import 'mission_sync_sheet.dart';
 import 'motion_style_sheet.dart';
 import 'motion_preferences_sheet.dart';
+import 'theme_preferences_sheet.dart';
 import 'today_widget_appearance_sheet.dart';
 import 'about_page.dart';
 import '../onboarding/onboarding_page.dart';
@@ -233,6 +236,7 @@ class _SettingsPageState extends State<SettingsPage>
   @override
   Widget build(BuildContext context) {
     final motion = MotionSettingsScope.maybeOf(context);
+    final themeSettings = ThemeSettingsScope.maybeOf(context);
     final showTodayWidget =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(
@@ -266,8 +270,12 @@ class _SettingsPageState extends State<SettingsPage>
                       ),
                     ),
                   ),
-                if (motion != null || showTodayWidget)
-                  _interfaceSection(motion, showTodayWidget: showTodayWidget),
+                if (motion != null || themeSettings != null || showTodayWidget)
+                  _interfaceSection(
+                    motion,
+                    themeSettings,
+                    showTodayWidget: showTodayWidget,
+                  ),
                 _buildPermissionSection(context),
                 _buildScheduleSection(context),
                 _buildBackupSection(context),
@@ -320,15 +328,18 @@ class _SettingsPageState extends State<SettingsPage>
   );
 
   Widget _interfaceSection(
-    MotionSettingsScope? motion, {
+    MotionSettingsScope? motion,
+    ThemeSettingsScope? themeSettings, {
     required bool showTodayWidget,
   }) => _section(
     '界面',
     child: Column(
       children: [
+        if (themeSettings != null) ..._themeRows(themeSettings),
+        if (themeSettings != null && motion != null) _rowDivider,
         if (motion != null) ..._motionRows(motion),
         if (showTodayWidget) ...[
-          if (motion != null) _rowDivider,
+          if (motion != null || themeSettings != null) _rowDivider,
           AppSettingsRow(
             key: const Key('settings-today-widget-entry'),
             icon: Icons.widgets_outlined,
@@ -337,7 +348,7 @@ class _SettingsPageState extends State<SettingsPage>
             trailing: Icon(
               _showTodayWidgetEditor ? Icons.expand_less : Icons.expand_more,
               size: AppMetrics.iconMd,
-              color: AppColors.textSecondary,
+              color: context.appColors.textSecondary,
             ),
             onTap: _toggleTodayWidgetEditor,
           ),
@@ -369,6 +380,50 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
+  /// 外观排在动效之前：它决定整页配色，动效只影响切换过程。
+  List<Widget> _themeRows(ThemeSettingsScope scope) {
+    final settings = scope.settings;
+    final note = settings.preference == ThemePreference.system
+        ? '系统当前为${MediaQuery.platformBrightnessOf(context) == Brightness.dark ? '深色' : '浅色'}'
+        : null;
+    return [
+      AppSettingsRow(
+        key: ValueKey('app-theme-${settings.preference.name}'),
+        icon: Icons.brightness_6_outlined,
+        title: '外观',
+        subtitle: note,
+        enabled: !settings.saving,
+        trailing: _selectionValue(
+          ThemePreferencesSheet.label(settings.preference),
+        ),
+        onTap: settings.saving ? null : () => _chooseTheme(scope),
+      ),
+      if (settings.error case final error?) ...[
+        _rowDivider,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppMetrics.spaceLg,
+            AppMetrics.spaceSm,
+            AppMetrics.spaceLg,
+            AppMetrics.spaceMd,
+          ),
+          child: Text(
+            error,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.appColors.error),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _chooseTheme(ThemeSettingsScope scope) =>
+      showAdaptiveSheet<void>(
+        context: context,
+        builder: (_) => ThemePreferencesSheet(settings: scope.settings),
+      );
+
   List<Widget> _motionRows(MotionSettingsScope scope) {
     final settings = scope.settings;
     final note = switch (settings.preference) {
@@ -382,7 +437,7 @@ class _SettingsPageState extends State<SettingsPage>
         title: '动效',
         subtitle: note,
         enabled: !settings.saving,
-        trailing: _motionValue(_motionLabel(settings.preference)),
+        trailing: _selectionValue(_motionLabel(settings.preference)),
         onTap: settings.saving ? null : () => _chooseMotion(scope),
       ),
       _rowDivider,
@@ -390,7 +445,7 @@ class _SettingsPageState extends State<SettingsPage>
         key: const Key('page-motion-style'),
         icon: Icons.open_in_new,
         title: '页面切换',
-        trailing: _motionValue(MotionStyleSheet.label(settings.pageStyle)),
+        trailing: _selectionValue(MotionStyleSheet.label(settings.pageStyle)),
         enabled: !settings.saving,
         onTap: () => showAdaptiveSheet<void>(
           context: context,
@@ -427,22 +482,22 @@ class _SettingsPageState extends State<SettingsPage>
             error,
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: AppColors.error),
+            ).textTheme.bodySmall?.copyWith(color: context.appColors.error),
           ),
         ),
       ],
     ];
   }
 
-  Widget _motionValue(String value) => Row(
+  Widget _selectionValue(String value) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(value, style: Theme.of(context).textTheme.bodyMedium),
       const SizedBox(width: AppMetrics.spaceXs),
-      const Icon(
+      Icon(
         Icons.chevron_right,
         size: AppMetrics.iconMd,
-        color: AppColors.textSecondary,
+        color: context.appColors.textSecondary,
       ),
     ],
   );
@@ -673,7 +728,9 @@ class _SettingsPageState extends State<SettingsPage>
                 liveRegion: true,
                 child: Text(
                   _scheduleSettingsError!,
-                  style: text.bodyMedium?.copyWith(color: AppColors.error),
+                  style: text.bodyMedium?.copyWith(
+                    color: context.appColors.error,
+                  ),
                 ),
               ),
             ),
@@ -758,9 +815,9 @@ class _SettingsPageState extends State<SettingsPage>
       // 当系统没有可用的链接处理器时展示反馈。
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法打开更新链接')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('无法打开更新链接')));
     }
   }
 
@@ -810,7 +867,8 @@ class _SettingsPageState extends State<SettingsPage>
                       child: Text(_updateStatus!, style: text.bodyMedium),
                     ),
                     if (release != null) ...[
-                      if (release.notes case final notes? when notes.trim().isNotEmpty)
+                      if (release.notes case final notes?
+                          when notes.trim().isNotEmpty)
                         Text(notes, style: text.bodyMedium),
                       if (release.sha256 case final hash?)
                         SelectableText('SHA-256 $hash', style: text.bodySmall),

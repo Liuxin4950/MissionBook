@@ -769,8 +769,8 @@ class _AppShellState extends State<AppShell> {
       child: SafeArea(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: AppColors.card,
-            border: Border(right: BorderSide(color: AppColors.hairline)),
+            color: context.appColors.card,
+            border: Border(right: BorderSide(color: context.appColors.hairline)),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -889,14 +889,14 @@ class _AppShellState extends State<AppShell> {
               borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.07),
+                  color: context.appColors.primary.withValues(alpha: 0.07),
                   blurRadius: AppMetrics.shadowBlur,
                   offset: const Offset(0, AppMetrics.shadowOffsetY),
                 ),
               ],
             ),
             child: Material(
-              color: AppColors.card,
+              color: context.appColors.card,
               shape: const StadiumBorder(),
               clipBehavior: Clip.antiAlias,
               child: Padding(
@@ -983,7 +983,7 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _navigationSelection() => _railSelectionSurface();
+  Widget _navigationSelection() => _railSelectionSurface(context);
 
   // 四个目的地共用同一排版与语义外壳；点击仍交给 _selectPage 切换 IndexedStack。
   // inCapsule：胶囊导航里横向铺满一格；extended：侧栏加宽条（图标+文字并排）。
@@ -998,7 +998,7 @@ class _AppShellState extends State<AppShell> {
     double labelSlotWidth = 0,
   }) {
     final selected = index == _selectedIndex;
-    final foreground = selected ? AppColors.primary : AppColors.textSecondary;
+    final foreground = selected ? context.appColors.primary : context.appColors.textSecondary;
 
     // 触屏和读屏都调用同一个入口，使用当前导航项的 index 切换页面。
     void selectPage() {
@@ -1189,7 +1189,7 @@ class _RailSelectionIndicatorState extends State<_RailSelectionIndicator> {
             top: rect.top,
             width: rect.width,
             height: rect.height,
-            child: IgnorePointer(child: _railSelectionSurface()),
+            child: IgnorePointer(child: _railSelectionSurface(context)),
           ),
         widget.child,
       ],
@@ -1198,10 +1198,10 @@ class _RailSelectionIndicatorState extends State<_RailSelectionIndicator> {
 }
 
 /// 侧栏/胶囊共用的选中表面（纯视觉；交互由 AppInteractiveSurface 承担）。
-Widget _railSelectionSurface() => DecoratedBox(
+Widget _railSelectionSurface(BuildContext context) => DecoratedBox(
   key: const Key('navigation-selection-surface'),
   decoration: ShapeDecoration(
-    color: AppColors.primarySoft,
+    color: context.appColors.primarySoft,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
     ),

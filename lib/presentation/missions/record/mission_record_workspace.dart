@@ -256,7 +256,7 @@ class _MissionRecordWorkspaceState extends State<MissionRecordWorkspace>
                 vertical: AppMetrics.spaceSm,
               ),
               decoration: BoxDecoration(
-                color: AppColors.primarySoft,
+                color: context.appColors.primarySoft,
                 borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
               ),
               child: Text(

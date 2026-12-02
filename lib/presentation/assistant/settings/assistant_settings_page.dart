@@ -206,7 +206,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
                         _loadError!,
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.error,
+                          color: context.appColors.error,
                         ),
                       ),
                       const SizedBox(height: AppMetrics.spaceLg),
@@ -498,14 +498,14 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
         avatar: _avatar,
         customAvatarBase64: _customAvatarBase64,
         size: 48,
-        color: AppColors.primary,
+        color: context.appColors.primary,
       ),
       title: Text('角色与风格', style: Theme.of(context).textTheme.titleMedium),
       subtitle: Text(
         '${_personaName.text.trim().isEmpty ? '书祺' : _personaName.text.trim()} · ${_readPersona().roleLabel} · ${_readPersona().replyStyleLabel}',
         style: Theme.of(
           context,
-        ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        ).textTheme.bodyMedium?.copyWith(color: context.appColors.textSecondary),
       ),
       childrenPadding: const EdgeInsets.fromLTRB(
         AppMetrics.spaceLg,
@@ -607,7 +607,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
         padding: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
-          side: const BorderSide(color: AppColors.hairline),
+          side: BorderSide(color: context.appColors.hairline),
         ),
       ),
       onPressed: enabled
@@ -625,7 +625,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
             AssistantPersonaAvatar(
               avatar: avatar,
               size: 40,
-              color: enabled ? AppColors.primary : AppColors.onDisabled,
+              color: enabled ? context.appColors.primary : context.appColors.onDisabled,
             ),
             const SizedBox(height: AppMetrics.spaceSm),
             Text(label, textAlign: TextAlign.center),
@@ -643,7 +643,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
         padding: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
-          side: const BorderSide(color: AppColors.hairline),
+          side: BorderSide(color: context.appColors.hairline),
         ),
       ),
       onPressed: enabled ? _pickCustomAvatar : null,
@@ -721,17 +721,17 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
         horizontal: AppMetrics.spaceLg,
         vertical: AppMetrics.spaceSm,
       ),
-      leading: const Icon(
+      leading: Icon(
         Icons.shield_outlined,
         size: AppMetrics.iconMd,
-        color: AppColors.textSecondary,
+        color: context.appColors.textSecondary,
       ),
       title: Text('操作权限', style: Theme.of(context).textTheme.titleSmall),
       subtitle: Text(
         _permission.label,
         style: Theme.of(
           context,
-        ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        ).textTheme.bodyMedium?.copyWith(color: context.appColors.textSecondary),
       ),
       childrenPadding: const EdgeInsets.fromLTRB(
         AppMetrics.spaceLg,
@@ -757,8 +757,8 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
                       : Icons.radio_button_off,
                   size: AppMetrics.iconMd,
                   color: _permission == mode
-                      ? AppColors.primary
-                      : AppColors.textSecondary,
+                      ? context.appColors.primary
+                      : context.appColors.textSecondary,
                 ),
                 const SizedBox(width: AppMetrics.spaceSm),
                 Expanded(
@@ -773,7 +773,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
                       Text(
                         mode.description,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.appColors.textSecondary,
                         ),
                       ),
                     ],

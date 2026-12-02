@@ -534,8 +534,8 @@ class AssistantLauncherState extends State<AssistantLauncher>
                     child: Material(
                       key: const Key('assistant-voice-bubble'),
                       elevation: 4,
-                      shadowColor: AppColors.shadow,
-                      color: AppColors.card,
+                      shadowColor: context.appColors.shadow,
+                      color: context.appColors.card,
                       borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
                       clipBehavior: Clip.antiAlias,
                       child: _bubbleContent(),
@@ -589,16 +589,16 @@ class AssistantLauncherState extends State<AssistantLauncher>
                   duration: AppMotion.resolve(context, AppMotion.quick),
                   curve: AppMotion.curve,
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: AppColors.primary,
+                    decoration: BoxDecoration(
+                      color: context.appColors.primary,
                       shape: BoxShape.circle,
                     ),
                     child: _opening
-                        ? const Padding(
+                        ? Padding(
                             padding: EdgeInsets.all(AppMetrics.spaceLg),
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AppColors.onPrimary,
+                              color: context.appColors.onPrimary,
                             ),
                           )
                         : scope.voice.listening && _recording ||
@@ -607,7 +607,7 @@ class AssistantLauncherState extends State<AssistantLauncher>
                             scope.voice.listening && _recording
                                 ? Icons.mic_rounded
                                 : Icons.auto_awesome,
-                            color: AppColors.onPrimary,
+                            color: context.appColors.onPrimary,
                             size: AppMetrics.iconLg,
                           )
                         : LayoutBuilder(
@@ -621,7 +621,7 @@ class AssistantLauncherState extends State<AssistantLauncher>
                                         AssistantAvatar.spark
                                     ? constraints.biggest.shortestSide
                                     : AppMetrics.iconLg,
-                                color: AppColors.onPrimary,
+                                color: context.appColors.onPrimary,
                               ),
                             ),
                           ),
@@ -673,7 +673,7 @@ class AssistantLauncherState extends State<AssistantLauncher>
         curve: AppMotion.curve,
         child: Material(
           key: Key('assistant-mode-bubble-$index'),
-          color: _hover == index ? AppColors.surfaceMuted : AppColors.card,
+          color: _hover == index ? context.appColors.surfaceMuted : context.appColors.card,
           animationDuration: AppMotion.resolve(context, AppMotion.quick),
           elevation: 4,
           shape: const CircleBorder(),
@@ -688,14 +688,14 @@ class AssistantLauncherState extends State<AssistantLauncher>
                 children: [
                   Icon(
                     index == 0 ? Icons.keyboard_outlined : Icons.mic_none,
-                    color: AppColors.primary,
+                    color: context.appColors.primary,
                     size: AppMetrics.iconMd,
                   ),
                   Text(
                     index == 0 ? '文字' : '语音',
                     style: Theme.of(
                       context,
-                    ).textTheme.labelSmall?.copyWith(color: AppColors.primary),
+                    ).textTheme.labelSmall?.copyWith(color: context.appColors.primary),
                   ),
                 ],
               ),
@@ -781,16 +781,16 @@ class AssistantLauncherState extends State<AssistantLauncher>
           child: Row(
             children: [
               if (_recording)
-                const Icon(
+                Icon(
                   Icons.mic_none_rounded,
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                   size: AppMetrics.iconMd,
                 )
               else
                 AssistantPersonaAvatar(
                   avatar: controller.persona.avatar,
                   customAvatarBase64: controller.persona.customAvatarBase64,
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                   size: AppMetrics.iconMd,
                 ),
               const SizedBox(width: AppMetrics.spaceSm),
@@ -847,7 +847,7 @@ class AssistantLauncherState extends State<AssistantLauncher>
                     const SizedBox(height: AppMetrics.spaceSm),
                     Text(
                       voice.error!,
-                      style: text.bodyMedium?.copyWith(color: AppColors.error),
+                      style: text.bodyMedium?.copyWith(color: context.appColors.error),
                     ),
                     Align(
                       alignment: Alignment.centerLeft,
@@ -873,14 +873,14 @@ class AssistantLauncherState extends State<AssistantLauncher>
                   if (controller.errorMessage != null)
                     Text(
                       controller.errorMessage!,
-                      style: text.bodySmall?.copyWith(color: AppColors.error),
+                      style: text.bodySmall?.copyWith(color: context.appColors.error),
                     ),
                 ] else ...[
                   if (_sentMessage != null)
                     Container(
                       padding: const EdgeInsets.all(AppMetrics.spaceMd),
                       decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
+                        color: context.appColors.primarySoft,
                         borderRadius: BorderRadius.circular(
                           AppMetrics.radiusMd,
                         ),
@@ -891,7 +891,7 @@ class AssistantLauncherState extends State<AssistantLauncher>
                           Text(
                             '你说',
                             style: text.labelSmall?.copyWith(
-                              color: AppColors.textSecondary,
+                              color: context.appColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: AppMetrics.spaceXs),
@@ -909,7 +909,7 @@ class AssistantLauncherState extends State<AssistantLauncher>
                     const SizedBox(height: AppMetrics.spaceSm),
                     Text(
                       controller.errorMessage!,
-                      style: text.bodyMedium?.copyWith(color: AppColors.error),
+                      style: text.bodyMedium?.copyWith(color: context.appColors.error),
                     ),
                   ] else if (!controller.isRunning &&
                       reply.isEmpty &&

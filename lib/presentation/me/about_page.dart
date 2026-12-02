@@ -63,7 +63,7 @@ class AboutPage extends StatelessWidget {
                       '版本 ${version ?? '暂不可用'}',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ),
                   ],
@@ -119,7 +119,7 @@ class AboutPage extends StatelessWidget {
                 '反馈内容会发布到公开的问题列表，请勿在其中填写密码、API Key 或个人敏感资料。',
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
               ),
             ],
           ),

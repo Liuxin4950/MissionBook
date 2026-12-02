@@ -46,7 +46,7 @@ flowchart LR
     D --> B
 ```
 
-- [WindowsAssistantOverlay](../../../../windows/runner/windows_assistant_overlay.cpp)管理非主窗口、圆形操作区、边缘、DPI 和开关。小窗引擎只渲染 [Windows 悬浮界面](../../../../lib/presentation/assistant/desktop/windows_assistant_overlay.dart)，由主引擎提供草稿、回复、录音、附件和操作快照。主引擎持有数据库和运行时会话。
+- [WindowsAssistantOverlay](../../../../windows/runner/windows_assistant_overlay.cpp)管理非主窗口、圆形操作区、边缘、DPI 和开关。小窗引擎只渲染 [Windows 悬浮界面](../../../../lib/presentation/assistant/desktop/windows_assistant_overlay.dart)，由主引擎提供草稿、回复、录音、附件和操作快照。主引擎持有数据库和运行时会话。小窗由 [windows_overlay_bootstrap.dart](../../../../lib/windows_overlay_bootstrap.dart) 装配，启动时读取与主应用相同的 `page_theme.txt` 外观偏好（跟随系统/浅色/深色）；运行中修改外观需重新打开小窗生效。
 - [AssistantWorkspaceBridge](../../../../lib/data/assistant/assistant_workspace_bridge.dart)按会话身份处理草稿，合并状态推送。闲置时只推送轻量状态，聊天展开时同步最近 8 条消息。文字和图片与主会话共用草稿。生成时发送键原位切换为停止，语音只把转写回填到输入框，日程写入继续走提案确认。
 - [WindowsScreenCapture](../../../../windows/runner/windows_screen_capture.cpp)在用户点击截图后隐藏悬浮窗，冻结所在显示器画面。可用鼠标框选、移动或调边、切换全屏、按 Enter 确认或 Esc 取消。长截图从框选区域或当前显示器开始，用户在原窗口向下滚动，按重叠内容拼接，累计上限为 12 屏或 20000 像素。重叠不可靠时保留之前的进度。
 - 确认截图后压缩为符合附件额度的 JPEG，凭本次截图票据加入发起时的会话草稿。悬浮球的图片图标显示待发数量，用户可在聊天里预览、移除、另存记录或选择发送。截图完成或取消后恢复原窗口，打开完整对话、日程或记录由用户点相应入口。

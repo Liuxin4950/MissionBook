@@ -206,8 +206,8 @@ class _BackupRestoreCardState extends State<BackupRestoreCard> {
                     key: const Key('backup-import-result'),
                     style: text.bodyMedium?.copyWith(
                       color: _error != null
-                          ? AppColors.error
-                          : AppColors.textSecondary,
+                          ? context.appColors.error
+                          : context.appColors.textSecondary,
                     ),
                   ),
                 ),

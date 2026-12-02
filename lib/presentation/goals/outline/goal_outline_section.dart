@@ -239,7 +239,7 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
   Widget build(BuildContext context) => Container(
     padding: EdgeInsets.zero,
     decoration: BoxDecoration(
-      color: widget.embedded ? AppColors.card : AppColors.background,
+      color: widget.embedded ? context.appColors.card : context.appColors.background,
       borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
     ),
     child: FutureBuilder<List<GoalNode>>(
@@ -352,14 +352,14 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
                         child: DecoratedBox(
                           key: const Key('goal-node-search-surface'),
                           decoration: BoxDecoration(
-                            color: AppColors.card,
+                            color: context.appColors.card,
                             borderRadius: BorderRadius.circular(
                               AppMetrics.radiusMd,
                             ),
                             border: Border.all(
                               color: _searchFocus.hasFocus
-                                  ? AppColors.primary
-                                  : AppColors.hairline,
+                                  ? context.appColors.primary
+                                  : context.appColors.hairline,
                               width: _searchFocus.hasFocus
                                   ? AppMetrics.strokeFocus
                                   : AppMetrics.strokeThin,
@@ -428,7 +428,7 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
                   liveRegion: true,
                   child: Text(
                     _operationError!,
-                    style: const TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.appColors.error),
                   ),
                 ),
               ),
@@ -444,10 +444,10 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
                 ),
                 child: Column(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.route_outlined,
                       size: AppMetrics.iconDisplay,
-                      color: AppColors.textSecondary,
+                      color: context.appColors.textSecondary,
                     ),
                     const SizedBox(height: AppMetrics.spaceMd),
                     Text(
@@ -536,7 +536,7 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
                     showingArchive ? '返回当前路径' : '已归档节点 · ${archived.length}',
                   ),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textSecondary,
+                    foregroundColor: context.appColors.textSecondary,
                     textStyle: theme.textTheme.labelMedium,
                   ),
                 ),
@@ -574,10 +574,10 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
           icon,
           size: AppMetrics.iconSm,
           color: !enabled
-              ? AppColors.onDisabled
+              ? context.appColors.onDisabled
               : destructive
-              ? AppColors.error
-              : AppColors.textSecondary,
+              ? context.appColors.error
+              : context.appColors.textSecondary,
         ),
         const SizedBox(width: AppMetrics.spaceMd),
         Flexible(
@@ -585,10 +585,10 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
             label,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: !enabled
-                  ? AppColors.onDisabled
+                  ? context.appColors.onDisabled
                   : destructive
-                  ? AppColors.error
-                  : AppColors.textPrimary,
+                  ? context.appColors.error
+                  : context.appColors.textPrimary,
             ),
           ),
         ),
@@ -600,7 +600,7 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
       preferBelow: false,
       child: PopupMenuButton<_NodeAction>(
         popUpAnimationStyle: AppMotion.overlayStyle(context),
-        color: AppColors.card,
+        color: context.appColors.card,
         elevation: 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
@@ -608,7 +608,7 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
         key: Key('node-menu-${node.id}'),
         tooltip: '',
         enabled: !_busy,
-        icon: const Icon(Icons.more_horiz, color: AppColors.textSecondary),
+        icon: Icon(Icons.more_horiz, color: context.appColors.textSecondary),
         itemBuilder: (_) => archived
             ? [
                 PopupMenuItem(
@@ -756,10 +756,10 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
               turns: collapsed ? 0 : .25,
               duration: AppMotion.resolve(context, AppMotion.quick),
               curve: AppMotion.curve,
-              child: const Icon(
+              child: Icon(
                 Icons.chevron_right,
                 size: AppMetrics.iconMd,
-                color: AppColors.primary,
+                color: context.appColors.primary,
               ),
             ),
           )
@@ -776,13 +776,14 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
           entry.guides,
           hasChildren && !collapsed,
           step,
+          context.appColors.outline,
         ),
         child: Padding(
           padding: EdgeInsets.only(left: indent),
           child: Material(
             key: Key('node-surface-${node.id}'),
             color: entry.depth == 0
-                ? AppColors.surfaceMuted.withValues(alpha: .65)
+                ? context.appColors.surfaceMuted.withValues(alpha: .65)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
             clipBehavior: Clip.antiAlias,
@@ -829,10 +830,10 @@ class GoalOutlineSectionState extends State<GoalOutlineSection>
                                           GoalMissionsSection.markerExtent,
                                       child:
                                           treeToggle ??
-                                          const Icon(
+                                          Icon(
                                             Icons.radio_button_unchecked,
                                             size: AppMetrics.iconSm,
-                                            color: AppColors.outline,
+                                            color: context.appColors.outline,
                                           ),
                                     ),
                                     Expanded(
@@ -975,10 +976,11 @@ class _OutlineEntry {
 }
 
 class _TreeGuidePainter extends CustomPainter {
-  const _TreeGuidePainter(this.guides, this.expanded, this.step);
+  const _TreeGuidePainter(this.guides, this.expanded, this.step, this.outline);
   final List<bool> guides;
   final bool expanded;
   final double step;
+  final Color outline;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -986,7 +988,7 @@ class _TreeGuidePainter extends CustomPainter {
     final markerCenterY =
         _nodeRowPadding + GoalMissionsSection.markerExtent / 2;
     final paint = Paint()
-      ..color = AppColors.outline.withValues(alpha: .55)
+      ..color = outline.withValues(alpha: .55)
       ..strokeWidth = 1;
     for (var level = 0; level < guides.length; level++) {
       final x = markerCenterX + level * step;
@@ -1020,5 +1022,6 @@ class _TreeGuidePainter extends CustomPainter {
   bool shouldRepaint(covariant _TreeGuidePainter oldDelegate) =>
       !listEquals(guides, oldDelegate.guides) ||
       expanded != oldDelegate.expanded ||
-      step != oldDelegate.step;
+      step != oldDelegate.step ||
+      outline != oldDelegate.outline;
 }

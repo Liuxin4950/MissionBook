@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mission_book/application/settings/theme_settings.dart';
 import 'package:mission_book/presentation/assistant/desktop/windows_assistant_overlay.dart';
 
 void main() {
@@ -34,7 +35,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    runWindowsAssistantOverlay();
+    final themeSettings = ThemeSettings(
+      read: () async => null,
+      write: (_) async {},
+    );
+    addTearDown(themeSettings.dispose);
+    await tester.pumpWidget(
+      WindowsAssistantOverlayApp(themeSettings: themeSettings),
+    );
     await tester.pumpAndSettle();
     await publishParts(['text', 'voice', 'capture', 'more']);
     expect(find.text('关闭'), findsNothing);

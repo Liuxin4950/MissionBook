@@ -546,7 +546,7 @@ void main() {
               find.byKey(ValueKey('goal-task-${task.mission.id}')),
             )
             .color,
-        AppColors.surfaceMuted,
+        AppColors.light.surfaceMuted,
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

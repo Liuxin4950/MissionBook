@@ -37,79 +37,86 @@ class AttachmentImagePreview extends StatelessWidget {
       animationStyle: AppMotion.overlayStyle(context),
       // 背景铺满整屏，内容自己避让安全区；否则状态栏和底部会露出灰色遮罩。
       useSafeArea: false,
-      builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: const SystemUiOverlayStyle(
-          statusBarColor: AppColors.background,
-          statusBarIconBrightness: Brightness.dark,
-          statusBarBrightness: Brightness.light,
-          systemNavigationBarColor: AppColors.background,
-          systemNavigationBarDividerColor: AppColors.background,
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-        child: Dialog.fullscreen(
-          key: const Key('evidence-image-viewer'),
-          backgroundColor: AppColors.background,
-          child: SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppMetrics.spaceXl,
-                    AppMetrics.spaceSm,
-                    AppMetrics.spaceSm,
-                    AppMetrics.spaceSm,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(color: AppColors.textPrimary),
+      builder: (context) {
+        // 全屏查看使用页面底色，状态栏图标随当前明暗主题取反。
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        final colors = context.appColors;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: colors.background,
+            statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor: colors.background,
+            systemNavigationBarDividerColor: colors.background,
+            systemNavigationBarIconBrightness: dark
+                ? Brightness.light
+                : Brightness.dark,
+          ),
+          child: Dialog.fullscreen(
+            key: const Key('evidence-image-viewer'),
+            backgroundColor: colors.background,
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppMetrics.spaceXl,
+                      AppMetrics.spaceSm,
+                      AppMetrics.spaceSm,
+                      AppMetrics.spaceSm,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(color: colors.textPrimary),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭图片',
-                        color: AppColors.textPrimary,
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: '关闭图片',
+                          color: colors.textPrimary,
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: InteractiveViewer(
-                    minScale: 1,
-                    maxScale: 8,
-                    child: Center(
-                      child: Image(
-                        image: MemoryImage(bytes),
-                        fit: BoxFit.contain,
-                        semanticLabel: name,
-                        errorBuilder: (_, error, stack) =>
-                            AttachmentImageStatus(
-                              name: name,
-                              height: height,
-                              failed: true,
-                            ),
+                  Expanded(
+                    child: InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 8,
+                      child: Center(
+                        child: Image(
+                          image: MemoryImage(bytes),
+                          fit: BoxFit.contain,
+                          semanticLabel: name,
+                          errorBuilder: (_, error, stack) =>
+                              AttachmentImageStatus(
+                                name: name,
+                                height: height,
+                                failed: true,
+                              ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.all(AppMetrics.spaceXl),
-                  child: Text(
-                    '双指缩放 · 拖动查看',
-                    style: TextStyle(color: AppColors.textSecondary),
+                  Padding(
+                    padding: EdgeInsets.all(AppMetrics.spaceXl),
+                    child: Text(
+                      '双指缩放 · 拖动查看',
+                      style: TextStyle(color: colors.textSecondary),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -118,7 +125,7 @@ class AttachmentImagePreview extends StatelessWidget {
     button: true,
     label: '放大图片：$name',
     child: Material(
-      color: AppColors.primarySoft,
+      color: context.appColors.primarySoft,
       borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -145,8 +152,8 @@ class AttachmentImagePreview extends StatelessWidget {
                 bottom: 6,
                 child: Container(
                   padding: const EdgeInsets.all(5),
-                  decoration: const BoxDecoration(
-                    color: AppColors.card,
+                  decoration: BoxDecoration(
+                    color: context.appColors.card,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(

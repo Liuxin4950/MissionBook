@@ -73,7 +73,7 @@ class _Welcome extends StatelessWidget {
           children: [
             for (final item in prompts)
               Material(
-                color: AppColors.card,
+                color: context.appColors.card,
                 borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
                 child: InkWell(
                   key: item.$1,
@@ -89,7 +89,7 @@ class _Welcome extends StatelessWidget {
                         children: [
                           Icon(
                             item.$2,
-                            color: AppColors.primary,
+                            color: context.appColors.primary,
                             size: AppMetrics.iconMd,
                           ),
                           const SizedBox(width: AppMetrics.spaceSm),

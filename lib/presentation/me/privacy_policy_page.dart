@@ -26,7 +26,7 @@ class PrivacyPolicyPage extends StatelessWidget {
                 '最后更新：2026 年 12 月 1 日',
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
               ),
               const SizedBox(height: AppMetrics.spaceSm),
               Text(

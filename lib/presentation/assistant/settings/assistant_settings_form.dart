@@ -182,8 +182,8 @@ class _AssistantSettingsFormState extends State<AssistantSettingsForm> {
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(
                                       color: widget.error != null
-                                          ? AppColors.error
-                                          : AppColors.primary,
+                                          ? context.appColors.error
+                                          : context.appColors.primary,
                                     ),
                               ),
                             ),

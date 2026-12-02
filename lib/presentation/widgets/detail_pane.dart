@@ -736,8 +736,8 @@ class _PaneSplitDoorState extends State<PaneSplitDoor> {
                               // 闲置时退成低对比发丝线，不再像一根绿色墙；
                               // 只有悬停、聚焦或拖动时才强调为森林绿门轨。
                               color: active
-                                  ? AppColors.primary.withValues(alpha: .62)
-                                  : AppColors.hairline.withValues(alpha: .72),
+                                  ? context.appColors.primary.withValues(alpha: .62)
+                                  : context.appColors.hairline.withValues(alpha: .72),
                               borderRadius: BorderRadius.circular(
                                 AppMetrics.radiusXs,
                               ),

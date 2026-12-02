@@ -70,8 +70,8 @@ class AndroidNotificationDispatcher implements NotificationDispatcher {
                   request.focusMilliseconds!
             : null,
         channelShowBadge: !executing,
-        // 通知使用与应用一致的品牌色。
-        color: AppColors.primary,
+        // 通知由系统绘制，固定使用品牌森林绿，不随应用主题变化。
+        color: AppColors.light.primary,
         styleInformation: BigTextStyleInformation(
           request.body,
           contentTitle: request.title,

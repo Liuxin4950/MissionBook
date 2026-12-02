@@ -14,7 +14,7 @@ class LaunchPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
+    backgroundColor: context.appColors.background,
     body: SafeArea(
       child: Column(
         children: [
@@ -50,15 +50,19 @@ class LaunchPage extends StatelessWidget {
                               semanticLabel: 'MissionBook 标识',
                             ),
                             const SizedBox(height: 24),
-                            const Text(
+                            Text(
                               'MissionBook',
-                              style: AppTypography.brandTitleCompact,
+                              style: AppTypography.brandTitleCompact.copyWith(
+                                color: context.appColors.textPrimary,
+                              ),
                             ),
                             const SizedBox(height: 12),
-                            const Text(
+                            Text(
                               '让方向，成为今天的行动。',
                               textAlign: TextAlign.center,
-                              style: AppTypography.readingBody,
+                              style: AppTypography.readingBody.copyWith(
+                                color: context.appColors.textPrimary,
+                              ),
                             ),
                           ],
                         ),

@@ -271,7 +271,7 @@ class _RecordEditorState extends State<RecordEditor> {
             Icon(
               image ? Icons.image_outlined : Icons.description_outlined,
               size: AppMetrics.iconMd,
-              color: AppColors.textSecondary,
+              color: context.appColors.textSecondary,
             ),
             const SizedBox(width: AppMetrics.spaceMd),
             Expanded(
@@ -348,7 +348,7 @@ class _RecordEditorState extends State<RecordEditor> {
                   ? '关联当前目标'
                   : '独立记录 · 可设置目标或节点');
     return Material(
-      color: enabled ? AppColors.surfaceMuted : AppColors.disabled,
+      color: enabled ? context.appColors.surfaceMuted : context.appColors.disabled,
       borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -379,8 +379,8 @@ class _RecordEditorState extends State<RecordEditor> {
                   Icons.link,
                   size: AppMetrics.iconMd,
                   color: enabled
-                      ? AppColors.textSecondary
-                      : AppColors.onDisabled,
+                      ? context.appColors.textSecondary
+                      : context.appColors.onDisabled,
                 ),
                 const SizedBox(width: AppMetrics.spaceMd),
                 Expanded(
@@ -390,16 +390,16 @@ class _RecordEditorState extends State<RecordEditor> {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: enabled
-                          ? AppColors.textPrimary
-                          : AppColors.onDisabled,
+                          ? context.appColors.textPrimary
+                          : context.appColors.onDisabled,
                     ),
                   ),
                 ),
                 if (canChangeOwnership)
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
                     size: AppMetrics.iconMd,
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
               ],
             ),
@@ -527,7 +527,7 @@ class _RecordEditorState extends State<RecordEditor> {
                           Container(
                             padding: const EdgeInsets.all(AppMetrics.spaceMd),
                             decoration: BoxDecoration(
-                              color: AppColors.errorSoft,
+                              color: context.appColors.errorSoft,
                               borderRadius: BorderRadius.circular(
                                 AppMetrics.radiusMd,
                               ),
@@ -535,7 +535,7 @@ class _RecordEditorState extends State<RecordEditor> {
                             child: Text(
                               _error!,
                               style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: AppColors.error),
+                                  ?.copyWith(color: context.appColors.error),
                             ),
                           ),
                         ],

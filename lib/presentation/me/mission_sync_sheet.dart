@@ -68,7 +68,7 @@ class _MissionSyncSheetState extends State<MissionSyncSheet> {
                   IconButton(
                     onPressed: _busy ? null : () => Navigator.pop(context),
                     tooltip: '关闭',
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close_rounded),
                   ),
                 ],
               ),

@@ -355,7 +355,7 @@ class _AssistantProviderEditPageState extends State<AssistantProviderEditPage> {
                   liveRegion: true,
                   child: Text(
                     _modelsError!,
-                    style: const TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.appColors.error),
                   ),
                 ),
               if (_models.isEmpty)
@@ -796,7 +796,7 @@ class _ModelEditSheetState extends State<_ModelEditSheet> {
                 liveRegion: true,
                 child: Text(
                   _error!,
-                  style: const TextStyle(color: AppColors.error),
+                  style: TextStyle(color: context.appColors.error),
                 ),
               ),
             const SizedBox(height: AppMetrics.spaceMd),

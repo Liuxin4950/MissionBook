@@ -73,7 +73,7 @@ class _AssistantModelChoicePickerState
                 child: Text(
                   group.first.provider.displayName,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                 ),
               ),
@@ -161,7 +161,7 @@ class _ModelPickerDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
     insetPadding: const EdgeInsets.all(AppMetrics.spaceLg),
-    backgroundColor: AppColors.card,
+    backgroundColor: context.appColors.card,
     clipBehavior: Clip.antiAlias,
     constraints: const BoxConstraints(maxWidth: 560, maxHeight: 560),
     child: CustomScrollView(
@@ -249,10 +249,10 @@ class _ModelChoiceRow extends StatelessWidget {
             ),
           ),
           if (selected)
-            const Icon(
+            Icon(
               Icons.check_rounded,
               size: AppMetrics.iconSm,
-              color: AppColors.primary,
+              color: context.appColors.primary,
             ),
         ],
       ),

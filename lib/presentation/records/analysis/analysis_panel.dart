@@ -187,7 +187,7 @@ class _AnalysisPanelState extends State<AnalysisPanel> {
                 if (_requestError != null)
                   Text(
                     _requestError!,
-                    style: TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.appColors.error),
                   ),
                 if (scope.analysis.preferencesError != null)
                   TextButton.icon(

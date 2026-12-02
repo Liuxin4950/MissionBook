@@ -133,7 +133,7 @@ class _AssistantOutlineEditorState extends State<AssistantOutlineEditor> {
             ),
           ),
         if (_error != null)
-          Text(_error!, style: TextStyle(color: AppColors.error)),
+          Text(_error!, style: TextStyle(color: context.appColors.error)),
         Wrap(
           alignment: WrapAlignment.end,
           spacing: AppMetrics.spaceSm,

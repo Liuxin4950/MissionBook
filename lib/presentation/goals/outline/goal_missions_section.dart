@@ -68,10 +68,10 @@ class GoalMissionsSectionState extends State<GoalMissionsSection> {
     key: Key('node-create-mission-${widget.node?.id ?? widget.goal.id}'),
     tooltip: '为“$title”新建任务',
     onPressed: _opening ? null : () => _open(),
-    icon: const Icon(
+    icon: Icon(
       Icons.add_rounded,
       size: AppMetrics.iconSm,
-      color: AppColors.primary,
+      color: context.appColors.primary,
     ),
   );
 
@@ -230,7 +230,7 @@ class GoalMissionsSectionState extends State<GoalMissionsSection> {
                     ? Icons.receipt_long_outlined
                     : Icons.radio_button_unchecked,
                 size: AppMetrics.iconSm,
-                color: completed ? AppColors.primary : AppColors.outline,
+                color: completed ? context.appColors.primary : context.appColors.outline,
               ),
         );
         return Padding(
@@ -334,7 +334,7 @@ class GoalMissionsSectionState extends State<GoalMissionsSection> {
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: AppMetrics.spaceXs,
                                   ),
-                                  foregroundColor: AppColors.textSecondary,
+                                  foregroundColor: context.appColors.textSecondary,
                                   textStyle: theme.textTheme.bodySmall,
                                 ),
                                 child: ExcludeSemantics(
@@ -390,7 +390,7 @@ class GoalMissionsSectionState extends State<GoalMissionsSection> {
                   child: Text(
                     '待补材料',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.primary,
+                      color: context.appColors.primary,
                     ),
                   ),
                 ),
@@ -481,11 +481,11 @@ class GoalMissionsSectionState extends State<GoalMissionsSection> {
       padding: const EdgeInsets.only(bottom: AppMetrics.spaceXs),
       child: Material(
         key: ValueKey('goal-task-${detail.mission.id}'),
-        color: emphasized ? AppColors.primarySoft : AppColors.surfaceMuted,
+        color: emphasized ? context.appColors.primarySoft : context.appColors.surfaceMuted,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
           side: BorderSide(
-            color: emphasized ? AppColors.primary : AppColors.hairline,
+            color: emphasized ? context.appColors.primary : context.appColors.hairline,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -527,7 +527,7 @@ class GoalMissionsSectionState extends State<GoalMissionsSection> {
                       ? Icons.history_rounded
                       : Icons.chevron_right_rounded,
                   size: AppMetrics.iconSm,
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                 ),
               ],
             ),

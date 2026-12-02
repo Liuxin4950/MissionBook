@@ -1463,7 +1463,7 @@ void main() {
       await tester.pumpAndSettle();
       final surface = tester.widget<Material>(target);
       // 悬停高亮沿用全局交互面约定：surfaceMuted；primarySoft 只表示选中。
-      expect(surface.color, AppColors.surfaceMuted);
+      expect(surface.color, AppColors.light.surfaceMuted);
       await capture(tester, 'launcher-motion-${size.width.toInt()}-$scale');
       await gesture.up();
       await tester.pumpAndSettle();

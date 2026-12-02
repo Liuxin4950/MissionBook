@@ -60,7 +60,7 @@ class _MessageBubble extends StatelessWidget {
                   ),
                   side: isUser || markdownSlice != null
                       ? BorderSide.none
-                      : const BorderSide(color: AppColors.hairline),
+                      : BorderSide(color: context.appColors.hairline),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

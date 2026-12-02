@@ -39,7 +39,7 @@ class AppDropdownFormField<T> extends StatelessWidget {
         decoration: decoration,
         style: style ?? theme.textTheme.bodyLarge,
         isExpanded: isExpanded,
-        dropdownColor: AppColors.card,
+        dropdownColor: context.appColors.card,
         elevation: 2,
         borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
         menuMaxHeight: 360,

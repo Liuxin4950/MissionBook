@@ -243,7 +243,7 @@ class _OnboardingPageState extends State<OnboardingPage>
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: context.appColors.background,
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -464,14 +464,16 @@ class _OnboardingPageState extends State<OnboardingPage>
                       Text(
                         _steps[i].title,
                         textAlign: wide ? TextAlign.left : TextAlign.center,
-                        style: AppTypography.pageTitle,
+                        style: AppTypography.pageTitle.copyWith(
+                          color: context.appColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         _steps[i].description,
                         textAlign: wide ? TextAlign.left : TextAlign.center,
                         style: text.bodyLarge?.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.appColors.textSecondary,
                           height: 1.6,
                         ),
                       ),
@@ -530,8 +532,8 @@ class _OnboardingPageState extends State<OnboardingPage>
                             height: 6,
                             decoration: BoxDecoration(
                               color: i == _page
-                                  ? AppColors.primary
-                                  : AppColors.hairline,
+                                  ? context.appColors.primary
+                                  : context.appColors.hairline,
                               borderRadius: BorderRadius.circular(
                                 AppMetrics.radiusPill,
                               ),
@@ -554,8 +556,8 @@ class _OnboardingPageState extends State<OnboardingPage>
                             onPressed: _saving ? null : () => _goTo(i),
                             style: TextButton.styleFrom(
                               foregroundColor: i == _page
-                                  ? AppColors.primary
-                                  : AppColors.textSecondary,
+                                  ? context.appColors.primary
+                                  : context.appColors.textSecondary,
                             ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -571,8 +573,8 @@ class _OnboardingPageState extends State<OnboardingPage>
                                   height: 3,
                                   decoration: BoxDecoration(
                                     color: i == _page
-                                        ? AppColors.primary
-                                        : AppColors.hairline,
+                                        ? context.appColors.primary
+                                        : context.appColors.hairline,
                                     borderRadius: BorderRadius.circular(
                                       AppMetrics.radiusXs,
                                     ),
@@ -592,7 +594,7 @@ class _OnboardingPageState extends State<OnboardingPage>
                     liveRegion: true,
                     child: Text(
                       error,
-                      style: const TextStyle(color: AppColors.error),
+                      style: TextStyle(color: context.appColors.error),
                     ),
                   ),
                 ),
@@ -624,12 +626,12 @@ class _OnboardingPageState extends State<OnboardingPage>
                       key: const Key('onboarding-next'),
                       onPressed: _saving ? null : _next,
                       child: _saving
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: AppColors.onPrimary,
+                                color: context.appColors.onPrimary,
                               ),
                             )
                           : Row(

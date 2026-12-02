@@ -299,7 +299,7 @@ class _GoalFormPageState extends State<GoalFormPage> {
                             liveRegion: true,
                             child: Text(
                               _error!,
-                              style: const TextStyle(color: AppColors.error),
+                              style: TextStyle(color: context.appColors.error),
                             ),
                           ),
                           TextButton(

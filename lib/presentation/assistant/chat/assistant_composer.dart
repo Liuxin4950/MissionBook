@@ -53,7 +53,7 @@ class _AssistantComposer {
           color: colors.surfaceContainerLow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
-            side: const BorderSide(color: AppColors.hairline),
+            side: BorderSide(color: context.appColors.hairline),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -231,7 +231,7 @@ class _AssistantComposer {
                     padding: const EdgeInsets.only(bottom: AppMetrics.spaceSm),
                     child: Text(
                       _page._voiceInputError!,
-                      style: const TextStyle(color: AppColors.error),
+                      style: TextStyle(color: context.appColors.error),
                     ),
                   ),
                 if (_page._recordingVoice)
@@ -282,7 +282,7 @@ class _AssistantComposer {
     minimumSize: const Size.square(AppMetrics.touchTargetMin),
     iconSize: AppMetrics.iconMd,
     foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-    disabledForegroundColor: AppColors.onDisabled,
+    disabledForegroundColor: context.appColors.onDisabled,
   );
 
   /// 输入区底部工具行：附件、麦克风、思考、上下文环与发送共用 48dp 触控槽并
@@ -410,15 +410,15 @@ class _AssistantComposer {
     final Color iconColor;
     if (canStop) {
       // 生成中：原位浅绿圆面配深绿停止图标，读屏仍只报“停止本轮”。
-      surfaceColor = AppColors.primarySoft;
-      iconColor = AppColors.primary;
+      surfaceColor = context.appColors.primarySoft;
+      iconColor = context.appColors.primary;
     } else if (canSend) {
-      surfaceColor = AppColors.primary;
-      iconColor = AppColors.onPrimary;
+      surfaceColor = context.appColors.primary;
+      iconColor = context.appColors.onPrimary;
     } else {
       // 空输入或不可发：浅中性底配次级文字色，不冒充可发送。
-      surfaceColor = AppColors.surfaceMuted;
-      iconColor = AppColors.textSecondary;
+      surfaceColor = context.appColors.surfaceMuted;
+      iconColor = context.appColors.textSecondary;
     }
     return SizedBox.square(
       dimension: AppMetrics.touchTargetMin,
@@ -449,7 +449,7 @@ class _AssistantComposer {
               backgroundColor: Colors.transparent,
               // 森林绿圆面上用主色内容色提供按压/焦点反馈；浅色状态沿用
               // 全局主题的浅绿反馈，不新增或覆盖全局 IconButton 主题。
-              overlayColor: canSend && !canStop ? AppColors.onPrimary : null,
+              overlayColor: canSend && !canStop ? context.appColors.onPrimary : null,
               shape: const CircleBorder(),
             ),
             icon: Icon(
@@ -470,10 +470,10 @@ class _AssistantComposer {
     final width = (128 * scale).clamp(0.0, available);
     final colors = Theme.of(context).colorScheme;
     return MenuAnchor(
-      style: const MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(AppColors.card),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(context.appColors.card),
         surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
-        shadowColor: WidgetStatePropertyAll(AppColors.shadow),
+        shadowColor: WidgetStatePropertyAll(context.appColors.shadow),
         elevation: WidgetStatePropertyAll(2),
         padding: WidgetStatePropertyAll(EdgeInsets.all(AppMetrics.spaceXs)),
         shape: WidgetStatePropertyAll(
@@ -529,7 +529,7 @@ class _AssistantComposer {
           foregroundColor: controller.reasoningEffort == ReasoningEffort.off
               ? colors.onSurfaceVariant
               : colors.primary,
-          disabledForegroundColor: AppColors.onDisabled,
+          disabledForegroundColor: context.appColors.onDisabled,
         ),
         icon: const Icon(
           Icons.lightbulb_outline_rounded,
@@ -621,7 +621,7 @@ class _AssistantComposer {
               color: ratio >= .9
                   ? colors.error
                   : ratio >= .75
-                  ? AppColors.warning
+                  ? context.appColors.warning
                   : colors.primary,
               semanticsValue: '${(ratio * 100).round()}%',
             ),

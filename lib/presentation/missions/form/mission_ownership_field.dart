@@ -109,10 +109,10 @@ class _MissionOwnershipFieldState extends State<MissionOwnershipField> {
                           children: [
                             for (var i = 0; i < names.length; i++) ...[
                               if (i > 0)
-                                const Icon(
+                                Icon(
                                   Icons.chevron_right,
                                   size: AppMetrics.iconSm,
-                                  color: AppColors.textSecondary,
+                                  color: context.appColors.textSecondary,
                                 ),
                               if (info != null && i == names.length - 1)
                                 Container(
@@ -121,7 +121,7 @@ class _MissionOwnershipFieldState extends State<MissionOwnershipField> {
                                     vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.accent,
+                                    color: context.appColors.accent,
                                     borderRadius: BorderRadius.circular(
                                       AppMetrics.radiusXl,
                                     ),
@@ -132,7 +132,7 @@ class _MissionOwnershipFieldState extends State<MissionOwnershipField> {
                                         .textTheme
                                         .titleSmall
                                         ?.copyWith(
-                                          color: AppColors.textPrimary,
+                                          color: context.appColors.onAccent,
                                         ),
                                   ),
                                 )
@@ -146,10 +146,10 @@ class _MissionOwnershipFieldState extends State<MissionOwnershipField> {
                         ),
                       ),
                       const SizedBox(width: AppMetrics.spaceSm),
-                      const Icon(
+                      Icon(
                         Icons.expand_more,
                         size: AppMetrics.iconMd,
-                        color: AppColors.primary,
+                        color: context.appColors.primary,
                       ),
                     ],
                   ),
@@ -163,7 +163,7 @@ class _MissionOwnershipFieldState extends State<MissionOwnershipField> {
                   '原归属目前不可用于新任务，请选择其他归属或独立任务',
                   style: Theme.of(
                     context,
-                  ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+                  ).textTheme.bodyMedium?.copyWith(color: context.appColors.error),
                 ),
               ),
           ],
@@ -382,14 +382,14 @@ class _OwnershipPickerState extends State<_OwnershipPicker> {
                                 option.goal
                                     ? Icons.flag_outlined
                                     : Icons.subdirectory_arrow_right,
-                                color: AppColors.primary,
+                                color: context.appColors.primary,
                               ),
                               title: Text(option.title),
                               subtitle: Text(option.path),
                               trailing: option.value == widget.value
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check,
-                                      color: AppColors.primary,
+                                      color: context.appColors.primary,
                                     )
                                   : null,
                               onTap: () => Navigator.pop(context, option.value),
@@ -413,11 +413,11 @@ class _OwnershipPickerState extends State<_OwnershipPicker> {
       horizontal: AppMetrics.spaceXl,
       vertical: AppMetrics.spaceXs,
     ),
-    leading: const Icon(Icons.task_alt, color: AppColors.primary),
+    leading: Icon(Icons.task_alt, color: context.appColors.primary),
     title: const Text('独立任务'),
     subtitle: const Text('不关联目标或节点'),
     trailing: widget.value.goalId == null
-        ? const Icon(Icons.check, color: AppColors.primary)
+        ? Icon(Icons.check, color: context.appColors.primary)
         : null,
     onTap: () => Navigator.pop(context, const MissionOwnership()),
   );

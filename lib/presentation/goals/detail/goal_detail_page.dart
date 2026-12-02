@@ -345,7 +345,7 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
                     Text(
                       '创建于 ${_date(goal.createdAt.toLocal())}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ),
                   ],

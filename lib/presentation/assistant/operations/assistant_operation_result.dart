@@ -37,10 +37,10 @@ class _Header extends StatelessWidget {
           status,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: switch (operation.status) {
-              AssistantOperationStatus.succeeded => AppColors.primary,
-              AssistantOperationStatus.failed => AppColors.error,
-              AssistantOperationStatus.unknown => AppColors.warning,
-              _ => AppColors.textSecondary,
+              AssistantOperationStatus.succeeded => context.appColors.primary,
+              AssistantOperationStatus.failed => context.appColors.error,
+              AssistantOperationStatus.unknown => context.appColors.warning,
+              _ => context.appColors.textSecondary,
             },
           ),
         ),
@@ -180,7 +180,7 @@ class _ResultDetails extends StatelessWidget {
                   .replaceFirst('Bad state: ', ''),
               style: Theme.of(
                 context,
-              ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+              ).textTheme.bodyMedium?.copyWith(color: context.appColors.error),
             ),
           ),
         if (references is List)
@@ -236,7 +236,7 @@ class _ResultDetails extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(AppMetrics.spaceMd),
         decoration: BoxDecoration(
-          color: AppColors.surfaceMuted,
+          color: context.appColors.surfaceMuted,
           borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
         ),
         child: _OperationRawData(

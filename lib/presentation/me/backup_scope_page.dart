@@ -88,7 +88,7 @@ class _BackupScopePageState extends State<BackupScopePage> {
                         Text(
                           '已勾选离线语音模型：备份包增加约 228 MiB，导出与恢复都会明显变慢；本机未安装时不会写入模型文件。',
                           style: text.bodyMedium?.copyWith(
-                            color: AppColors.warning,
+                            color: context.appColors.warning,
                           ),
                         ),
                       ],

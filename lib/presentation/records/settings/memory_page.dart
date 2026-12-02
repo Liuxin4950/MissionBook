@@ -365,7 +365,7 @@ class _MemoryPageState extends State<MemoryPage> {
                         if (_error != null)
                           Text(
                             _error!,
-                            style: TextStyle(color: AppColors.error),
+                            style: TextStyle(color: context.appColors.error),
                           ),
                       ],
                     ),
@@ -884,7 +884,7 @@ class _MemoryEditorState extends State<_MemoryEditor> {
                   ],
                 ),
                 if (_error != null)
-                  Text(_error!, style: TextStyle(color: AppColors.error)),
+                  Text(_error!, style: TextStyle(color: context.appColors.error)),
                 const SizedBox(height: AppMetrics.spaceLg),
                 FilledButton(
                   key: const Key('memory-save'),

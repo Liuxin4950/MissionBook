@@ -202,12 +202,12 @@ void main() {
     expect(tester.getSize(send), const Size(48, 48));
     expect(tester.getSize(sendSurface), const Size(36, 36));
     expect(tester.getCenter(sendSurface), tester.getCenter(send));
-    expect(surfaceColor(tester), AppColors.surfaceMuted);
+    expect(surfaceColor(tester), AppColors.light.surfaceMuted);
 
     final icon = sendIcon(tester);
     expect(icon.icon, Icons.arrow_upward_rounded);
     expect(icon.size, AppMetrics.iconMd);
-    expect(icon.color, AppColors.textSecondary);
+    expect(icon.color, AppColors.light.textSecondary);
 
     // 不可发：没有动作，读屏报告禁用按钮。
     expect(tester.widget<IconButton>(send).onPressed, isNull);
@@ -242,7 +242,7 @@ void main() {
     await tester.enterText(input, '   ');
     await tester.pump();
     expect(tester.widget<IconButton>(send).onPressed, isNull);
-    expect(surfaceColor(tester), AppColors.surfaceMuted);
+    expect(surfaceColor(tester), AppColors.light.surfaceMuted);
     expect(sendIcon(tester).icon, Icons.arrow_upward_rounded);
   });
 
@@ -252,7 +252,7 @@ void main() {
     await tester.enterText(input, '整理今天的安排');
     await tester.pump();
 
-    expect(surfaceColor(tester), AppColors.primary);
+    expect(surfaceColor(tester), AppColors.light.primary);
     final icon = sendIcon(tester);
     expect(icon.icon, Icons.arrow_upward_rounded);
     expect(icon.size, AppMetrics.iconMd);
@@ -298,11 +298,11 @@ void main() {
     await tester.pump();
     await pumpUntil(tester, () => assistant.isRunning);
 
-    expect(surfaceColor(tester), AppColors.primarySoft);
+    expect(surfaceColor(tester), AppColors.light.primarySoft);
     final icon = sendIcon(tester);
     expect(icon.icon, Icons.stop_rounded);
     expect(icon.size, AppMetrics.iconMd);
-    expect(icon.color, AppColors.primary);
+    expect(icon.color, AppColors.light.primary);
     expect(tester.getSize(sendSurface), const Size(36, 36));
     expect(tester.getSize(send), const Size(48, 48));
 
@@ -342,7 +342,7 @@ void main() {
       tester.getBottomRight(send).dx,
       greaterThan(tester.getBottomRight(attachment).dx),
     );
-    expect(surfaceColor(tester), AppColors.primary);
+    expect(surfaceColor(tester), AppColors.light.primary);
     expect(tester.widget<IconButton>(send).onPressed, isNotNull);
 
     await tester.tap(send);

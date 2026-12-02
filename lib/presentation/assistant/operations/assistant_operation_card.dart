@@ -128,8 +128,8 @@ class _AssistantOperationCardState extends State<AssistantOperationCard> {
           borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
           side: BorderSide(
             color: operation.status == AssistantOperationStatus.failed
-                ? AppColors.error
-                : AppColors.primary.withValues(alpha: .45),
+                ? context.appColors.error
+                : context.appColors.primary.withValues(alpha: .45),
           ),
         ),
         child: Padding(
@@ -229,7 +229,7 @@ class _AssistantOperationCardState extends State<AssistantOperationCard> {
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
-        side: const BorderSide(color: AppColors.hairline),
+        side: BorderSide(color: context.appColors.hairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: AppExpansionTile(
@@ -248,7 +248,7 @@ class _AssistantOperationCardState extends State<AssistantOperationCard> {
         leading: Icon(
           succeeded ? Icons.check_circle_outline : Icons.close_rounded,
           size: AppMetrics.iconSm,
-          color: succeeded ? AppColors.primary : AppColors.textSecondary,
+          color: succeeded ? context.appColors.primary : context.appColors.textSecondary,
         ),
         title: _Header(operation: operation, compact: true),
         children: [
@@ -459,7 +459,7 @@ class _AssistantOperationCardState extends State<AssistantOperationCard> {
                 child: Text(
                   row.$2,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appColors.textPrimary,
                   ),
                 ),
               ),

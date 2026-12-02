@@ -320,7 +320,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
+    backgroundColor: context.appColors.background,
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -379,7 +379,12 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('选择你想用到的功能', style: AppTypography.pageTitle),
+        Text(
+          '选择你想用到的功能',
+          style: AppTypography.pageTitle.copyWith(
+            color: context.appColors.textPrimary,
+          ),
+        ),
         const SizedBox(height: AppMetrics.spaceSm),
         Text(
           '只为你选中的功能申请权限。每一项都可以跳过，之后也能在设置里修改。',
@@ -455,7 +460,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
       value: selected,
       onChanged: _busy ? null : (_) => _toggleFeature(option.feature),
       controlAffinity: ListTileControlAffinity.trailing,
-      secondary: Icon(option.icon, color: AppColors.primary),
+      secondary: Icon(option.icon, color: context.appColors.primary),
       title: Text(option.title, style: AppTypography.dialogTitle),
       subtitle: Text(option.description, style: AppTypography.metadata),
       contentPadding: const EdgeInsets.symmetric(
@@ -484,11 +489,21 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
         children: [
           Text('第 $number / $count 项', style: AppTypography.metadata),
           const SizedBox(height: AppMetrics.spaceSm),
-          Text(copy.title, style: AppTypography.pageTitle),
+          Text(
+            copy.title,
+            style: AppTypography.pageTitle.copyWith(
+              color: context.appColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: AppMetrics.spaceSm),
-          Text(copy.description, style: AppTypography.readingBody),
+          Text(
+            copy.description,
+            style: AppTypography.readingBody.copyWith(
+              color: context.appColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: AppMetrics.spaceXxl),
-          Icon(copy.icon, size: 52, color: AppColors.primary),
+          Icon(copy.icon, size: 52, color: context.appColors.primary),
           const SizedBox(height: AppMetrics.spaceXxl),
           Text(
             '点按后会打开 Android 的授权界面。返回这里时会自动检查是否开启。',
@@ -537,13 +552,18 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(
+        Icon(
           Icons.fact_check_outlined,
           size: 48,
-          color: AppColors.primary,
+          color: context.appColors.primary,
         ),
         const SizedBox(height: AppMetrics.spaceMd),
-        const Text('权限设置结果', style: AppTypography.pageTitle),
+        Text(
+          '权限设置结果',
+          style: AppTypography.pageTitle.copyWith(
+            color: context.appColors.textPrimary,
+          ),
+        ),
         const SizedBox(height: AppMetrics.spaceSm),
         Text('之后可以在设置里调整这些功能。', style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: AppMetrics.spaceXxl),
@@ -587,7 +607,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
         !ready
             ? Icons.remove_circle_outline_rounded
             : Icons.check_circle_outline_rounded,
-        color: ready ? AppColors.primary : AppColors.textSecondary,
+        color: ready ? context.appColors.primary : context.appColors.textSecondary,
       ),
       title: Text(copy.title),
       subtitle: Text(
@@ -604,7 +624,7 @@ class _OnboardingPermissionStepState extends State<OnboardingPermissionStep>
     padding: const EdgeInsets.only(top: AppMetrics.spaceMd),
     child: Semantics(
       liveRegion: true,
-      child: Text(text, style: const TextStyle(color: AppColors.error)),
+      child: Text(text, style: TextStyle(color: context.appColors.error)),
     ),
   );
 }

@@ -319,9 +319,9 @@ class _GoalsPageState extends State<GoalsPage> with WidgetsBindingObserver {
                                 fixedSize: const Size(48, 48),
                                 shape: const CircleBorder(),
                               ),
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.add_rounded,
-                                color: AppColors.onPrimary,
+                                color: context.appColors.onPrimary,
                               ),
                             ),
                         ],
@@ -531,11 +531,11 @@ class _GoalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: AppColors.card,
+      color: context.appColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
         side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.hairline,
+          color: selected ? context.appColors.primary : context.appColors.hairline,
           width: selected ? AppMetrics.strokeFocus : AppMetrics.strokeThin,
         ),
       ),
@@ -561,7 +561,7 @@ class _GoalCard extends StatelessWidget {
                           Icon(
                             selected ? Icons.expand_less : Icons.expand_more,
                             size: AppMetrics.iconMd,
-                            color: AppColors.primary,
+                            color: context.appColors.primary,
                           ),
                           const SizedBox(width: AppMetrics.spaceSm),
                           Expanded(

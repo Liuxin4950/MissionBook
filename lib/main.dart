@@ -6,7 +6,7 @@ import 'data/local/app_database.dart';
 import 'data/notifications/today_widget_bridge.dart';
 import 'data/repositories/drift_mission_repository.dart';
 import 'planned_mission_background.dart';
-import 'presentation/assistant/desktop/windows_assistant_overlay.dart';
+import 'windows_overlay_bootstrap.dart';
 
 // 主入口：先安装诊断捕获，再装配应用。
 void main() => bootstrapMissionBook();

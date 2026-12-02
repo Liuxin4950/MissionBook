@@ -80,10 +80,10 @@ class _DataExportCardState extends State<DataExportCard> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.archive_outlined,
                     size: AppMetrics.iconMd,
-                    color: AppColors.primary,
+                    color: context.appColors.primary,
                   ),
                   const SizedBox(width: AppMetrics.spaceSm),
                   Expanded(child: Text('本地备份说明', style: text.titleMedium)),
@@ -127,7 +127,7 @@ class _DataExportCardState extends State<DataExportCard> {
         value,
         style: Theme.of(
           context,
-        ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        ).textTheme.bodyMedium?.copyWith(color: context.appColors.textSecondary),
       ),
     ],
   );
@@ -173,10 +173,10 @@ class _DataExportCardState extends State<DataExportCard> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.archive_outlined,
                         size: AppMetrics.iconMd,
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                       const SizedBox(width: AppMetrics.spaceMd),
                       Expanded(
@@ -193,7 +193,7 @@ class _DataExportCardState extends State<DataExportCard> {
                               icon: const Icon(Icons.info_outline_rounded),
                               iconSize: AppMetrics.iconSm,
                               style: IconButton.styleFrom(
-                                foregroundColor: AppColors.textSecondary,
+                                foregroundColor: context.appColors.textSecondary,
                                 minimumSize: const Size.square(
                                   AppMetrics.touchTargetMin,
                                 ),
@@ -236,8 +236,8 @@ class _DataExportCardState extends State<DataExportCard> {
                       key: const Key('backup-result'),
                       style: text.bodyMedium?.copyWith(
                         color: _backupFailed
-                            ? AppColors.error
-                            : AppColors.textSecondary,
+                            ? context.appColors.error
+                            : context.appColors.textSecondary,
                       ),
                     ),
                   ),

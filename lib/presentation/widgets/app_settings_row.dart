@@ -45,8 +45,8 @@ class AppSettingsRow extends StatelessWidget {
                   icon,
                   size: AppMetrics.iconMd,
                   color: enabled
-                      ? AppColors.textSecondary
-                      : AppColors.onDisabled,
+                      ? context.appColors.textSecondary
+                      : context.appColors.onDisabled,
                 ),
                 const SizedBox(width: AppMetrics.spaceMd),
                 Expanded(
@@ -60,8 +60,8 @@ class AppSettingsRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: text.titleSmall?.copyWith(
                           color: enabled
-                              ? AppColors.textPrimary
-                              : AppColors.onDisabled,
+                              ? context.appColors.textPrimary
+                              : context.appColors.onDisabled,
                         ),
                       ),
                       if (subtitle != null) ...[
@@ -72,8 +72,8 @@ class AppSettingsRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: text.bodyMedium?.copyWith(
                             color: enabled
-                                ? AppColors.textSecondary
-                                : AppColors.onDisabled,
+                                ? context.appColors.textSecondary
+                                : context.appColors.onDisabled,
                           ),
                         ),
                       ],
@@ -84,10 +84,10 @@ class AppSettingsRow extends StatelessWidget {
                   const SizedBox(width: AppMetrics.spaceSm),
                   trailing!,
                 ] else if (active)
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
                     size: AppMetrics.iconMd,
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
               ],
             ),

@@ -354,7 +354,7 @@ class FormalEvidenceSectionState extends State<FormalEvidenceSection>
       margin: const EdgeInsets.only(top: AppMetrics.spaceMd),
       padding: const EdgeInsets.all(AppMetrics.spaceMd),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: context.appColors.background,
         borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
       ),
       child: Column(
@@ -516,10 +516,10 @@ class FormalEvidenceSectionState extends State<FormalEvidenceSection>
       },
       child: Material(
         key: Key('evidence-section-${_detail.mission.id}'),
-        color: widget.compact ? AppColors.background : AppColors.card,
+        color: widget.compact ? context.appColors.background : context.appColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
-          side: const BorderSide(color: AppColors.hairline),
+          side: BorderSide(color: context.appColors.hairline),
         ),
         child: Padding(
           padding: EdgeInsets.all(AppMetrics.spaceMd),
@@ -546,7 +546,7 @@ class FormalEvidenceSectionState extends State<FormalEvidenceSection>
               if (_attachmentError != null) ...[
                 Text(
                   _attachmentError!,
-                  style: TextStyle(color: AppColors.error),
+                  style: TextStyle(color: context.appColors.error),
                 ),
                 TextButton(
                   onPressed: _prepareAttachments,
@@ -623,7 +623,7 @@ class FormalEvidenceSectionState extends State<FormalEvidenceSection>
                   ],
                 ),
               if (_error != null) ...[
-                Text(_error!, style: TextStyle(color: AppColors.error)),
+                Text(_error!, style: TextStyle(color: context.appColors.error)),
                 TextButton(
                   onPressed: _busy ? null : _readLatest,
                   child: const Text('读取最新材料'),

@@ -39,7 +39,7 @@ class GoalNodeEditor extends StatefulWidget {
       isDismissible: false, // 离开统一经过下面的关闭入口，以保留未保存内容提示。
       enableDrag: false,
       constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
-      backgroundColor: AppColors.background,
+      backgroundColor: context.appColors.background,
       builder: (_) => GoalNodeEditor(
         service: service,
         goalId: goalId,
@@ -225,7 +225,7 @@ class _GoalNodeEditorState extends State<GoalNodeEditor> {
                 Text(
                   '${editing ? '所属位置' : '添加到'} · ${widget.contextTitle}',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: AppMetrics.sectionGap),
@@ -257,7 +257,7 @@ class _GoalNodeEditorState extends State<GoalNodeEditor> {
                     liveRegion: true,
                     child: Text(
                       _error!,
-                      style: const TextStyle(color: AppColors.error),
+                      style: TextStyle(color: context.appColors.error),
                     ),
                   ),
                   if (_locked)

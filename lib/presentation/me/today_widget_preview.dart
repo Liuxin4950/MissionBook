@@ -65,7 +65,7 @@ class TodayWidgetPreviewPane extends StatelessWidget {
           key: const Key('today-widget-preview-frame'),
           padding: const EdgeInsets.all(AppMetrics.spaceMd),
           decoration: BoxDecoration(
-            color: AppColors.surfaceMuted,
+            color: context.appColors.surfaceMuted,
             borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
           ),
           child: _previewBody(context),
@@ -80,7 +80,7 @@ class TodayWidgetPreviewPane extends StatelessWidget {
                 '示例数据',
                 key: const Key('today-widget-preview-sample-label'),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                 ),
               ),
               Text(
@@ -98,7 +98,7 @@ class TodayWidgetPreviewPane extends StatelessWidget {
                   },
                   key: const Key('today-widget-preview-overflow'),
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.warning,
+                    color: context.appColors.warning,
                   ),
                 ),
             ],
@@ -108,7 +108,7 @@ class TodayWidgetPreviewPane extends StatelessWidget {
         Text(
           '预览使用与桌面相同的排版计划，实际 Launcher 裁边可能有细微差异。',
           style: theme.textTheme.bodySmall?.copyWith(
-            color: AppColors.textSecondary,
+            color: context.appColors.textSecondary,
           ),
         ),
       ],

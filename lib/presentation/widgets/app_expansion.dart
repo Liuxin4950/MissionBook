@@ -143,7 +143,7 @@ class _AppExpansionTileState extends State<AppExpansionTile> {
                                 Icons.expand_more,
                                 size: AppMetrics.iconLg,
                                 color:
-                                    widget.iconColor ?? AppColors.textSecondary,
+                                    widget.iconColor ?? context.appColors.textSecondary,
                               ),
                             ),
                       ],

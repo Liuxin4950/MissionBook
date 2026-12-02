@@ -12,7 +12,7 @@ class AppInteractiveSurface extends StatefulWidget {
     this.selected = false,
     this.enabled = true,
     this.baseColor = Colors.transparent,
-    this.selectedColor = AppColors.primarySoft,
+    this.selectedColor,
     this.padding = const EdgeInsets.symmetric(
       horizontal: AppMetrics.spaceMd,
       vertical: AppMetrics.spaceSm,
@@ -29,7 +29,8 @@ class AppInteractiveSurface extends StatefulWidget {
   final Color baseColor;
 
   /// 可让外层动画绘制选中底色，同时保留本组件的悬停与聚焦反馈。
-  final Color selectedColor;
+  /// 为空时使用当前主题的品牌浅底。
+  final Color? selectedColor;
   final EdgeInsetsGeometry padding;
   final double minHeight;
   final double borderRadius;
@@ -57,12 +58,12 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
   Widget build(BuildContext context) {
     final highlighted = widget.enabled && (_hovered || _focused);
     final background = highlighted
-        ? AppColors.surfaceMuted
+        ? context.appColors.surfaceMuted
         : widget.selected
-        ? widget.selectedColor
+        ? widget.selectedColor ?? context.appColors.primarySoft
         : widget.baseColor;
     final border = _focused && widget.enabled
-        ? AppColors.primary
+        ? context.appColors.primary
         : Colors.transparent;
 
     return Semantics(

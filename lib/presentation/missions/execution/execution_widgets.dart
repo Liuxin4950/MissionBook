@@ -30,7 +30,7 @@ class _ExecutionPauseDialogState extends State<ExecutionPauseDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
-    backgroundColor: AppColors.card,
+    backgroundColor: context.appColors.card,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
     insetPadding: const EdgeInsets.all(AppMetrics.spaceXxl),
@@ -159,7 +159,11 @@ class ExecutionFocusRing extends StatelessWidget {
             height: size,
             child: CustomPaint(
               key: const Key('execution-ring'),
-              painter: _FocusPainter(progress),
+              painter: _FocusPainter(
+                progress,
+                context.appColors.hairline,
+                context.appColors.primary,
+              ),
               child: Center(
                 child: SizedBox(
                   width: size * .72,
@@ -213,8 +217,10 @@ class ExecutionFocusRing extends StatelessWidget {
 }
 
 class _FocusPainter extends CustomPainter {
-  const _FocusPainter(this.progress);
+  const _FocusPainter(this.progress, this.hairline, this.primary);
   final double progress;
+  final Color hairline;
+  final Color primary;
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -223,18 +229,20 @@ class _FocusPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6
       ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(center, radius, paint..color = AppColors.hairline);
+    canvas.drawCircle(center, radius, paint..color = hairline);
     if (progress <= 0) return;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
       -math.pi / 2,
       math.pi * 2 * progress,
       false,
-      paint..color = AppColors.primary,
+      paint..color = primary,
     );
   }
 
   @override
   bool shouldRepaint(_FocusPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.hairline != hairline ||
+      oldDelegate.primary != primary;
 }

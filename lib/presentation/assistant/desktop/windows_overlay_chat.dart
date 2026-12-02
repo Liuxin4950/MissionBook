@@ -18,10 +18,10 @@ class _WindowsOverlayChat extends StatelessWidget {
     final title = _text(state, 'title');
     final name = _text(state, 'name');
     return Material(
-      color: AppColors.card,
+      color: context.appColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
-        side: const BorderSide(color: AppColors.hairline),
+        side: BorderSide(color: context.appColors.hairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -40,7 +40,7 @@ class _WindowsOverlayChat extends StatelessWidget {
                     if (!narrow) ...[
                       CircleAvatar(
                         radius: 11,
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: context.appColors.primary,
                         child: host._avatar(22),
                       ),
                       const SizedBox(width: AppMetrics.spaceSm),
@@ -50,7 +50,9 @@ class _WindowsOverlayChat extends StatelessWidget {
                         title.isEmpty || title == '新会话'
                             ? (name.isEmpty ? '书祺' : name)
                             : title,
-                        style: AppTypography.sectionTitle,
+                        style: AppTypography.sectionTitle.copyWith(
+                          color: context.appColors.textPrimary,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -173,7 +175,9 @@ class _WindowsOverlayChat extends StatelessWidget {
           liveRegion: true,
           child: Text(
             error,
-            style: AppTypography.metadata.copyWith(color: AppColors.error),
+            style: AppTypography.metadata.copyWith(
+              color: context.appColors.error,
+            ),
           ),
         ),
     ];
@@ -257,7 +261,9 @@ class _WindowsOverlayChat extends StatelessWidget {
         horizontal: AppMetrics.spaceMd,
       ),
       decoration: BoxDecoration(
-        color: isUser ? AppColors.primarySoft : AppColors.background,
+        color: isUser
+            ? host.context.appColors.primarySoft
+            : host.context.appColors.background,
         borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
       ),
       child: Column(
@@ -266,7 +272,12 @@ class _WindowsOverlayChat extends StatelessWidget {
         children: [
           if (text.isNotEmpty)
             if (isUser)
-              Text(text, style: AppTypography.itemTitle)
+              Text(
+                text,
+                style: AppTypography.itemTitle.copyWith(
+                  color: host.context.appColors.textPrimary,
+                ),
+              )
             else
               AssistantMarkdown(
                 text: text,
@@ -288,8 +299,8 @@ class _WindowsOverlayChat extends StatelessWidget {
     final mission = _text(item, 'missionId');
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.background,
-        border: Border.all(color: AppColors.hairline),
+        color: host.context.appColors.background,
+        border: Border.all(color: host.context.appColors.hairline),
         borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
       ),
       child: Padding(
@@ -302,7 +313,12 @@ class _WindowsOverlayChat extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(_text(item, 'label'), style: AppTypography.itemTitle),
+            Text(
+              _text(item, 'label'),
+              style: AppTypography.itemTitle.copyWith(
+                color: host.context.appColors.textPrimary,
+              ),
+            ),
             if (preview.isNotEmpty)
               Text(preview, style: AppTypography.metadata),
             if (detail.isNotEmpty) Text(detail, style: AppTypography.metadata),
@@ -391,7 +407,9 @@ class _WindowsOverlayChat extends StatelessWidget {
           Expanded(
             child: Text(
               _text(preview.item, 'name'),
-              style: AppTypography.itemTitle,
+              style: AppTypography.itemTitle.copyWith(
+                color: host.context.appColors.textPrimary,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -454,7 +472,9 @@ class _WindowsOverlayChat extends StatelessWidget {
           if (voice['error'] case final String error)
             Text(
               error,
-              style: AppTypography.metadata.copyWith(color: AppColors.error),
+              style: AppTypography.metadata.copyWith(
+                color: host.context.appColors.error,
+              ),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             )
@@ -593,12 +613,16 @@ class _WindowsOverlayChat extends StatelessWidget {
                   textInputAction: TextInputAction.newline,
                   readOnly: !ready || host._working,
                   inputFormatters: [LengthLimitingTextInputFormatter(16000)],
-                  style: AppTypography.itemTitle,
+                  style: AppTypography.itemTitle.copyWith(
+                    color: context.appColors.textPrimary,
+                  ),
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: '问书祺…',
-                    hintStyle: AppTypography.metadata,
-                    fillColor: AppColors.surfaceMuted,
+                    hintStyle: AppTypography.metadata.copyWith(
+                      color: context.appColors.textSecondary,
+                    ),
+                    fillColor: context.appColors.surfaceMuted,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: AppMetrics.spaceMd,
                       vertical: AppMetrics.spaceSm,
@@ -649,15 +673,15 @@ class _WindowsOverlayChat extends StatelessWidget {
                   child: Container(
                     width: _toolbarVisualSize,
                     height: _toolbarVisualSize,
-                    decoration: const BoxDecoration(
-                      color: AppColors.surfaceMuted,
+                    decoration: BoxDecoration(
+                      color: host.context.appColors.surfaceMuted,
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
                     child: Icon(
                       icon,
                       size: AppMetrics.iconSm,
-                      color: AppColors.textPrimary,
+                      color: host.context.appColors.textPrimary,
                     ),
                   ),
                 ),
@@ -691,8 +715,8 @@ class _WindowsOverlayChat extends StatelessWidget {
                 height: _toolbarVisualSize,
                 decoration: BoxDecoration(
                   color: action == null
-                      ? AppColors.disabled
-                      : AppColors.primary,
+                      ? host.context.appColors.disabled
+                      : host.context.appColors.primary,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
@@ -700,8 +724,8 @@ class _WindowsOverlayChat extends StatelessWidget {
                   icon,
                   size: AppMetrics.iconSm,
                   color: action == null
-                      ? AppColors.onDisabled
-                      : AppColors.onPrimary,
+                      ? host.context.appColors.onDisabled
+                      : host.context.appColors.onPrimary,
                 ),
               ),
             ),

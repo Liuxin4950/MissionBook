@@ -234,7 +234,7 @@ void main() {
         matching: find.byType(Icon),
       ),
     );
-    expect(shutterIcon.color, AppColors.onPrimary);
+    expect(shutterIcon.color, AppColors.light.onPrimary);
     await tester.tap(find.byKey(const Key('evidence-camera-shoot')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('重试保存照片'), findsOneWidget);

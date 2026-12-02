@@ -199,7 +199,7 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                 size: AppMetrics.iconSm,
               ),
               label: const Text('查看时间冲突'),
-              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              style: TextButton.styleFrom(foregroundColor: context.appColors.error),
               onPressed: () => showTimetableConflicts(
                 context,
                 days: [
@@ -382,7 +382,7 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                                       decoration: BoxDecoration(
                                         color:
                                             DateUtils.isSameDay(day.date, now)
-                                            ? AppColors.primary
+                                            ? context.appColors.primary
                                             : Colors.transparent,
                                         borderRadius: BorderRadius.circular(
                                           AppMetrics.radiusSm,
@@ -413,7 +413,7 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                                                   day.date,
                                                   now,
                                                 )
-                                                ? AppColors.onPrimary
+                                                ? context.appColors.onPrimary
                                                 : null,
                                           ),
                                         ),
@@ -441,7 +441,7 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                         width: dayWidth,
                         height: height,
                         child: ColoredBox(
-                          color: AppColors.primarySoft.withValues(alpha: .45),
+                          color: context.appColors.primarySoft.withValues(alpha: .45),
                         ),
                       ),
                     for (var index = 0; index <= 7; index++)
@@ -450,7 +450,7 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                         top: chartTop,
                         width: 1,
                         height: height,
-                        child: const ColoredBox(color: AppColors.hairline),
+                        child: ColoredBox(color: context.appColors.hairline),
                       ),
                     for (final minute in ticks) ...[
                       Positioned(
@@ -508,8 +508,10 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                         top: chartTop + (nowMinute - start) * pixelsPerMinute,
                         width: dayWidth,
                         height: 2,
-                        child: const IgnorePointer(
-                          child: ColoredBox(color: AppColors.primary),
+                        child: IgnorePointer(
+                          child: ColoredBox(
+                            color: context.appColors.primary,
+                          ),
                         ),
                       ),
                   ],
@@ -522,17 +524,32 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
     );
   }
 
-  ({Color surface, Color accent}) _plannedPalette(String title) {
+  ({Color surface, Color accent}) _plannedPalette(
+    BuildContext context,
+    String title,
+  ) {
     // 不使用运行时 hashCode；相同名称跨会话、跨周和跨平台都取得同一配色。
     var hash = 0;
     for (final rune in title.trim().runes) {
       hash = (hash * 31 + rune) & 0x7fffffff;
     }
-    const colors = [
-      (surface: AppColors.scheduleMint, accent: AppColors.primary),
-      (surface: AppColors.scheduleBlue, accent: AppColors.scheduleBlueAccent),
-      (surface: AppColors.scheduleLilac, accent: AppColors.scheduleLilacAccent),
-      (surface: AppColors.scheduleOlive, accent: AppColors.scheduleOliveAccent),
+    final colors = [
+      (
+        surface: context.appColors.scheduleMint,
+        accent: context.appColors.primary,
+      ),
+      (
+        surface: context.appColors.scheduleBlue,
+        accent: context.appColors.scheduleBlueAccent,
+      ),
+      (
+        surface: context.appColors.scheduleLilac,
+        accent: context.appColors.scheduleLilacAccent,
+      ),
+      (
+        surface: context.appColors.scheduleOlive,
+        accent: context.appColors.scheduleOliveAccent,
+      ),
     ];
     return colors[hash % colors.length];
   }
@@ -546,7 +563,7 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
     final first = block.slots.first;
     final multiple = block.slots.length > 1;
     final actual = block.slots.every((slot) => slot.actual);
-    final palette = _plannedPalette(first.detail.mission.title);
+    final palette = _plannedPalette(context, first.detail.mission.title);
     final title = multiple
         ? '${block.slots.length}项安排'
         : first.detail.mission.title;
@@ -570,9 +587,9 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
         message: label,
         child: Material(
           color: actual
-              ? AppColors.warningSoft
+              ? context.appColors.warningSoft
               : multiple
-              ? AppColors.surfaceMuted
+              ? context.appColors.surfaceMuted
               : palette.surface,
           borderRadius: BorderRadius.circular(AppMetrics.radiusXs),
           clipBehavior: Clip.antiAlias,
@@ -585,11 +602,11 @@ class _MissionWeekTimetableState extends State<MissionWeekTimetable>
                   left: BorderSide(
                     width: 2,
                     color: block.hasConflict
-                        ? AppColors.error
+                        ? context.appColors.error
                         : actual
-                        ? AppColors.warning
+                        ? context.appColors.warning
                         : multiple
-                        ? AppColors.primary
+                        ? context.appColors.primary
                         : palette.accent,
                   ),
                 ),

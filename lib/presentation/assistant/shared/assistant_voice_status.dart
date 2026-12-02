@@ -38,7 +38,7 @@ class AssistantVoiceStatus extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: voice.error == null
-              ? AppColors.primarySoft
+              ? context.appColors.primarySoft
               : Theme.of(context).colorScheme.errorContainer,
           borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
         ),
@@ -59,8 +59,8 @@ class AssistantVoiceStatus extends StatelessWidget {
                     : Icons.check_circle_outline,
                 size: AppMetrics.iconMd,
                 color: voice.error == null
-                    ? AppColors.primary
-                    : AppColors.error,
+                    ? context.appColors.primary
+                    : context.appColors.error,
               ),
             const SizedBox(width: AppMetrics.spaceSm),
             Expanded(

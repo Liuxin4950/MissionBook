@@ -510,7 +510,7 @@ void main() {
     );
     expect(
       (currentSurface.decoration! as BoxDecoration).color,
-      AppColors.accentSoft,
+      AppColors.light.accentSoft,
     );
     expect(
       (laterSurface.decoration! as BoxDecoration).color,

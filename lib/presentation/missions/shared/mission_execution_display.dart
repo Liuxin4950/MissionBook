@@ -64,13 +64,17 @@ class MissionHeading extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: detail.phase == MissionPhase.running
-            ? AppColors.accent
-            : AppColors.primarySoft,
+            ? context.appColors.accent
+            : context.appColors.primarySoft,
         borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
       ),
       child: Text(
         phaseLabel(detail.phase, schedule: detail.schedule),
-        style: Theme.of(context).textTheme.titleSmall,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          color: detail.phase == MissionPhase.running
+              ? context.appColors.onAccent
+              : context.appColors.textPrimary,
+        ),
       ),
     );
     // 标题先占自然宽度；放不下阶段徽标时徽标换到下一行，避免只剩一个字被挤到第二行。
@@ -91,7 +95,7 @@ class MissionHeading extends StatelessWidget {
           key: const Key('mission-ownership-path'),
           style: Theme.of(
             context,
-          ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+          ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
         ),
         const SizedBox(height: AppMetrics.spaceSm),
         heading,
@@ -195,7 +199,7 @@ class MissionActionFeedback extends StatelessWidget {
           liveRegion: true,
           child: Text(
             controller.error!,
-            style: TextStyle(color: AppColors.error),
+            style: TextStyle(color: context.appColors.error),
           ),
         ),
         Wrap(
@@ -255,7 +259,7 @@ class MissionEventTimeline extends StatelessWidget {
                 ExecutionEventType.extend => Icons.more_time,
                 ExecutionEventType.end => Icons.stop_circle_outlined,
                 ExecutionEventType.stop => Icons.timer_off_outlined,
-              }, color: AppColors.primary),
+              }, color: context.appColors.primary),
               const SizedBox(width: AppMetrics.spaceLg),
               Expanded(
                 child: Column(

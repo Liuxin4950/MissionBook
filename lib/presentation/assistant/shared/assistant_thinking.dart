@@ -77,7 +77,7 @@ class _AssistantThinkingState extends State<AssistantThinking> {
                 Text(
                   widget.streaming ? '正在思考' : '思考',
                   style: text.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                 ),
                 const SizedBox(width: AppMetrics.spaceSm),
@@ -237,8 +237,8 @@ class _AssistantProcessState extends State<AssistantProcess> {
         if (_expanded && widget.children.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(top: AppMetrics.spaceSm),
-            decoration: const BoxDecoration(
-              border: Border(left: BorderSide(color: AppColors.hairline)),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: context.appColors.hairline)),
             ),
             padding: const EdgeInsets.only(left: AppMetrics.spaceSm),
             child: body,

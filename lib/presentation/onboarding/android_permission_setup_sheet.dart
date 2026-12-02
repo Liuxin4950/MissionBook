@@ -141,7 +141,7 @@ class _AndroidPermissionSetupSheetState
     final overlayEnabled = snapshot?.overlayEnabled == true;
     final usageEnabled = snapshot?.usageEnabled == true;
     return Material(
-      color: AppColors.background,
+      color: context.appColors.background,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.82,
@@ -161,7 +161,7 @@ class _AndroidPermissionSetupSheetState
               Text(
                 '按需开启。通知和悬浮球可单独使用，应用感知只读取当前前台应用名称和估算时长。',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.appColors.textSecondary,
                 ),
               ),
               const SizedBox(height: AppMetrics.spaceMd),
@@ -312,7 +312,7 @@ class _PermissionItem extends StatelessWidget {
     ),
     child: Row(
       children: [
-        Icon(icon, color: AppColors.primary),
+        Icon(icon, color: context.appColors.primary),
         const SizedBox(width: AppMetrics.spaceSm),
         Expanded(
           child: Column(
@@ -323,7 +323,7 @@ class _PermissionItem extends StatelessWidget {
                 status,
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
               ),
             ],
           ),

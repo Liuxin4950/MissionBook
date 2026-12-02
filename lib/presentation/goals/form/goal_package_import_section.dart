@@ -404,8 +404,8 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
                                 ? 1
                                 : 0) ==
                             index
-                        ? AppColors.primarySoft
-                        : AppColors.surfaceMuted,
+                        ? context.appColors.primarySoft
+                        : context.appColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
                   ),
                   child: Text(
@@ -418,8 +418,8 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
                                   ? 1
                                   : 0) ==
                               index
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
+                          ? context.appColors.primary
+                          : context.appColors.textSecondary,
                     ),
                   ),
                 ),
@@ -562,7 +562,7 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
                 child: Container(
                   padding: const EdgeInsets.all(AppMetrics.spaceLg),
                   decoration: BoxDecoration(
-                    color: AppColors.errorSoft,
+                    color: context.appColors.errorSoft,
                     borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
                   ),
                   child: Column(
@@ -571,7 +571,7 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
                       Text(
                         '导入尚未完成',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: AppColors.error,
+                          color: context.appColors.error,
                         ),
                       ),
                       const SizedBox(height: AppMetrics.spaceSm),
@@ -651,7 +651,7 @@ class GoalPackageImportSectionState extends State<GoalPackageImportSection> {
                 liveRegion: true,
                 child: Text(
                   _reviewError!,
-                  style: TextStyle(color: AppColors.error),
+                  style: TextStyle(color: context.appColors.error),
                 ),
               ),
             const SizedBox(height: AppMetrics.spaceXl),

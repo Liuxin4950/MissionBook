@@ -72,7 +72,7 @@ class _AssistantContextSheet extends StatelessWidget {
                                   color: ratio >= .9
                                       ? colors.error
                                       : ratio >= .75
-                                      ? AppColors.warning
+                                      ? context.appColors.warning
                                       : colors.primary,
                                   semanticsLabel: '当前输入预算占用',
                                   semanticsValue:

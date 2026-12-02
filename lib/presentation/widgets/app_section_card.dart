@@ -31,7 +31,13 @@ class AppSectionCard extends StatelessWidget {
     borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
     clipBehavior: Clip.antiAlias,
     child: Ink(
-      decoration: BoxDecoration(image: paperBackground ? paperTexture : null),
+      // 纸纹是浅色专属材质，深色主题保持纯色卡片，避免浅色纹理发亮。
+      decoration: BoxDecoration(
+        image:
+            paperBackground && Theme.of(context).brightness == Brightness.light
+            ? paperTexture
+            : null,
+      ),
       child: Padding(padding: padding, child: child),
     ),
   );

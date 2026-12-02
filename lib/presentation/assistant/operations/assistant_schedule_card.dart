@@ -112,8 +112,8 @@ class AssistantScheduleCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
         border: Border.all(
           color: failed
-              ? AppColors.error
-              : AppColors.primary.withValues(alpha: .3),
+              ? context.appColors.error
+              : context.appColors.primary.withValues(alpha: .3),
         ),
       ),
       child: Column(
@@ -122,11 +122,11 @@ class AssistantScheduleCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 2, right: AppMetrics.spaceMd),
                 child: Icon(
                   Icons.event_note_outlined,
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                 ),
               ),
               Expanded(
@@ -153,13 +153,13 @@ class AssistantScheduleCard extends StatelessWidget {
                   vertical: AppMetrics.spaceXs,
                 ),
                 decoration: BoxDecoration(
-                  color: failed ? AppColors.errorSoft : AppColors.primarySoft,
+                  color: failed ? context.appColors.errorSoft : context.appColors.primarySoft,
                   borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
                 ),
                 child: Text(
                   status,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: failed ? AppColors.error : AppColors.primary,
+                    color: failed ? context.appColors.error : context.appColors.primary,
                   ),
                 ),
               ),
@@ -190,15 +190,15 @@ class AssistantScheduleCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '存在时间冲突，本次没有保存任何任务。',
-                    style: TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.appColors.error),
                   ),
                   for (final issue in result!['issues'] as List)
                     if (issue is Map)
                       Text(
                         '${issue['itemId']}：${issue['message']}',
-                        style: const TextStyle(color: AppColors.error),
+                        style: TextStyle(color: context.appColors.error),
                       ),
                   if (result['page'] is Map &&
                       (result['page'] as Map)['complete'] == false)
@@ -212,7 +212,7 @@ class AssistantScheduleCard extends StatelessWidget {
               child: Text(
                 operation.planPreviewError ??
                     '${result?['message'] ?? operation.output ?? '计划未保存，请重新检查'}',
-                style: const TextStyle(color: AppColors.error),
+                style: TextStyle(color: context.appColors.error),
               ),
             ),
           if (operation.planPreviewError != null && _waiting)
@@ -324,7 +324,7 @@ class AssistantScheduleCard extends StatelessWidget {
       _timeLabel(item),
       style: Theme.of(
         context,
-      ).textTheme.bodyMedium?.copyWith(color: AppColors.primary),
+      ).textTheme.bodyMedium?.copyWith(color: context.appColors.primary),
     );
     final location = isNew
         ? item['location'] as String?
@@ -355,8 +355,8 @@ class AssistantScheduleCard extends StatelessWidget {
         color: Theme.of(context).colorScheme.surface,
         border: Border.all(
           color: messages.isEmpty
-              ? AppColors.hairline
-              : AppColors.warning.withValues(alpha: .4),
+              ? context.appColors.hairline
+              : context.appColors.warning.withValues(alpha: .4),
         ),
         borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
       ),
@@ -380,7 +380,7 @@ class AssistantScheduleCard extends StatelessWidget {
                     isNew ? '新建' : '改期',
                     style: Theme.of(
                       context,
-                    ).textTheme.labelSmall?.copyWith(color: AppColors.primary),
+                    ).textTheme.labelSmall?.copyWith(color: context.appColors.primary),
                   ),
                   if (_waiting) ...[
                     const SizedBox(width: AppMetrics.spaceXs),
@@ -450,7 +450,7 @@ class AssistantScheduleCard extends StatelessWidget {
                 '原安排：${before.schedule.scheduledDate} · ${oldLocal == null ? '自选时间' : '${_two(oldLocal.hour)}:${_two(oldLocal.minute)}'} · ${before.schedule.plannedDurationMinutes} 分钟',
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
               ),
             ),
           if (item['steps'] is List && (item['steps'] as List).isNotEmpty)
@@ -491,14 +491,14 @@ class AssistantScheduleCard extends StatelessWidget {
                 margin: const EdgeInsets.only(top: AppMetrics.spaceSm),
                 padding: const EdgeInsets.all(AppMetrics.spaceSm),
                 decoration: BoxDecoration(
-                  color: AppColors.warningSoft,
+                  color: context.appColors.warningSoft,
                   borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
                 ),
                 child: Text(
                   conflict.message,
                   style: Theme.of(
                     context,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.warning),
+                  ).textTheme.bodySmall?.copyWith(color: context.appColors.warning),
                 ),
               ),
           if (saved[id]?['missionId'] is String)
@@ -747,7 +747,7 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
                   padding: const EdgeInsets.only(top: AppMetrics.spaceMd),
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.appColors.error),
                   ),
                 ),
               const SizedBox(height: AppMetrics.spaceXl),

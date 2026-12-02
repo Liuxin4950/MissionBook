@@ -478,7 +478,7 @@ class _ExecutionReportFormState extends State<_ExecutionReportForm> {
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: AppColors.hairline),
+                Divider(height: 1, color: context.appColors.hairline),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppMetrics.spaceXxl,
@@ -496,7 +496,7 @@ class _ExecutionReportFormState extends State<_ExecutionReportForm> {
                           ),
                           child: Text(
                             _error!,
-                            style: TextStyle(color: AppColors.error),
+                            style: TextStyle(color: context.appColors.error),
                           ),
                         ),
                       FilledButton(

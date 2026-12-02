@@ -30,10 +30,10 @@ class AppSelectionOption extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: !enabled
-                    ? AppColors.onDisabled
+                    ? context.appColors.onDisabled
                     : selected
-                    ? AppColors.primary
-                    : AppColors.textPrimary,
+                    ? context.appColors.primary
+                    : context.appColors.textPrimary,
                 fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
               ),
               child: child,
@@ -43,10 +43,10 @@ class AppSelectionOption extends StatelessWidget {
           SizedBox(
             width: AppMetrics.iconSm,
             child: selected
-                ? const Icon(
+                ? Icon(
                     Icons.check_rounded,
                     size: AppMetrics.iconSm,
-                    color: AppColors.primary,
+                    color: context.appColors.primary,
                   )
                 : null,
           ),

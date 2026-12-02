@@ -473,7 +473,7 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
       key: ValueKey('history-record-${detail.mission.id}'),
       padding: const EdgeInsets.only(bottom: AppMetrics.spaceSm),
       child: Material(
-        color: AppColors.card,
+        color: context.appColors.card,
         borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
         clipBehavior: Clip.antiAlias,
         child: Padding(
@@ -503,9 +503,9 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                             style: theme.textTheme.titleMedium,
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.chevron_right_rounded,
-                          color: AppColors.textSecondary,
+                          color: context.appColors.textSecondary,
                         ),
                       ],
                     ),
@@ -519,8 +519,8 @@ class _MissionHistoryPageState extends State<MissionHistoryPage>
                           status,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: completed
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
+                                ? context.appColors.primary
+                                : context.appColors.textSecondary,
                           ),
                         ),
                       ],

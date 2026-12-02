@@ -767,7 +767,7 @@ class _AllMissionsPageState extends State<AllMissionsPage>
       key: Key('all-mission-${detail.mission.id}'),
       padding: EdgeInsets.only(bottom: embedded ? 0 : AppMetrics.spaceSm),
       child: Material(
-        color: embedded ? Colors.transparent : AppColors.card,
+        color: embedded ? Colors.transparent : context.appColors.card,
         borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
@@ -796,9 +796,9 @@ class _AllMissionsPageState extends State<AllMissionsPage>
                 ),
             ],
           ),
-          trailing: const Icon(
+          trailing: Icon(
             Icons.chevron_right,
-            color: AppColors.textSecondary,
+            color: context.appColors.textSecondary,
           ),
           onTap: () => _open(detail),
         ),
@@ -899,8 +899,8 @@ class _AllMissionsPageState extends State<AllMissionsPage>
                               height: cell,
                               decoration: BoxDecoration(
                                 color: (completedDays[_dateKey(day)] ?? 0) > 0
-                                    ? AppColors.primary
-                                    : AppColors.primarySoft,
+                                    ? context.appColors.primary
+                                    : context.appColors.primarySoft,
                                 borderRadius: BorderRadius.circular(
                                   AppMetrics.radiusXs,
                                 ),

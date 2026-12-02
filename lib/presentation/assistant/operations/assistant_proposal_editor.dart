@@ -209,7 +209,7 @@ class _AssistantProposalEditorState extends State<AssistantProposalEditor> {
               _error!,
               style: Theme.of(
                 context,
-              ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+              ).textTheme.bodyMedium?.copyWith(color: context.appColors.error),
             ),
           ),
         Padding(

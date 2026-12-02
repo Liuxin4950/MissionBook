@@ -110,8 +110,8 @@ class _GoalRecordSummaryState extends State<GoalRecordSummary> {
                     builder: (context, progress, _) => LinearProgressIndicator(
                       value: progress,
                       minHeight: AppMetrics.spaceXs,
-                      color: AppColors.primary,
-                      backgroundColor: AppColors.primarySoft,
+                      color: context.appColors.primary,
+                      backgroundColor: context.appColors.primarySoft,
                     ),
                   ),
                 ),
@@ -120,7 +120,7 @@ class _GoalRecordSummaryState extends State<GoalRecordSummary> {
               Ink(
                 key: Key('goal-coverage-count-${widget.goalId}'),
                 decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
+                  color: context.appColors.primarySoft,
                   borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
                 ),
                 child: Padding(
@@ -132,7 +132,7 @@ class _GoalRecordSummaryState extends State<GoalRecordSummary> {
                     '${value.completed}/${value.total}',
                     style: Theme.of(
                       context,
-                    ).textTheme.labelMedium?.copyWith(color: AppColors.primary),
+                    ).textTheme.labelMedium?.copyWith(color: context.appColors.primary),
                   ),
                 ),
               ),

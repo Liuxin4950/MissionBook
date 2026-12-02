@@ -52,7 +52,11 @@ class OnboardingScene extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: CustomPaint(
-                    painter: _Connections(goal: goal, expanded: expanded),
+                    painter: _Connections(
+                      goal: goal,
+                      expanded: expanded,
+                      color: context.appColors.primary,
+                    ),
                   ),
                 ),
                 _layer(
@@ -60,14 +64,19 @@ class OnboardingScene extends StatelessWidget {
                       ? const Rect.fromLTWH(114, 80, 332, 32)
                       : const Rect.fromLTWH(44, 92, 332, 32),
                   opacity: today,
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Text('今天', style: AppTypography.dialogTitle),
-                      Spacer(),
+                      Text(
+                        '今天',
+                        style: AppTypography.dialogTitle.copyWith(
+                          color: context.appColors.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
                       Icon(
                         Icons.add_rounded,
                         size: 20,
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ],
                   ),
@@ -80,16 +89,21 @@ class OnboardingScene extends StatelessWidget {
                     66,
                   ),
                   opacity: goal,
-                  child: const _Sheet(
+                  child: _Sheet(
                     child: Row(
                       children: [
                         Icon(
                           Icons.flag_outlined,
                           size: 21,
-                          color: AppColors.primary,
+                          color: context.appColors.primary,
                         ),
-                        SizedBox(width: 12),
-                        Text('读完一本书', style: AppTypography.readingBody),
+                        const SizedBox(width: 12),
+                        Text(
+                          '读完一本书',
+                          style: AppTypography.readingBody.copyWith(
+                            color: context.appColors.textPrimary,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -99,15 +113,20 @@ class OnboardingScene extends StatelessWidget {
                       ? const Rect.fromLTWH(92, 152, 200, 40)
                       : const Rect.fromLTWH(77, 152, 250, 40),
                   opacity: goal,
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(
                         Icons.subdirectory_arrow_right_rounded,
                         size: 18,
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
-                      SizedBox(width: 10),
-                      Text('第一章', style: AppTypography.metadata),
+                      const SizedBox(width: 10),
+                      Text(
+                        '第一章',
+                        style: AppTypography.metadata.copyWith(
+                          color: context.appColors.textSecondary,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -134,12 +153,14 @@ class OnboardingScene extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
+                      color: context.appColors.primarySoft,
                       borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
                     ),
-                    child: const Text(
+                    child: Text(
                       '想每天读一会儿书',
-                      style: AppTypography.readingBody,
+                      style: AppTypography.readingBody.copyWith(
+                        color: context.appColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -153,31 +174,41 @@ class OnboardingScene extends StatelessWidget {
                       children: [
                         _content(
                           today,
-                          const Column(
+                          Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              _TaskRow(),
-                              SizedBox(height: 20),
-                              Divider(height: 1, color: AppColors.hairline),
-                              SizedBox(height: 12),
-                              Text('留一点时间，专注眼前', style: AppTypography.metadata),
+                              const _TaskRow(),
+                              const SizedBox(height: 20),
+                              Divider(
+                                height: 1,
+                                color: context.appColors.hairline,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                '留一点时间，专注眼前',
+                                style: AppTypography.metadata.copyWith(
+                                  color: context.appColors.textSecondary,
+                                ),
+                              ),
                             ],
                           ),
                         ),
                         _content(goal, const _TaskRow(), height: 52),
                         _content(
                           assistant,
-                          const Column(
+                          Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
                                 '从今天的 20 分钟开始',
-                                style: AppTypography.readingBody,
+                                style: AppTypography.readingBody.copyWith(
+                                  color: context.appColors.textPrimary,
+                                ),
                               ),
-                              SizedBox(height: 18),
-                              _TaskRow(),
+                              const SizedBox(height: 18),
+                              const _TaskRow(),
                             ],
                           ),
                         ),
@@ -217,9 +248,9 @@ class _Sheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: AppColors.card,
+      color: context.appColors.card,
       borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
-      border: Border.all(color: AppColors.hairline),
+      border: Border.all(color: context.appColors.hairline),
     ),
     child: Padding(padding: const EdgeInsets.all(20), child: child),
   );
@@ -235,25 +266,35 @@ class _TaskRow extends StatelessWidget {
         width: 3,
         height: 32,
         decoration: BoxDecoration(
-          color: AppColors.primary,
+          color: context.appColors.primary,
           borderRadius: BorderRadius.circular(AppMetrics.radiusXxs),
         ),
       ),
       const SizedBox(width: 12),
-      const Expanded(
+      Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('阅读', style: AppTypography.dialogTitle),
-            SizedBox(height: 4),
-            Text('20 分钟', style: AppTypography.metadata),
+            Text(
+              '阅读',
+              style: AppTypography.dialogTitle.copyWith(
+                color: context.appColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '20 分钟',
+              style: AppTypography.metadata.copyWith(
+                color: context.appColors.textSecondary,
+              ),
+            ),
           ],
         ),
       ),
-      const Icon(
+      Icon(
         Icons.play_circle_outline_rounded,
-        color: AppColors.primary,
+        color: context.appColors.primary,
         size: 30,
       ),
     ],
@@ -261,9 +302,14 @@ class _TaskRow extends StatelessWidget {
 }
 
 class _Connections extends CustomPainter {
-  const _Connections({required this.goal, required this.expanded});
+  const _Connections({
+    required this.goal,
+    required this.expanded,
+    required this.color,
+  });
   final double goal;
   final bool expanded;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -284,7 +330,7 @@ class _Connections extends CustomPainter {
     canvas.drawPath(
       metric.extractPath(0, metric.length * goal),
       Paint()
-        ..color = AppColors.primary.withValues(alpha: .3 * goal)
+        ..color = color.withValues(alpha: .3 * goal)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
         ..strokeCap = StrokeCap.round,
@@ -293,5 +339,7 @@ class _Connections extends CustomPainter {
 
   @override
   bool shouldRepaint(_Connections oldDelegate) =>
-      goal != oldDelegate.goal || expanded != oldDelegate.expanded;
+      goal != oldDelegate.goal ||
+      expanded != oldDelegate.expanded ||
+      color != oldDelegate.color;
 }

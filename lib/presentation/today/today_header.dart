@@ -46,7 +46,7 @@ class _TodayHeader extends StatelessWidget {
                     horizontal: AppMetrics.spaceSm,
                   ),
                   minimumSize: const Size(0, AppMetrics.touchTargetMin),
-                  backgroundColor: AppColors.surfaceMuted,
+                  backgroundColor: context.appColors.surfaceMuted,
                   foregroundColor: theme.colorScheme.onSurfaceVariant,
                   alignment: Alignment.centerLeft,
                   textStyle: theme.textTheme.bodyMedium,
@@ -99,7 +99,7 @@ class _TodayHeader extends StatelessWidget {
               ),
               IconButton.filled(
                 onPressed: onCreate,
-                icon: const Icon(Icons.add_rounded, color: AppColors.onPrimary),
+                icon: Icon(Icons.add_rounded, color: context.appColors.onPrimary),
                 tooltip: '创建任务',
                 style: IconButton.styleFrom(
                   fixedSize: const Size(48, 48),
@@ -177,8 +177,8 @@ class _WeekStrip extends StatelessWidget {
                     final selected = DateUtils.isSameDay(date, selectedDate);
                     final isToday = DateUtils.isSameDay(date, today);
                     final foreground = selected
-                        ? AppColors.onPrimary
-                        : AppColors.textPrimary;
+                        ? context.appColors.onPrimary
+                        : context.appColors.textPrimary;
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: Semantics(
@@ -209,10 +209,10 @@ class _WeekStrip extends StatelessWidget {
                                 border: isToday
                                     ? Border.all(
                                         color: selected
-                                            ? AppColors.onPrimary.withValues(
+                                            ? context.appColors.onPrimary.withValues(
                                                 alpha: .3,
                                               )
-                                            : AppColors.primary.withValues(
+                                            : context.appColors.primary.withValues(
                                                 alpha: .4,
                                               ),
                                       )
@@ -230,8 +230,8 @@ class _WeekStrip extends StatelessWidget {
                                         color: isToday
                                             ? foreground
                                             : selected
-                                            ? AppColors.onPrimary
-                                            : AppColors.textSecondary,
+                                            ? context.appColors.onPrimary
+                                            : context.appColors.textSecondary,
                                         fontWeight: isToday
                                             ? FontWeight.w600
                                             : null,

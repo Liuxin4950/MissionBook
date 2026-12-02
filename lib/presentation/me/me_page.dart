@@ -431,9 +431,9 @@ class _AppUsageCard extends StatelessWidget {
                   child: Text('应用使用', style: theme.textTheme.titleMedium),
                 ),
                 if (supported)
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
               ],
             ),
@@ -457,7 +457,7 @@ class _AppUsageCard extends StatelessWidget {
                   child: Text(
                     'Top1 $top',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.appColors.textSecondary,
                     ),
                   ),
                 ),
@@ -493,9 +493,9 @@ class _ProfileCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const CircleAvatar(
-                backgroundColor: AppColors.primarySoft,
-                child: Icon(Icons.person_outline, color: AppColors.primary),
+              CircleAvatar(
+                backgroundColor: context.appColors.primarySoft,
+                child: Icon(Icons.person_outline, color: context.appColors.primary),
               ),
               const SizedBox(width: AppMetrics.spaceMd),
               Expanded(
@@ -524,7 +524,7 @@ class _ProfileCard extends StatelessWidget {
           if (error != null) ...[
             Text(
               error!,
-              style: text.bodyMedium?.copyWith(color: AppColors.error),
+              style: text.bodyMedium?.copyWith(color: context.appColors.error),
             ),
             TextButton(onPressed: onRetry, child: const Text('重新读取资料')),
           ],
@@ -666,7 +666,7 @@ class _ActivityOverview extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 error!,
-                style: text.bodyMedium?.copyWith(color: AppColors.error),
+                style: text.bodyMedium?.copyWith(color: context.appColors.error),
               ),
             ),
             Align(
@@ -701,7 +701,7 @@ class _ActivityStat extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: AppMetrics.iconMd, color: AppColors.primary),
+        Icon(icon, size: AppMetrics.iconMd, color: context.appColors.primary),
         const SizedBox(height: AppMetrics.spaceSm),
         Text(label, style: text.bodySmall),
         const SizedBox(height: AppMetrics.spaceXs),
@@ -903,7 +903,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     },
     child: Dialog(
       constraints: const BoxConstraints(maxWidth: 480),
-      backgroundColor: AppColors.card,
+      backgroundColor: context.appColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
       ),
@@ -940,7 +940,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   liveRegion: true,
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.appColors.error),
                   ),
                 ),
               ),

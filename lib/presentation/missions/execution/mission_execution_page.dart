@@ -445,8 +445,8 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
           Container(
             padding: const EdgeInsets.all(AppMetrics.spaceXl),
             decoration: BoxDecoration(
-              color: AppColors.card,
-              border: Border.all(color: AppColors.hairline),
+              color: context.appColors.card,
+              border: Border.all(color: context.appColors.hairline),
               borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
             ),
             child: Column(
@@ -454,16 +454,16 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.timelapse_rounded,
-                      color: AppColors.primary,
+                      color: context.appColors.primary,
                       size: AppMetrics.iconMd,
                     ),
                     const SizedBox(width: AppMetrics.spaceSm),
                     Text(
                       '本次专注',
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: AppColors.textPrimary,
+                        color: context.appColors.textPrimary,
                       ),
                     ),
                   ],
@@ -480,7 +480,7 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
                       ? '执行已结束 · 用户报告已完成'
                       : '执行已结束 · 用户报告未完成',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appColors.textPrimary,
                   ),
                 ),
               ],
@@ -613,7 +613,7 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
           Container(
             padding: const EdgeInsets.all(AppMetrics.spaceXl),
             decoration: BoxDecoration(
-              color: AppColors.primarySoft,
+              color: context.appColors.primarySoft,
               borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
             ),
             child: Column(
@@ -843,7 +843,7 @@ class _MissionExecutionPageState extends State<MissionExecutionPage>
           if (hasExtraPlan)
             Container(
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: context.appColors.card,
                 borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
               ),
               child: AppExpansionTile(

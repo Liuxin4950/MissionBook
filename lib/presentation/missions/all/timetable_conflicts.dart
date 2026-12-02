@@ -40,7 +40,7 @@ Future<void> showTimetableConflicts(
                     ' · 重叠 ${(conflict.end - conflict.start).ceil()} 分钟',
                     style: Theme.of(
                       context,
-                    ).textTheme.bodyMedium?.copyWith(color: AppColors.error),
+                    ).textTheme.bodyMedium?.copyWith(color: context.appColors.error),
                   ),
                   for (final slot in [conflict.first, conflict.second])
                     ListTile(

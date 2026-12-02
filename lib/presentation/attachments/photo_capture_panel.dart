@@ -284,7 +284,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                     child: CustomPaint(
                       key: const Key('camera-focus-indicator'),
                       size: const Size.square(48),
-                      painter: _FocusRingPainter(color: AppColors.onMedia),
+                      painter: _FocusRingPainter(color: context.appColors.onMedia),
                     ),
                   ),
                 ),
@@ -418,8 +418,8 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
             AppMetrics.touchTargetMin,
             AppMetrics.touchTargetMin,
           ),
-          foregroundColor: AppColors.onMedia,
-          disabledForegroundColor: AppColors.onMedia.withValues(alpha: .42),
+          foregroundColor: context.appColors.onMedia,
+          disabledForegroundColor: context.appColors.onMedia.withValues(alpha: .42),
           backgroundColor: Colors.black.withValues(alpha: .28),
           shape: const CircleBorder(),
         ),
@@ -442,7 +442,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.onMedia, width: 4),
+              border: Border.all(color: context.appColors.onMedia, width: 4),
               color: Colors.transparent,
             ),
             child: Center(
@@ -456,15 +456,15 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                 style: IconButton.styleFrom(
                   fixedSize: const Size(68, 68),
                   backgroundColor: hasCapture
-                      ? AppColors.primary
+                      ? context.appColors.primary
                       : Colors.transparent,
                   foregroundColor: hasCapture
-                      ? AppColors.onPrimary
-                      : AppColors.primary,
-                  disabledBackgroundColor: AppColors.onMedia.withValues(
+                      ? context.appColors.onPrimary
+                      : context.appColors.primary,
+                  disabledBackgroundColor: context.appColors.onMedia.withValues(
                     alpha: .5,
                   ),
-                  disabledForegroundColor: AppColors.primary.withValues(
+                  disabledForegroundColor: context.appColors.primary.withValues(
                     alpha: .55,
                   ),
                   shape: const CircleBorder(),
@@ -472,9 +472,10 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                 ),
                 icon: hasCapture
                     ? const Icon(Icons.check_rounded, size: AppMetrics.iconLg)
-                    : const Icon(
+                    : Icon(
                         Icons.circle,
-                        color: AppColors.onPrimary,
+                        // 取景底色固定为黑色，快门圆环始终使用媒体白色。
+                        color: context.appColors.onMedia,
                         size: 52,
                       ),
               ),
@@ -493,7 +494,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
       return Stack(
         fit: StackFit.expand,
         children: [
-          const ColoredBox(color: AppColors.mediaBackground),
+          ColoredBox(color: context.appColors.mediaBackground),
           if (_capture != null)
             Image.memory(_capture!, fit: BoxFit.contain)
           else if (controller != null && controller.value.isInitialized)
@@ -533,7 +534,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                     child: Text(
                       _error!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.onMedia),
+                      style: TextStyle(color: context.appColors.onMedia),
                     ),
                   ),
                 ),
@@ -556,8 +557,8 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                         AppMetrics.touchTargetMin,
                       ),
                       backgroundColor: Colors.black.withValues(alpha: .38),
-                      foregroundColor: AppColors.onMedia,
-                      disabledForegroundColor: AppColors.onMedia.withValues(
+                      foregroundColor: context.appColors.onMedia,
+                      disabledForegroundColor: context.appColors.onMedia.withValues(
                         alpha: .4,
                       ),
                       shape: const CircleBorder(),
@@ -631,7 +632,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                       child: TextButton(
                         onPressed: _start,
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.onMedia,
+                          foregroundColor: context.appColors.onMedia,
                           backgroundColor: Colors.black.withValues(alpha: .38),
                         ),
                         child: const Text('重试相机'),
@@ -648,9 +649,9 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
       key: const Key('evidence-camera-panel'),
       padding: const EdgeInsets.all(AppMetrics.spaceLg),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: context.appColors.card,
         borderRadius: BorderRadius.circular(AppMetrics.radiusXl),
-        border: Border.all(color: AppColors.hairline),
+        border: Border.all(color: context.appColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -682,7 +683,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
             const Center(child: CircularProgressIndicator()),
           if (_error != null) ...[
             const SizedBox(height: AppMetrics.spaceSm),
-            Text(_error!, style: TextStyle(color: AppColors.error)),
+            Text(_error!, style: TextStyle(color: context.appColors.error)),
           ],
           if (_capture == null && controller != null && _maxZoom > _minZoom)
             _zoomDial(onMedia: false),
@@ -695,9 +696,9 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel>
                 FilledButton.icon(
                   key: const Key('evidence-camera-shoot'),
                   onPressed: _busy ? null : _shoot,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.camera_alt_outlined,
-                    color: AppColors.onPrimary,
+                    color: context.appColors.onPrimary,
                   ),
                   label: const Text('拍照'),
                 ),
@@ -797,11 +798,11 @@ class _XiaomiZoomDial extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = onMedia
-        ? AppColors.onMedia
+        ? context.appColors.onMedia
         : Theme.of(context).colorScheme.onSurfaceVariant;
     final line = onMedia
         ? Colors.white.withValues(alpha: .58)
-        : AppColors.outline.withValues(alpha: .7);
+        : context.appColors.outline.withValues(alpha: .7);
     return Semantics(
       button: true,
       label: '透明线条变焦轮盘，当前 ${_label(zoom)}',

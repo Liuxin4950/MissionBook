@@ -23,7 +23,7 @@ class AppJourneyHero extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
     child: ColoredBox(
-      color: AppColors.card,
+      color: context.appColors.card,
       child: LayoutBuilder(
         builder: (context, box) {
           final wide =

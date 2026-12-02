@@ -214,7 +214,7 @@ class _TodayUsageCardState extends State<TodayUsageCard>
     message,
     style: Theme.of(
       context,
-    ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+    ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
   );
 }
 

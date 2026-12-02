@@ -466,7 +466,7 @@ class _AssistantPageState extends State<AssistantPage> {
     final conversations = controller.conversations;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: context.appColors.surfaceMuted,
         border: Border(
           right: BorderSide(
             color: Theme.of(context).colorScheme.outlineVariant,
@@ -506,14 +506,14 @@ class _AssistantPageState extends State<AssistantPage> {
             OutlinedButton.icon(
               key: const Key('assistant-sidebar-new'),
               style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.card,
-                foregroundColor: AppColors.primary,
+                backgroundColor: context.appColors.card,
+                foregroundColor: context.appColors.primary,
                 minimumSize: const Size.fromHeight(AppMetrics.touchTargetMin),
                 alignment: AlignmentDirectional.centerStart,
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppMetrics.spaceMd,
                 ),
-                side: const BorderSide(color: AppColors.hairline),
+                side: BorderSide(color: context.appColors.hairline),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
                 ),
@@ -528,7 +528,7 @@ class _AssistantPageState extends State<AssistantPage> {
               Text(
                 '最近会话',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.appColors.textSecondary,
                 ),
               ),
               const SizedBox(height: AppMetrics.spaceSm),
@@ -573,7 +573,7 @@ class _AssistantPageState extends State<AssistantPage> {
                               ? null
                               : () => _selectConversation(item.id),
                           semanticsLabel: item.title,
-                          selectedColor: AppColors.card,
+                          selectedColor: context.appColors.card,
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppMetrics.spaceSm,
                             vertical: AppMetrics.spaceMd,
@@ -586,7 +586,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                 height: AppMetrics.iconLg,
                                 decoration: BoxDecoration(
                                   color: selected
-                                      ? AppColors.primary
+                                      ? context.appColors.primary
                                       : Colors.transparent,
                                   borderRadius: BorderRadius.circular(
                                     AppMetrics.radiusXs,
