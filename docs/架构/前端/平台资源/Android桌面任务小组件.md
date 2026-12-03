@@ -16,11 +16,12 @@
 
 - 色板与 App 同源：浅色外底 `#F7F8F5`、正文面 `#FFFFFF`、行底 `#F0F2EE`、森林绿 `#244D3D`、主/次文字 `#282E2A/#626A64`、细线 `#E0E5DD`；深色外底 `#121513`、正文面 `#1B211D`、行底 `#252B26`、主/次文字 `#E7EBE6/#A2AAA3`、品牌绿 `#A8CFB8`、细线 `#333A34`。柑橘强调面 `#D9F28B` 只用于题头 `+N` chip，文字固定 `onAccent`（浅色 `#282E2A` / 深色 `#12231A`）。阶段语义色：进行中用文字强调色、暂停/待确认/待补材料用 `warn`、已结束/已取消用次文字色。
 - 四种样式：**纸页清单**（默认，开放任务行 + 两侧缩进的细分隔线）、**课程卡片**（接近纸白的浅底 + 左侧 3dp 书脊 + 行角 8dp）、**极简**（无行底色条，仅文字与缩进分隔）和 **任务时间轴**（细轨、圆节点、当前时段强调面）。设置页预览图由同一份 `RemoteViews` 生成，避免 Flutter 与桌面各自绘制造成样式漂移。分隔线不贯穿卡片边缘；行底色收至弱对比，避免多块实色造成视觉割裂。平板橱窗门闲置时为低对比发丝线，悬停/聚焦/拖动才加强品牌色，折叠把手改为窄圆角矩形以降低突兀感。样式不重置用户已调数值与信息开关。
+- **RemoteViews 视图约束**：布局只能使用 Launcher 支持的视图（FrameLayout/LinearLayout/ImageView/TextView 等）；普通 `<View>` 不被 `AppWidgetHostView` 的 inflate filter 接受，会导致桌面显示「载入窗口小部件时出现问题」。两栏分隔线与所有 previewLayout 的分隔线统一使用 `ImageView`（或带背景的 LinearLayout），不依赖 `View`、ClipDrawable level 等 HyperOS 不可靠能力；24 小时图由 Canvas 位图渲染。
 - 详细规范、字段取值域与通道回执见[小组件外观契约 v2](../../../设计/小组件外观契约v2.md)。
 
 ## 外观配置
 
-设置入口在「我的 → 设置 → 界面 → 今日任务小组件」，推入独立编辑页：宽屏左预览固定（尺寸 2×1/2×2/4×2/4×4 + 明暗/预设快捷项）、右表单独立滚动；窄屏预览置顶可折叠。顶部返回/恢复默认/保存固定。行间隔在 API 31+ 用真实外边距、旧版本并入行内上留白；预览尺寸取该档已有实例的当前尺寸，没有实例才用参考值。
+设置入口在「我的 → 设置 → 界面 → 今日任务小组件」，经项目通用 `openDetailPane` 打开详情页（平板右侧分栏、手机全屏，与「关于」「助手设置」一致），页面壳复用 `AppTopBar`/`AppLayout`/`AppSectionCard`/`AppSettingsRow`。全屏详情栏（正文约 744dp）下左侧预览固定（尺寸 2×1/2×2/4×2/4×4 + 明暗/预设快捷项）、右侧表单独立滚动；项目通用普通详情栏（正文约 483–640dp）低于 700dp 阈值时预览置顶可折叠、表单独立滚动；顶栏返回/恢复默认/保存固定，并带详情栏还原按钮。行间隔在 API 31+ 用真实外边距、旧版本并入行内上留白；预览尺寸取该档已有实例的当前尺寸，没有实例才用参考值。
 
 - 一份配置作用于这台设备上的所有实例，按实例真实尺寸适配；不逐实例配置、不做主题下载、任意透明背景或新后台服务。
 - 数值与开关只改草稿并刷新预览（`previewAppearance`，合并刷新 + latest-wins），**保存**才写一次偏好；无改动禁用保存，保存成功就地反馈，`partialFailure`/`failed` 显示「已保存，桌面暂未更新」并提供只用缓存重绘。
@@ -49,11 +50,11 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
   → TodayWidgetBridge（前台）或 todayWidgetBackgroundMain（无界面引擎）
     → MissionService.findScheduledOn(YYYY-MM-DD)
       → 排期、事件、材料与报告事实 → deriveMissionPhase（含 STOP 后的 reportPending）
-    → 只投影今日和明日、至多五条/日、id/title/start/end/phase、焦点标记
+    → 只投影今日和明日、至多 20 条/日、id/title/start/end/phase、焦点标记与 completed
       → MethodChannel mission_book/today_widget
         → TodayWidgetProvider.publish
           → AtomicFile(noBackupFilesDir/today-widget-v1.json)
-          → 规划器 → RemoteViews 三种 provider
+          → 规划器 → RemoteViews 四种 provider（2×1 / 2×2 / 4×2 / 4×4）
 ```
 
 `findScheduledOn` 仍是唯一排期查询入口；取消任务不进入列表，`closed`/`reportPending` 只作为派生显示文字。外观的读取/保存/预览都是独立通道方法，不触发任务查询、维护或写入。
@@ -78,25 +79,30 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 | --- | --- |
 | [today_widget_bridge.dart](../../../../lib/data/notifications/today_widget_bridge.dart) | Dart 只读快照协议与外观通道转发 |
 | [today_widget_appearance.dart](../../../../lib/data/settings/today_widget_appearance.dart) | v2 外观模型、取值域、保存回执与预览 DTO |
-| [today_widget_appearance_sheet.dart](../../../../lib/presentation/me/today_widget_appearance_sheet.dart) | 设置内外观编辑器（草稿、保存、重绘、离开守卫） |
-| [today_widget_preview.dart](../../../../lib/presentation/me/today_widget_preview.dart) | 展示原生同 renderer 生成的小/中/大预览图与来源信息 |
-| [TodayWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetProvider.kt) | 三种 `AppWidgetProvider`、RemoteViews 渲染、尺寸解析、原子缓存、日期轮换、通道处理 |
+| [today_widget_appearance_sheet.dart](../../../../lib/presentation/me/today_widget_appearance_sheet.dart) | 经 `openDetailPane` 打开的通用组件编辑页（`AppTopBar`/`AppLayout`/`AppSectionCard`/`AppSettingsRow`；草稿、保存、重绘、离开守卫） |
+| [today_widget_preview.dart](../../../../lib/presentation/me/today_widget_preview.dart) | 展示原生同 renderer 生成的 2×1/2×2/4×2/4×4 预览图与来源信息 |
+| [TodayWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetProvider.kt) | 四种 `AppWidgetProvider`（Bar/Small/Medium/Large）、RemoteViews 渲染、尺寸解析、原子缓存、日期轮换、通道处理 |
 | [TodayWidgetAppearance.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetAppearance.kt) | v2 外观模型、校验、AtomicFile 持久化、v1 迁移与恢复 |
 | [TodayWidgetLayoutPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetLayoutPlanner.kt) | 纯布局规划器与预览回执组装（含紧凑尺寸与语义色角色） |
 | [MainActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/MainActivity.kt) | 小组件点按意图交给 Flutter 今天页/任务详情 |
 | [today_widget.xml](../../../../android/app/src/main/res/layout/today_widget.xml) | 共享卡片容器（题头/行容器/尾部/空态） |
 | [today_widget_row.xml](../../../../android/app/src/main/res/layout/today_widget_row.xml) | 上下布局任务行（标题/地点/时间+阶段） |
 | [today_widget_row_compact.xml](../../../../android/app/src/main/res/layout/today_widget_row_compact.xml) | 中号、大号三槽任务行 |
+| [today_widget_bar.xml](../../../../android/app/src/main/res/layout/today_widget_bar.xml) | 2×1 单行摘要（日期/下一任务/剩余数） |
+| [today_widget_two_column.xml](../../../../android/app/src/main/res/layout/today_widget_two_column.xml) | 平板两栏（左今日任务、右明日预览+完成统计；分隔线为 ImageView） |
+| [usage_widget.xml](../../../../android/app/src/main/res/layout/usage_widget.xml) | 使用统计单栏容器（亮屏/应用前台/关闭/图表/Top 应用） |
+| [usage_widget_two_column.xml](../../../../android/app/src/main/res/layout/usage_widget_two_column.xml) | 使用统计两栏（左指标+Canvas 图表、右 Top 应用；分隔线为 ImageView） |
 | [usage_widget_bridge.dart](../../../../lib/data/notifications/usage_widget_bridge.dart) | 使用统计组件的通道与快照发布 |
-| [UsageWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetProvider.kt) | 使用统计三档 provider、缓存、预览与 JobScheduler 刷新 |
+| [UsageWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetProvider.kt) | 使用统计四种 provider（Bar/Small/Medium/Large）、缓存、预览与 JobScheduler 刷新 |
 | [UsageChartRenderer.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageChartRenderer.kt) | 24 小时分布 Canvas 位图与柱形几何 |
 | [UsageWidgetPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetPlanner.kt) | 使用统计纯排版规划器 |
 
 ## 自动化与验收边界
 
-- JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（规划器 37 项 + 外观 19 项，覆盖 2×1 摘要、容量与行高摊开、明日补位、两栏组合、宽行地点、语义色、迁移与非法拒绝）。
-- Flutter：`flutter test test/presentation/today_widget_appearance_test.dart test/data/today_widget_bridge_test.dart`（模型/回执/预览/守卫/非 Android 入口）。
-- 未验收：真实 Launcher 的选择器预览、三种尺寸与缩放的视觉、深色/大字、冷启动点按、日期跨夜、组件移除与重加、HyperOS 平板上的实际表现。APK 构建成功不能替代这些验证；Flutter 的通道替身也不代表真实桌面已绘制。
+- JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（规划器 37 项 + 外观 19 项，覆盖 2×1 摘要、容量与行高摊开、明日补位、两栏组合、宽行地点、语义色、迁移与非法拒绝）；使用统计另有规划器 20、外观 4、UsageEventRules 6。
+- Flutter：`flutter test test/presentation/today_widget_appearance_test.dart test/data/today_widget_bridge_test.dart`（模型/回执/预览/守卫/非 Android 入口）；设置页重构后定向页面/组件/分层/设计 token 112 项通过。
+- 已在 Xiaomi 25053RP5CC（Android 17 / density 400）安装 0.2.32 实测：今日任务 4×3 两栏/行高正常、无「载入窗口小部件时出现问题」；使用统计 2×2 的亮屏/应用前台/屏幕关闭与 Canvas 24h 柱形正常；设置页在右侧详情栏与全屏详情栏下均能打开，全屏栏左预览/右表单正常。
+- 未验收：2×1/4×4 与其它中间 resize 的真实桌面实例（HyperOS 选择器无法由 intent 自动添加）；深色/大字、冷启动点按、日期跨夜、组件移除与重加、选择器 `previewLayout` 的实际呈现。APK 构建成功与 JVM/Flutter 测试不能替代这些验证。
 
 ## 地点展示
 
