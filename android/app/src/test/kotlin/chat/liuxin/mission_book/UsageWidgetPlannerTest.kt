@@ -39,6 +39,9 @@ class UsageWidgetPlannerTest {
         empty = "今天还没有使用记录",
         emptyHint = "点按查看使用详情",
         screenOn = { "亮屏 $it" },
+        appForeground = { "应用前台 $it" },
+        screenOff = { "屏幕关闭 $it" },
+        partial = "部分数据",
         footer = "点按查看详情 ›",
         topApps = "Top 应用",
     )
@@ -54,11 +57,18 @@ class UsageWidgetPlannerTest {
             UsageAppEntry("备忘录", 630, 0.08f),
         ),
         hourly: List<Int> = List(24) { it * 2 },
+        screenHourly: List<Int> = List(24) { if (it < 6) 0 else 3600 },
+        screenOff: Int = 3600,
+        coverage: String = "full",
     ) = UsageWidgetSnapshot(
         date = "2026-12-03",
-        totalSeconds = total,
         screenOnSeconds = screen,
+        appSeconds = total,
+        screenOffSeconds = screenOff,
+        elapsedSeconds = screen + screenOff,
+        screenCoverage = coverage,
         hourly = hourly,
+        screenHourly = screenHourly,
         apps = apps,
         generatedAt = 0L,
     )
@@ -101,8 +111,8 @@ class UsageWidgetPlannerTest {
     fun `small shows total screen and one top app without chart`() {
         val result = plan(UsageWidgetSizeClass.SMALL, 109, 109)
         assertEquals(UsageWidgetState.DATA, result.state)
-        assertEquals("4 小时 32 分钟", result.total)
-        assertEquals("亮屏 6 小时 12 分钟", result.screenOn)
+        assertEquals("6 小时 12 分钟", result.screenOn)
+        assertEquals("应用前台 4 小时 32 分钟", result.appForeground)
         assertEquals(1, result.apps.size)
         assertEquals("微信", result.apps.first().label)
         assertEquals(3500, result.apps.first().shareLevel)
@@ -114,8 +124,8 @@ class UsageWidgetPlannerTest {
     @Test
     fun `medium fits total screen and one app at 4x2`() {
         val result = plan(UsageWidgetSizeClass.MEDIUM, 220, 109)
-        assertEquals("4 小时 32 分钟", result.total)
-        assertNotNull(result.screenOn)
+        assertEquals("6 小时 12 分钟", result.screenOn)
+        assertNotNull(result.appForeground)
         assertEquals(1, result.apps.size)
         assertFalse(result.chart.visible)
         // 4×2 高度放不下尾部和图表，但不能出现负高度或假数据。
@@ -128,26 +138,27 @@ class UsageWidgetPlannerTest {
             UsageWidgetSizeClass.LARGE, 220, 220,
             appearance = UsageWidgetAppearance(topCount = 5),
         )
-        assertEquals("4 小时 32 分钟", result.total)
-        assertNotNull(result.screenOn)
+        assertEquals("6 小时 12 分钟", result.screenOn)
+        assertNotNull(result.appForeground)
         assertTrue(result.chart.visible)
         assertEquals(24, result.chart.levels.size)
+        assertEquals(24, result.chart.screenLevels.size)
         // 默认 3 条上限时图表和尾部都能放下；把上限放到 5 条时优先保住图表，退一条应用。
-        assertEquals(4, result.apps.size)
+        assertEquals(3, result.apps.size)
         assertNull(result.footer)
     }
 
     @Test
-    fun `tall narrow large keeps chart and four apps`() {
+    fun `tall narrow large keeps chart and three apps`() {
         val result = plan(UsageWidgetSizeClass.LARGE, 110, 220)
         assertTrue(result.chart.visible)
-        assertEquals(4, result.apps.size)
+        assertEquals(3, result.apps.size)
     }
 
     @Test
     fun `tiny height falls back to header and entry`() {
         val result = plan(UsageWidgetSizeClass.LARGE, 110, 55)
-        assertNull(result.total)
+        assertNull(result.screenOn)
         assertTrue(result.apps.isEmpty())
         assertFalse(result.chart.visible)
         assertEquals("点按查看详情 ›", result.footer)
@@ -163,10 +174,12 @@ class UsageWidgetPlannerTest {
     }
 
     @Test
-    fun `show screen on false drops the screen line`() {
+    fun `show screen on false drops app foreground and screen off lines`() {
         val appearance = UsageWidgetAppearance(showScreenOn = false)
         val result = plan(UsageWidgetSizeClass.MEDIUM, 220, 109, appearance = appearance)
-        assertNull(result.screenOn)
+        assertEquals("6 小时 12 分钟", result.screenOn)
+        assertNull(result.appForeground)
+        assertNull(result.screenOff)
     }
 
     @Test
@@ -243,10 +256,10 @@ class UsageWidgetPlannerTest {
             ),
         )
         assertEquals(UsageWidgetPlan.LAYOUT_BAR, result.layout)
-        assertEquals("4 小时 32 分钟", result.total)
+        assertEquals("6 小时 12 分钟", result.screenOn)
         assertEquals(1, result.apps.size)
         assertEquals("微信", result.apps.first().label)
-        assertNull(result.screenOn)
+        assertNull(result.appForeground)
     }
 
     @Test
@@ -265,8 +278,8 @@ class UsageWidgetPlannerTest {
                 theme = WidgetPlan.THEME_LIGHT,
             ),
         )
-        assertEquals("4 小时 32 分钟", result.total)
-        assertEquals("亮屏 6 小时 12 分钟", result.screenOn)
+        assertEquals("6 小时 12 分钟", result.screenOn)
+        assertEquals("应用前台 4 小时 32 分钟", result.appForeground)
         assertTrue(result.chart.visible)
         assertEquals(3, result.apps.size)
         // 右栏应用行按高度摊开，不留下半屏空白。
@@ -293,6 +306,43 @@ class UsageWidgetPlannerTest {
         assertEquals(5, result.apps.size)
         assertTrue(result.chart.visible)
         assertTrue(result.metrics.chartHeightPx > 100)
+        assertEquals("屏幕关闭 1 小时 0 分钟", result.screenOff)
+    }
+
+    @Test
+    fun `chart geometry maps 24 levels to bar heights`() {
+        val levels = List(24) { if (it == 0) 0 else if (it == 1) 5000 else 10000 }
+        val bars = UsageChartGeometry.bars(levels, widthPx = 240, heightPx = 120, gapPx = 2f, minBarPx = 2f)
+        assertEquals(24, bars.size)
+        assertEquals(0f, bars[0].height)
+        assertEquals(60f, bars[1].height)
+        assertEquals(120f, bars[2].height)
+        assertEquals(60f, bars[1].top)
+        assertEquals(0f, bars[2].top)
+        assertTrue(bars.all { it.right <= 240.5f && it.bottom == 120f })
+    }
+
+    @Test
+    fun `tablet 2x2 chart fills remaining height`() {
+        val result = plan(UsageWidgetSizeClass.SMALL, 307, 308)
+        assertTrue(result.chart.visible)
+        assertEquals(2, result.apps.size)
+        assertTrue(result.metrics.chartWidthPx > 0)
+        assertTrue(result.metrics.chartHeightPx > 100)
+    }
+
+    @Test
+    fun `all zero hourly hides chart and expands app rows`() {
+        val result = plan(
+            UsageWidgetSizeClass.LARGE, 307, 308,
+            snapshot = snapshot(
+                hourly = List(24) { 0 },
+                screenHourly = List(24) { 0 },
+            ),
+        )
+        assertFalse(result.chart.visible)
+        assertTrue(result.metrics.appRowHeightPx > result.metrics.appRowBaseHeightPx)
+        assertTrue(result.apps.isNotEmpty())
     }
 
     @Test
@@ -308,8 +358,8 @@ class UsageWidgetPlannerTest {
         assertEquals(
             setOf(
                 "version", "sizeClass", "sizeSource", "widthDp", "heightDp", "theme",
-                "state", "colors", "metrics", "header", "total", "screenOn", "apps",
-                "chart", "message", "hint", "footer", "sample",
+                "state", "colors", "metrics", "header", "screenOn", "appForeground",
+                "screenOff", "apps", "chart", "message", "hint", "footer", "sample",
             ),
             payload.keys,
         )
@@ -326,7 +376,7 @@ class UsageWidgetPlannerTest {
         )
         @Suppress("UNCHECKED_CAST")
         val chart = payload["chart"] as Map<String, Any?>
-        assertEquals(setOf("visible", "levels", "description"), chart.keys)
+        assertEquals(setOf("visible", "levels", "screenLevels", "description"), chart.keys)
         assertEquals(24, (chart["levels"] as List<*>).size)
     }
 }

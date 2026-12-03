@@ -6,10 +6,10 @@
     <string name="usage_widget_picker_small">使用统计 · 2×2</string>
     <string name="usage_widget_picker_medium">使用统计 · 4×2</string>
     <string name="usage_widget_picker_large">使用统计 · 4×4</string>
-    <string name="usage_widget_description_bar">2×1 摘要条：今日总时长与最常用应用。</string>
-    <string name="usage_widget_description_small">2×2 固定小卡：今日总时长与最常用应用。</string>
-    <string name="usage_widget_description_medium">4×2 横向卡：总时长、亮屏与 Top 应用，可调整宽度。</string>
-    <string name="usage_widget_description_large">4×4 大卡：左总时长与 24 小时分布，右 Top 应用；可连续缩放。</string>
+    <string name="usage_widget_description_bar">2×1 摘要条：今日亮屏与最常用应用。</string>
+    <string name="usage_widget_description_small">2×2 固定小卡：今日亮屏、应用前台与最常用应用。</string>
+    <string name="usage_widget_description_medium">4×2 横向卡：亮屏、应用前台、屏幕关闭与 Top 应用，可调整宽度。</string>
+    <string name="usage_widget_description_large">4×4 大卡：左亮屏/应用前台与 24 小时分布，右 Top 应用；可连续缩放。</string>
     <string name="usage_widget_permission">开启使用情况访问权限</string>
     <string name="usage_widget_permission_hint">点按授权后查看今日屏幕使用</string>
     <string name="usage_widget_disabled">应用感知未开启</string>
@@ -19,6 +19,9 @@
     <string name="usage_widget_empty">今天还没有使用记录</string>
     <string name="usage_widget_empty_hint">点按查看使用详情</string>
     <string name="usage_widget_screen_on">亮屏 %1$s</string>
+    <string name="usage_widget_app_foreground">应用前台 %1$s</string>
+    <string name="usage_widget_screen_off">屏幕关闭 %1$s</string>
+    <string name="usage_widget_partial">部分数据</string>
     <string name="usage_widget_footer">点按查看详情 ›</string>
     <string name="usage_widget_top_apps">Top 应用</string>
 
@@ -30,8 +33,8 @@
         <item>哔哩哔哩</item>
         <item>备忘录</item>
     </string-array>
-    <string name="usage_widget_preview_total">4 小时 32 分钟</string>
-    <string name="usage_widget_preview_screen_on">亮屏 6 小时 12 分钟</string>
+    <string name="usage_widget_preview_total">12 小时 24 分钟</string>
+    <string name="usage_widget_preview_screen_on">应用前台 12 小时 17 分钟</string>
     <string name="usage_widget_preview_app_1">微信</string>
     <string name="usage_widget_preview_app_2">浏览器</string>
     <string name="usage_widget_preview_app_3">小红书</string>
@@ -47,4 +50,5 @@
     <string name="usage_widget_preview_share_3">17%</string>
     <string name="usage_widget_preview_share_4">12%</string>
     <string name="usage_widget_preview_share_5">8%</string>
+    <string name="usage_widget_preview_screen_off">屏幕关闭 5 小时 36 分钟</string>
 </resources>

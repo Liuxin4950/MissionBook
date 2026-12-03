@@ -38,6 +38,7 @@ class AssistantUsageMonitorService : Service() {
     private var lastQuery = 0L
     private var lastEvent = 0L
     private var activePackage: String? = null
+    private var lastForegroundPackage: String? = null
     private var since = 0L
     private var inactive = 0L
     private var sampling = false
@@ -121,6 +122,21 @@ class AssistantUsageMonitorService : Service() {
         if (now < lastQuery) {
             lastQuery = 0; lastEvent = 0; activePackage = null; inactive = 0
         }
+        if (lastQuery == 0L) {
+            // 服务重启后从 writer 继承当前段，避免第一次 sample 把已回填的前台段从 null 重记。
+            val state = usage.state()
+            val pkg = state["appPackage"] as? String
+            val start = (state["appStart"] as? Number)?.toLong() ?: 0L
+            val screenStart = (state["screenStart"] as? Number)?.toLong() ?: 0L
+            // 只有亮屏段仍在时才继承前台；否则等下一次 RESUMED，避免屏幕关闭期间残留。
+            activePackage = pkg?.takeIf {
+                screenStart > 0 && !UsagePackages.isExcluded(it)
+            }
+            lastForegroundPackage = pkg?.takeIf { !UsagePackages.isExcluded(it) }
+            since = if (activePackage != null) maxOf(start, screenStart) else 0L
+            lastQuery = now
+            lastEvent = now
+        }
         val from = if (lastQuery == 0L) now - 60 * 60_000 else maxOf(lastQuery - 1500, now - 5 * 60_000)
         val events = getSystemService(UsageStatsManager::class.java).queryEvents(from, now) ?: return null
         lastQuery = now
@@ -132,18 +148,42 @@ class AssistantUsageMonitorService : Service() {
             lastEvent = maxOf(lastEvent, event.timeStamp)
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (event.packageName != activePackage || (inactive > 0 && event.timeStamp - inactive > 1200)) {
-                        since = event.timeStamp
+                    if (UsagePackages.isExcluded(event.packageName)) {
+                        activePackage = null
+                        inactive = 0
+                        lastForegroundPackage = null
+                    } else {
+                        if (event.packageName != activePackage ||
+                            (inactive > 0 && event.timeStamp - inactive > 1200)
+                        ) {
+                            since = event.timeStamp
+                        }
+                        activePackage = event.packageName
+                        lastForegroundPackage = event.packageName
+                        inactive = 0
                     }
-                    activePackage = event.packageName
-                    inactive = 0
                 }
-                UsageEvents.Event.ACTIVITY_PAUSED -> if (event.packageName == activePackage) inactive = event.timeStamp
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE, UsageEvents.Event.KEYGUARD_SHOWN,
+                UsageEvents.Event.ACTIVITY_PAUSED ->
+                    if (event.packageName == activePackage) inactive = event.timeStamp
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.KEYGUARD_SHOWN,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> {
                     activePackage = null; inactive = 0
                 }
-                UsageEvents.Event.KEYGUARD_HIDDEN, UsageEvents.Event.SCREEN_INTERACTIVE -> Unit
+                UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                    // 锁屏亮屏解锁时可能没有新的 RESUMED 事件，恢复上一次前台应用；
+                    // 若已切换应用，下一条 RESUMED 会按 1.2s 规则重新计时。
+                    if (UsageEventRules.canRestoreOnKeyguardHidden(
+                            screenInteractive = true,
+                            currentPackage = activePackage,
+                            lastForeground = lastForegroundPackage,
+                        )
+                    ) {
+                        activePackage = lastForegroundPackage
+                        since = event.timeStamp
+                    }
+                }
+                UsageEvents.Event.SCREEN_INTERACTIVE -> Unit
             }
         }
         // 事件上限命中时，不把不完整的结果视为可靠前台。
@@ -155,7 +195,7 @@ class AssistantUsageMonitorService : Service() {
             return null
         }
         val pkg = activePackage ?: return null
-        if (inactive > 0 || pkg == "com.android.systemui" || pkg == "android") return null
+        if (inactive > 0 || UsagePackages.isExcluded(pkg)) return null
         val label = runCatching { packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString() }.getOrNull()
         return Sample(pkg, label?.take(80) ?: pkg, since, ((now - since).coerceAtLeast(0) / 1000).toInt())
     }
@@ -291,9 +331,15 @@ class AssistantUsageMonitorService : Service() {
         }
 
         internal fun configure(context: Context, args: Map<*, *>) {
+            val wasPaused = prefs(context).getBoolean("paused", false)
             val editor = prefs(context).edit()
             (args["enabled"] as? Boolean)?.let { editor.clear().putBoolean(ENABLED, it) }
-            (args["paused"] as? Boolean)?.let { editor.putBoolean("paused", it) }
+            (args["paused"] as? Boolean)?.let { paused ->
+                editor.putBoolean("paused", paused)
+                val now = System.currentTimeMillis()
+                if (paused) UsageLogWriter.recordPause(context, now)
+                else if (wasPaused) UsageLogWriter.recordResume(context, now)
+            }
             editor.apply()
             revision++
             active?.current = null

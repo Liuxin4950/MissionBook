@@ -52,7 +52,7 @@ internal class UsageLogWriter(private val context: Context) {
         val screenBegan = screenStart == 0L
         if (screenBegan) screenStart = now
         val normalized = if (locked()) null else packageName?.takeIf {
-            it.isNotBlank() && it != "com.android.systemui" && it != "android"
+            !UsagePackages.isExcluded(it)
         }
         val changed = normalized != appPackage
         if (changed) {
@@ -122,16 +122,25 @@ internal class UsageLogWriter(private val context: Context) {
         val manager = context.getSystemService(UsageStatsManager::class.java) ?: return
         val end = System.currentTimeMillis()
         val cleared = prefs.getLong(CLEARED_AT, 0)
-        val begin = maxOf(
-            end - 10L * 24L * 60L * 60L * 1000L,
-            cleared,
-            latestEndLocked() ?: 0,
+        val paused = prefs.getLong(PAUSED_AT, 0)
+        val resumed = prefs.getLong(RESUMED_AT, 0)
+        val begin = UsageEventRules.backfillBegin(
+            end = end,
+            windowStart = end - 10L * 24L * 60L * 60L * 1000L,
+            clearedAt = cleared,
+            pausedAt = paused,
+            resumedAt = resumed,
+            latestEnd = latestEndLocked(),
         )
         if (end - begin < 60_000L) return
         var cursor = begin
-        var current: String? = null
-        var start = 0L
-        var screen: Long? = null
+        // 从 state 延续当前段，避免服务重启后从 null 开始漏记/重记。
+        var current = appPackage?.takeIf { !UsagePackages.isExcluded(it) }
+        // 暂停/恢复边界之后才允许延续状态段，避免把暂停期间补回来。
+        var start = if (current != null) maxOf(appStart, begin) else 0L
+        var screen = screenStart.takeIf { it > 0 }?.let { maxOf(it, begin) }
+        var lastForeground = current
+        var lastEventAt = begin
         val event = UsageEvents.Event()
         fun closeAt(at: Long) {
             val pkg = current ?: return
@@ -147,38 +156,78 @@ internal class UsageLogWriter(private val context: Context) {
         while (cursor < end) {
             val sliceEnd = minOf(end, cursor + 60L * 60L * 1000L)
             val events = manager.queryEvents(cursor, sliceEnd)
+            var count = 0
             if (events != null) {
-                while (events.hasNextEvent() && events.getNextEvent(event)) {
+                while (events.hasNextEvent() && count++ < 2000 && events.getNextEvent(event)) {
+                    val at = event.timeStamp
+                    lastEventAt = maxOf(lastEventAt, at)
                     when (event.eventType) {
                         UsageEvents.Event.ACTIVITY_RESUMED -> {
-                            if (event.packageName != current) {
-                                closeAt(event.timeStamp)
+                            if (UsagePackages.isExcluded(event.packageName)) {
+                                closeAt(at)
+                                lastForeground = null
+                            } else if (event.packageName != current) {
+                                closeAt(at)
                                 current = event.packageName
-                                start = event.timeStamp
+                                start = at
+                                lastForeground = event.packageName
                             }
                         }
                         UsageEvents.Event.ACTIVITY_PAUSED ->
-                            if (event.packageName == current) closeAt(event.timeStamp)
+                            if (event.packageName == current) closeAt(at)
+                        // 系统公开事件是 SCREEN_INTERACTIVE/NON_INTERACTIVE；
+                        // OEM 的 SCREEN_ON/OFF 会映射到这两类，不能引用不存在的常量。
                         UsageEvents.Event.SCREEN_INTERACTIVE ->
-                            if (screen == null) screen = event.timeStamp
+                            if (screen == null) screen = at
                         UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                            closeAt(event.timeStamp)
-                            closeScreenAt(event.timeStamp)
+                            closeAt(at)
+                            closeScreenAt(at)
                         }
-                        UsageEvents.Event.KEYGUARD_SHOWN -> closeAt(event.timeStamp)
+                        UsageEvents.Event.KEYGUARD_SHOWN -> closeAt(at)
+                        UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                            // 锁屏亮屏解锁时可能没有新的 RESUMED；屏幕已交互则恢复上一次前台。
+                            if (UsageEventRules.canRestoreOnKeyguardHidden(
+                                    screenInteractive = screen != null,
+                                    currentPackage = current,
+                                    lastForeground = lastForeground,
+                                )
+                            ) {
+                                current = lastForeground
+                                start = at
+                            }
+                        }
                         UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                            closeAt(event.timeStamp)
-                            closeScreenAt(event.timeStamp)
+                            closeAt(at)
+                            closeScreenAt(at)
                         }
-                        UsageEvents.Event.KEYGUARD_HIDDEN -> Unit
                     }
                 }
             }
-            cursor = sliceEnd
+            cursor = UsageEventRules.nextCursor(
+                cursor = cursor,
+                sliceEnd = sliceEnd,
+                lastEventAt = lastEventAt,
+                hasNextEvent = events?.hasNextEvent() == true,
+            )
         }
-        closeAt(end)
-        closeScreenAt(end)
-        prefs.edit().putLong("backfilled_at", end).apply()
+        // 只关闭到最后一条事件时间；之后的实时段由 mark() 从 safeEnd 继续。
+        val safeEnd = UsageEventRules.tailEnd(end, lastEventAt)
+        val openApp = current
+        val openStart = start
+        val openScreen = screen
+        if (openApp != null && safeEnd > openStart) {
+            appendSegment(openApp, labelFor(openApp), openStart, safeEnd)
+        }
+        if (openScreen != null && safeEnd > openScreen) appendScreen(openScreen, safeEnd)
+        synchronized(lock) {
+            appPackage = openApp
+            appLabel = openApp?.let { labelFor(it) }
+            appStart = if (openApp != null) maxOf(openStart, safeEnd) else 0
+            screenStart = if (openScreen != null) maxOf(openScreen, safeEnd) else 0
+            heartbeat = safeEnd
+            writeStateLocked()
+        }
+        prefs.edit().putLong("backfilled_at", safeEnd).apply()
     }
 
     private fun latestEndLocked(): Long? {
@@ -202,16 +251,21 @@ internal class UsageLogWriter(private val context: Context) {
         if (!file.exists()) return
         val value = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return
         val end = value.optLong("heartbeat", 0).takeIf { it > 0 } ?: file.lastModified()
-        val pkg = value.optString("appPackage")
+        val pkg = value.optString("appPackage").takeIf {
+            it.isNotEmpty() && !UsagePackages.isExcluded(it)
+        }
         val label = value.optString("appLabel")
         val start = value.optLong("appStart", 0)
-        if (pkg.isNotEmpty() && start in 1 until end) appendSegment(pkg, label.ifEmpty { labelFor(pkg) }, start, end)
+        if (pkg != null && start in 1 until end) {
+            appendSegment(pkg, label.ifEmpty { labelFor(pkg) }, start, end)
+        }
         val screen = value.optLong("screenStart", 0)
         if (screen in 1 until end) appendScreen(screen, end)
-        appPackage = null
-        appLabel = null
-        appStart = 0
-        screenStart = 0
+        // 不把恢复段一刀切成 null：把当前段延续到 heartbeat，下一 tick 从 heartbeat 接续。
+        appPackage = pkg
+        appLabel = pkg?.let { label.ifEmpty { labelFor(it) } }
+        appStart = if (pkg != null) end else 0
+        screenStart = if (screen > 0) end else 0
         heartbeat = end
         writeStateLocked()
     }
@@ -230,7 +284,7 @@ internal class UsageLogWriter(private val context: Context) {
     }
 
     private fun appendSegment(pkg: String, label: String, start: Long, end: Long) {
-        if (end <= start || pkg == "com.android.systemui" || pkg == "android") return
+        if (end <= start || UsagePackages.isExcluded(pkg)) return
         appendLocked(
             JSONObject()
                 .put("v", 1)
@@ -307,5 +361,19 @@ internal class UsageLogWriter(private val context: Context) {
 
     companion object {
         private const val CLEARED_AT = "cleared_at"
+        internal const val PAUSED_AT = "paused_at"
+        internal const val RESUMED_AT = "resumed_at"
+
+        /** 暂停时记录边界；关闭当前段由服务停止完成。 */
+        internal fun recordPause(context: Context, at: Long) {
+            context.getSharedPreferences("assistant_usage_local", Context.MODE_PRIVATE)
+                .edit().putLong(PAUSED_AT, at).apply()
+        }
+
+        /** 恢复时抬高回填起点，严格不回填暂停期间。 */
+        internal fun recordResume(context: Context, at: Long) {
+            context.getSharedPreferences("assistant_usage_local", Context.MODE_PRIVATE)
+                .edit().putLong(RESUMED_AT, at).apply()
+        }
     }
 }

@@ -17,8 +17,6 @@ import android.widget.RemoteViews
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
-import java.time.ZoneId
-import java.time.ZonedDateTime
 
 /** 三档使用统计组件共用一份缓存、一份外观和一个渲染器。 */
 class UsageWidgetBar : UsageWidgetProvider(UsageWidgetSizeClass.BAR, 110, 40)
@@ -30,7 +28,7 @@ class UsageWidgetLarge : UsageWidgetProvider(UsageWidgetSizeClass.LARGE, 220, 22
  * 使用统计桌面小组件。
  *
  * 数据不由 RemoteViews 现查：无界面 Flutter 入口复用现有 `FileAppUsageRepository`
- * （JSONL + 系统聚合兜底口径）生成当日快照，经 `mission_book/usage_widget` 通道写入
+ * （只读 JSONL；系统聚合兜底保持关闭）生成当日按设备本地日的快照，经 `mission_book/usage_widget` 通道写入
  * 私有缓存；本类只读缓存并用纯规划器排版。刷新由 WorkManager 风格的 JobScheduler
  * 承担：添加/改样即时一次，周期按外观设置 15/30/60 分钟（至少 15 分钟）。
  */
@@ -65,14 +63,16 @@ abstract class UsageWidgetProvider(
 
     override fun onDisabled(context: Context) {
         if (hasInstances(context)) return
-        synchronized(snapshotLock) { snapshotFile(context).delete() }
+        synchronized(snapshotLock) {
+            snapshotFile(context).delete()
+            File(context.noBackupFilesDir, "usage-widget-v1.json").delete()
+        }
         UsageWidgetRefreshJob.cancelPeriodic(context)
     }
 
     companion object {
         const val OPEN_ACTION = "chat.liuxin.mission_book.OPEN_USAGE_WIDGET"
         private const val MAX_CACHE_BYTES = 128 * 1024
-        private val scheduleZone = ZoneId.of("Asia/Shanghai")
         private val snapshotLock = Any()
         private val datePattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -109,6 +109,8 @@ abstract class UsageWidgetProvider(
                     throw error
                 }
             }
+            // 旧 v1 缓存口径（应用前台当主指标）不再使用，发布 v2 后删除。
+            runCatching { File(context.noBackupFilesDir, "usage-widget-v1.json").delete() }
             updateAll(context)
         }
 
@@ -117,7 +119,7 @@ abstract class UsageWidgetProvider(
         }
 
         fun redrawAll(context: Context): String {
-            val date = ZonedDateTime.now(scheduleZone).toLocalDate().toString()
+            val date = java.time.LocalDate.now().toString()
             return renderAll(context, UsageWidgetAppearanceStore.read(context), date)
         }
 
@@ -145,7 +147,7 @@ abstract class UsageWidgetProvider(
         }
 
         private fun snapshotFile(context: Context) =
-            AtomicFile(File(context.noBackupFilesDir, "usage-widget-v1.json"))
+            AtomicFile(File(context.noBackupFilesDir, "usage-widget-v2.json"))
 
         internal fun readSnapshot(context: Context): UsageWidgetSnapshot? = synchronized(snapshotLock) {
             runCatching {
@@ -157,34 +159,50 @@ abstract class UsageWidgetProvider(
 
         internal fun parseSnapshot(json: String): UsageWidgetSnapshot {
             val root = JSONObject(json)
-            require(root.getInt("schemaVersion") == 1) { "schemaVersion 只支持 1" }
+            require(root.getInt("schemaVersion") == 2) { "schemaVersion 只支持 2" }
             val date = root.getString("date")
             require(datePattern.matches(date)) { "date 必须是 YYYY-MM-DD" }
-            val total = root.getInt("totalSeconds")
             val screen = root.getInt("screenOnSeconds")
-            require(total >= 0 && screen >= 0) { "使用时长不能为负" }
-            val hourlyJson = root.getJSONArray("hourly")
-            require(hourlyJson.length() == 24) { "hourly 必须有 24 项" }
-            val hourly = List(24) { index ->
-                hourlyJson.getInt(index).also { require(it >= 0) { "hourly 不能为负" } }
+            val app = root.getInt("appSeconds")
+            require(app >= 0 && screen >= 0) { "使用时长不能为负" }
+            val screenOff = if (root.isNull("screenOffSeconds")) {
+                null
+            } else {
+                root.getInt("screenOffSeconds").also { require(it >= 0) { "screenOff 不能为负" } }
             }
+            val elapsed = root.optInt("elapsedSeconds", 0).coerceAtLeast(0)
+            val coverage = root.getString("screenCoverage")
+            require(coverage in setOf("full", "partial", "missing")) { "screenCoverage 非法" }
+            fun hours(key: String): List<Int> {
+                val array = root.getJSONArray(key)
+                require(array.length() == 24) { "$key 必须有 24 项" }
+                return List(24) { index ->
+                    array.getInt(index).also { require(it >= 0) { "$key 不能为负" } }
+                }
+            }
+            val hourly = hours("hourly")
+            val screenHourly = hours("screenHourly")
             val appsJson = root.getJSONArray("apps")
             require(appsJson.length() <= 8) { "apps 最多 8 条" }
             val apps = List(appsJson.length()) { index ->
-                val app = appsJson.getJSONObject(index)
-                val label = app.getString("label").trim()
+                val item = appsJson.getJSONObject(index)
+                val label = item.getString("label").trim()
                 require(label.isNotEmpty() && label.length <= 80) { "app.label 非法" }
-                val seconds = app.getInt("seconds")
+                val seconds = item.getInt("seconds")
                 require(seconds >= 0) { "app.seconds 不能为负" }
-                val share = app.getDouble("share")
+                val share = item.getDouble("share")
                 require(share.isFinite() && share >= 0.0 && share <= 1.0) { "app.share 必须在 0–1" }
                 UsageAppEntry(label, seconds, share.toFloat())
             }
             return UsageWidgetSnapshot(
                 date = date,
-                totalSeconds = total,
                 screenOnSeconds = screen,
+                appSeconds = app,
+                screenOffSeconds = screenOff,
+                elapsedSeconds = elapsed,
+                screenCoverage = coverage,
                 hourly = hourly,
+                screenHourly = screenHourly,
                 apps = apps,
                 generatedAt = root.optLong("generatedAt", 0L),
             )
@@ -223,7 +241,7 @@ abstract class UsageWidgetProvider(
             id: Int,
             spec: UsageProviderSpec,
         ) {
-            val date = ZonedDateTime.now(scheduleZone).toLocalDate().toString()
+            val date = java.time.LocalDate.now().toString()
             val appearance = UsageWidgetAppearanceStore.read(context)
             val theme = TodayWidgetProvider.resolveTheme(context, appearance.theme)
             val size = TodayWidgetSizes.current(
@@ -251,6 +269,9 @@ abstract class UsageWidgetProvider(
                 spec.sizeClass == UsageWidgetSizeClass.BAR ->
                     applyPlan(context, id, UsageWidgetPlanner.planBar(request))
                 state == UsageWidgetState.DATA &&
+                    appearance.showChart &&
+                    (snapshot?.hourly?.any { it > 0 } == true ||
+                        snapshot?.screenHourly?.any { it > 0 } == true) &&
                     usesTwoColumns(spec, widthPx / density, heightPx / density) ->
                     applyTwoColumn(context, id, UsageWidgetPlanner.planTwoColumn(request))
                 else -> applyPlan(context, id, UsageWidgetPlanner.plan(request))
@@ -326,6 +347,11 @@ abstract class UsageWidgetProvider(
                 empty = context.getString(R.string.usage_widget_empty),
                 emptyHint = context.getString(R.string.usage_widget_empty_hint),
                 screenOn = { value -> context.getString(R.string.usage_widget_screen_on, value) },
+                appForeground = { value ->
+                    context.getString(R.string.usage_widget_app_foreground, value)
+                },
+                screenOff = { value -> context.getString(R.string.usage_widget_screen_off, value) },
+                partial = context.getString(R.string.usage_widget_partial),
                 footer = context.getString(R.string.usage_widget_footer),
                 topApps = context.getString(R.string.usage_widget_top_apps),
             )
@@ -361,41 +387,50 @@ abstract class UsageWidgetProvider(
                 R.id.usage_widget_date, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
             )
             views.setTextColor(R.id.usage_widget_date, colors.secondaryText)
-            views.setTextViewText(R.id.usage_widget_total, plan.total.orEmpty())
+            views.setTextViewText(R.id.usage_widget_total, plan.screenOn.orEmpty())
             views.setTextViewTextSize(
                 R.id.usage_widget_total, TypedValue.COMPLEX_UNIT_SP, metrics.totalSp.toFloat(),
             )
             views.setTextColor(R.id.usage_widget_total, colors.primaryText)
             views.setViewVisibility(
-                R.id.usage_widget_total, if (plan.total == null) View.GONE else View.VISIBLE,
+                R.id.usage_widget_total, if (plan.screenOn == null) View.GONE else View.VISIBLE,
             )
-            views.setTextViewText(R.id.usage_widget_screen_on, plan.screenOn.orEmpty())
+            views.setTextViewText(R.id.usage_widget_screen_on, plan.appForeground.orEmpty())
             views.setTextViewTextSize(
                 R.id.usage_widget_screen_on, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
             )
             views.setTextColor(R.id.usage_widget_screen_on, colors.secondaryText)
             views.setViewVisibility(
                 R.id.usage_widget_screen_on,
-                if (plan.screenOn == null) View.GONE else View.VISIBLE,
+                if (plan.appForeground == null) View.GONE else View.VISIBLE,
             )
+            views.setTextViewText(R.id.usage_widget_screen_off, plan.screenOff.orEmpty())
+            views.setTextViewTextSize(
+                R.id.usage_widget_screen_off, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+            )
+            views.setTextColor(R.id.usage_widget_screen_off, colors.secondaryText)
+            views.setViewVisibility(
+                R.id.usage_widget_screen_off,
+                if (plan.screenOff == null) View.GONE else View.VISIBLE,
+            )
+            val chartBitmap = if (plan.chart.visible) {
+                chartBitmap(
+                    context,
+                    plan.chart.levels,
+                    plan.chart.screenLevels,
+                    plan.metrics.chartWidthPx,
+                    plan.metrics.chartHeightPx,
+                    colors.spine,
+                )
+            } else {
+                null
+            }
             views.setViewVisibility(
                 R.id.usage_widget_chart,
-                if (plan.chart.visible) View.VISIBLE else View.GONE,
+                if (chartBitmap == null) View.GONE else View.VISIBLE,
             )
-            if (plan.chart.visible) {
-                for (index in 0 until 24) {
-                    val viewId = chartIds[index]
-                    views.setImageViewResource(
-                        viewId,
-                        if (plan.theme == WidgetPlan.THEME_DARK) {
-                            R.drawable.usage_widget_hour_dark
-                        } else {
-                            R.drawable.usage_widget_hour_light
-                        },
-                    )
-                    views.setInt(viewId, "setBackgroundColor", colors.hairline)
-                    views.setInt(viewId, "setImageLevel", plan.chart.levels[index])
-                }
+            if (chartBitmap != null) {
+                views.setImageViewBitmap(R.id.usage_widget_chart, chartBitmap)
                 views.setContentDescription(R.id.usage_widget_chart, plan.chart.description)
             }
             views.setTextViewText(R.id.usage_widget_footer, plan.footer.orEmpty())
@@ -419,6 +454,7 @@ abstract class UsageWidgetProvider(
                         metaSp = plan.metrics.metaSp,
                         row = row,
                         rowHeightPx = plan.metrics.appRowHeightPx,
+                        baseRowHeightPx = plan.metrics.appRowBaseHeightPx,
                     ),
                 )
             }
@@ -470,22 +506,31 @@ abstract class UsageWidgetProvider(
             )
             views.setTextColor(R.id.usage_widget_date, colors.secondaryText)
 
-            views.setTextViewText(R.id.usage_widget_total, plan.total.orEmpty())
+            views.setTextViewText(R.id.usage_widget_total, plan.screenOn.orEmpty())
             views.setTextViewTextSize(
                 R.id.usage_widget_total, TypedValue.COMPLEX_UNIT_SP, metrics.totalSp.toFloat(),
             )
             views.setTextColor(R.id.usage_widget_total, colors.primaryText)
             views.setViewVisibility(
-                R.id.usage_widget_total, if (plan.total == null) View.GONE else View.VISIBLE,
+                R.id.usage_widget_total, if (plan.screenOn == null) View.GONE else View.VISIBLE,
             )
-            views.setTextViewText(R.id.usage_widget_screen_on, plan.screenOn.orEmpty())
+            views.setTextViewText(R.id.usage_widget_screen_on, plan.appForeground.orEmpty())
             views.setTextViewTextSize(
                 R.id.usage_widget_screen_on, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
             )
             views.setTextColor(R.id.usage_widget_screen_on, colors.secondaryText)
             views.setViewVisibility(
                 R.id.usage_widget_screen_on,
-                if (plan.screenOn == null) View.GONE else View.VISIBLE,
+                if (plan.appForeground == null) View.GONE else View.VISIBLE,
+            )
+            views.setTextViewText(R.id.usage_widget_screen_off, plan.screenOff.orEmpty())
+            views.setTextViewTextSize(
+                R.id.usage_widget_screen_off, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+            )
+            views.setTextColor(R.id.usage_widget_screen_off, colors.secondaryText)
+            views.setViewVisibility(
+                R.id.usage_widget_screen_off,
+                if (plan.screenOff == null) View.GONE else View.VISIBLE,
             )
 
             views.removeAllViews(R.id.usage_widget_apps)
@@ -501,6 +546,7 @@ abstract class UsageWidgetProvider(
                         metaSp = plan.metrics.metaSp,
                         row = row,
                         rowHeightPx = plan.metrics.appRowHeightPx,
+                        baseRowHeightPx = plan.metrics.appRowBaseHeightPx,
                     ),
                 )
             }
@@ -509,33 +555,24 @@ abstract class UsageWidgetProvider(
                 if (plan.apps.isEmpty()) View.GONE else View.VISIBLE,
             )
 
+            val chartBitmap = if (plan.chart.visible) {
+                chartBitmap(
+                    context,
+                    plan.chart.levels,
+                    plan.chart.screenLevels,
+                    plan.metrics.chartWidthPx,
+                    plan.metrics.chartHeightPx,
+                    colors.spine,
+                )
+            } else {
+                null
+            }
             views.setViewVisibility(
                 R.id.usage_widget_chart,
-                if (plan.chart.visible) View.VISIBLE else View.GONE,
+                if (chartBitmap == null) View.GONE else View.VISIBLE,
             )
-            if (plan.chart.visible) {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    views.setViewLayoutHeight(
-                        R.id.usage_widget_chart,
-                        plan.metrics.chartHeightPx.toFloat(),
-                        TypedValue.COMPLEX_UNIT_PX,
-                    )
-                }
-                for (index in 0 until 24) {
-                    val viewId = chartIds[index]
-                    views.setImageViewResource(
-                        viewId,
-                        if (plan.theme == WidgetPlan.THEME_DARK) {
-                            R.drawable.usage_widget_hour_dark
-                        } else {
-                            R.drawable.usage_widget_hour_light
-                        },
-                    )
-                    // 轨道用 background 颜色（setBackgroundColor 是 RemoteViews 一等接口），
-                    // 柱长由 clip drawable 的 level 控制，避免依赖 LayerDrawable 的层级传播。
-                    views.setInt(viewId, "setBackgroundColor", colors.hairline)
-                    views.setInt(viewId, "setImageLevel", plan.chart.levels[index])
-                }
+            if (chartBitmap != null) {
+                views.setImageViewBitmap(R.id.usage_widget_chart, chartBitmap)
                 views.setContentDescription(R.id.usage_widget_chart, plan.chart.description)
             }
 
@@ -581,6 +618,37 @@ abstract class UsageWidgetProvider(
             return views
         }
 
+        /**
+         * 图表位图限制最长边 300px：RemoteViews 通过 Binder 传 Bitmap，
+         * 直接传平板全尺寸 ARGB 会接近/超过 1MB 事务上限。ImageView 用 fitXY 放大，
+         * 柱形比例不变，渲染分辨率足够。
+         */
+        private fun chartBitmap(
+            context: Context,
+            levels: List<Int>,
+            screenLevels: List<Int>,
+            widthPx: Int,
+            heightPx: Int,
+            barColor: Int,
+        ): android.graphics.Bitmap? {
+            if (widthPx <= 0 || heightPx <= 0) return null
+            // 高度必须是规划的全高，ImageView 才能以 wrap_content 撑满；只压缩宽度，
+            // 把 ARGB 位图控制在约 600KB（RemoteViews/Binder 事务安全）。
+            val maxWidth = (600_000 / (heightPx * 4)).coerceAtLeast(48)
+            val width = minOf(widthPx, maxWidth).coerceAtLeast(1)
+            return UsageChartRenderer.render(
+                levels = levels,
+                screenLevels = screenLevels,
+                widthPx = width,
+                heightPx = heightPx,
+                density = 1f,
+                barColor = barColor,
+            )?.also {
+                // 与设备 density 对齐，避免 BitmapDrawable 以 160dpi 为基准把高度放大。
+                it.density = context.resources.displayMetrics.densityDpi
+            }
+        }
+
         /** 2×1 摘要条：总时长 / Top1 名称与时长 / 占比。 */
         private fun applyBar(
             context: Context,
@@ -603,13 +671,14 @@ abstract class UsageWidgetProvider(
             )
             val top = plan.apps.firstOrNull()
             val dataVisible = plan.message == null
-            views.setTextViewText(R.id.usage_widget_bar_total, plan.total.orEmpty())
+            views.setTextViewText(R.id.usage_widget_bar_total, plan.screenOn.orEmpty())
             views.setTextViewTextSize(
                 R.id.usage_widget_bar_total, TypedValue.COMPLEX_UNIT_SP, metrics.totalSp.toFloat(),
             )
             views.setTextColor(R.id.usage_widget_bar_total, colors.primaryText)
             views.setViewVisibility(
-                R.id.usage_widget_bar_total, if (dataVisible && plan.total != null) View.VISIBLE else View.GONE,
+                R.id.usage_widget_bar_total,
+                if (dataVisible && plan.screenOn != null) View.VISIBLE else View.GONE,
             )
             views.setTextViewText(
                 R.id.usage_widget_bar_top,
@@ -660,8 +729,21 @@ abstract class UsageWidgetProvider(
             metaSp: Int,
             row: UsageAppRowPlan,
             rowHeightPx: Int,
+            baseRowHeightPx: Int,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.usage_widget_app_row)
+            // MIUI/HyperOS 实测忽略 setViewLayoutHeight；用上下 padding 把行撑到规划高度。
+            val density = context.resources.displayMetrics.density
+            val basePadding = Math.round(2f * density)
+            val extra = ((rowHeightPx - baseRowHeightPx) / 2f)
+                .toInt().coerceAtLeast(0)
+            views.setViewPadding(
+                R.id.usage_widget_app_row,
+                0,
+                basePadding + extra,
+                0,
+                basePadding + extra,
+            )
             if (Build.VERSION.SDK_INT >= 31) {
                 views.setViewLayoutHeight(
                     R.id.usage_widget_app_row,
@@ -761,21 +843,6 @@ abstract class UsageWidgetProvider(
             )
         }
 
-        /** 与 usage_widget.xml 中 24 根小时柱一一对应。 */
-        internal val chartIds = intArrayOf(
-            R.id.usage_widget_hour_0, R.id.usage_widget_hour_1,
-            R.id.usage_widget_hour_2, R.id.usage_widget_hour_3,
-            R.id.usage_widget_hour_4, R.id.usage_widget_hour_5,
-            R.id.usage_widget_hour_6, R.id.usage_widget_hour_7,
-            R.id.usage_widget_hour_8, R.id.usage_widget_hour_9,
-            R.id.usage_widget_hour_10, R.id.usage_widget_hour_11,
-            R.id.usage_widget_hour_12, R.id.usage_widget_hour_13,
-            R.id.usage_widget_hour_14, R.id.usage_widget_hour_15,
-            R.id.usage_widget_hour_16, R.id.usage_widget_hour_17,
-            R.id.usage_widget_hour_18, R.id.usage_widget_hour_19,
-            R.id.usage_widget_hour_20, R.id.usage_widget_hour_21,
-            R.id.usage_widget_hour_22, R.id.usage_widget_hour_23,
-        )
     }
 }
 
@@ -802,6 +869,7 @@ internal object UsageWidgetPreview {
         val density = context.resources.displayMetrics.density
         val widthPx = Math.round(size.widthDp * density).coerceAtLeast(1)
         val heightPx = Math.round(size.heightDp * density).coerceAtLeast(1)
+        val sample = sampleSnapshot(context)
         val request = UsageWidgetPlanRequest(
             sizeClass = sizeClass,
             widthPx = widthPx,
@@ -810,11 +878,13 @@ internal object UsageWidgetPreview {
             textMetrics = AndroidWidgetTextMetrics(context),
             appearance = appearance,
             state = UsageWidgetState.DATA,
-            snapshot = sampleSnapshot(context),
+            snapshot = sample,
             labels = UsageWidgetProvider.labels(context, todayDate()),
             theme = theme,
         )
         if (sizeClass != UsageWidgetSizeClass.BAR &&
+            appearance.showChart &&
+            (sample.hourly.any { it > 0 } || sample.screenHourly.any { it > 0 }) &&
             UsageWidgetProvider.usesTwoColumns(
                 UsageWidgetProvider.specFor(sizeClass),
                 size.widthDp.toFloat(),
@@ -890,21 +960,29 @@ internal object UsageWidgetPreview {
     private fun sampleSnapshot(context: Context): UsageWidgetSnapshot {
         val labels = context.resources.getStringArray(R.array.usage_widget_sample_apps)
         val hourly = intArrayOf(
-            0, 0, 0, 0, 0, 0, 6, 24, 38, 52, 41, 30,
-            22, 35, 48, 44, 33, 26, 45, 58, 49, 32, 18, 4,
+            0, 0, 0, 0, 0, 0, 0, 1200, 3600, 3600, 3600, 3600,
+            3600, 3600, 3600, 3600, 3600, 3600, 3600, 3420, 0, 0, 0, 0,
+        )
+        val screenHourly = intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 1440, 3600, 3600, 3600, 3600,
+            3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 0, 0, 0, 0,
         )
         val entries = listOf(
-            Triple(0, 2712, 0.35f),
-            Triple(1, 1782, 0.23f),
-            Triple(2, 1317, 0.17f),
-            Triple(3, 930, 0.12f),
-            Triple(4, 630, 0.08f),
+            Triple(0, 15477, 0.35f),
+            Triple(1, 10171, 0.23f),
+            Triple(2, 7517, 0.17f),
+            Triple(3, 5306, 0.12f),
+            Triple(4, 3538, 0.08f),
         )
         return UsageWidgetSnapshot(
             date = todayDate(),
-            totalSeconds = 16320,
-            screenOnSeconds = 22320,
+            screenOnSeconds = 44640,
+            appSeconds = 44220,
+            screenOffSeconds = 20160,
+            elapsedSeconds = 64800,
+            screenCoverage = "full",
             hourly = hourly.toList(),
+            screenHourly = screenHourly.toList(),
             apps = entries.map { (index, seconds, share) ->
                 UsageAppEntry(labels.getOrNull(index) ?: "示例应用", seconds, share)
             },
@@ -913,7 +991,7 @@ internal object UsageWidgetPreview {
     }
 
     private fun todayDate(): String =
-        ZonedDateTime.now(ZoneId.of("Asia/Shanghai")).toLocalDate().toString()
+        java.time.LocalDate.now().toString()
 }
 
 /** 预览回执的纯组装，键名与 Dart 侧严格对齐。 */
@@ -958,8 +1036,9 @@ internal object UsageWidgetPreviewPayload {
             "chartHeight" to plan.metrics.chartHeightPx,
         ),
         "header" to linkedMapOf("title" to plan.title, "date" to plan.date),
-        "total" to plan.total,
         "screenOn" to plan.screenOn,
+        "appForeground" to plan.appForeground,
+        "screenOff" to plan.screenOff,
         "apps" to plan.apps.map {
             linkedMapOf(
                 "label" to it.label,
@@ -971,6 +1050,7 @@ internal object UsageWidgetPreviewPayload {
         "chart" to linkedMapOf(
             "visible" to plan.chart.visible,
             "levels" to plan.chart.levels,
+            "screenLevels" to plan.chart.screenLevels,
             "description" to plan.chart.description,
         ),
         "message" to null,
@@ -1018,8 +1098,9 @@ internal object UsageWidgetPreviewPayload {
             "chartHeight" to plan.metrics.chartHeightPx,
         ),
         "header" to linkedMapOf("title" to plan.title, "date" to plan.date),
-        "total" to plan.total,
         "screenOn" to plan.screenOn,
+        "appForeground" to plan.appForeground,
+        "screenOff" to plan.screenOff,
         "apps" to plan.apps.map {
             linkedMapOf(
                 "label" to it.label,
@@ -1031,6 +1112,7 @@ internal object UsageWidgetPreviewPayload {
         "chart" to linkedMapOf(
             "visible" to plan.chart.visible,
             "levels" to plan.chart.levels,
+            "screenLevels" to plan.chart.screenLevels,
             "description" to plan.chart.description,
         ),
         "message" to plan.message,
@@ -1040,7 +1122,7 @@ internal object UsageWidgetPreviewPayload {
     )
 }
 
-/** 后台 Flutter 引擎需要的最小设备通道：只读使用记录目录、状态与系统聚合。 */
+/** 后台 Flutter 引擎需要的最小设备通道：使用记录目录、状态；系统聚合仅保留只读方法（默认关闭）。 */
 internal object UsageWidgetDeviceChannel {
     fun attach(engine: io.flutter.embedding.engine.FlutterEngine, context: Context): MethodChannel {
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "mission_book/device")

@@ -190,23 +190,37 @@ class _TodayUsageCardState extends State<TodayUsageCard>
         ),
       ];
     }
-    if (_disabled) return [_hint('开启应用感知后可查看屏幕使用')];
+    if (_disabled) return [_hint('开启应用感知后可查看亮屏与应用前台')];
     final result = _result;
     if (result == null || !result.hasData) {
       return [_hint('这一天还没有使用记录')];
     }
+    final off = result.screenOffSeconds;
     return [
       Text(
-        '应用 ${_duration(result.totalSeconds)} · '
-        '亮屏 ${_duration(result.screenOnSeconds)}',
+        '亮屏 ${_duration(result.screenOnSeconds)} · '
+        '应用前台 ${_duration(result.totalSeconds)}'
+        '${off == null ? '' : ' · 关闭 ${_duration(off)}'}',
         key: const Key('today-usage-total'),
         style: theme.textTheme.bodyMedium,
       ),
       const SizedBox(height: AppMetrics.spaceMd),
       SizedBox(
         key: const Key('today-usage-chart'),
-        child: _HourlyUsageBars(items: result.items),
+        child: _HourlyUsageBars(
+          items: result.items,
+          screenOnByHour: result.screenOnByHour ?? const <int>[],
+        ),
       ),
+      if (result.screenCoverage != AppUsageScreenCoverage.full)
+        Padding(
+          padding: const EdgeInsets.only(top: AppMetrics.spaceXs),
+          child: _hint(
+            result.screenCoverage == AppUsageScreenCoverage.missing
+                ? '没有亮屏记录，应用前台按原始采集'
+                : '部分时段缺少亮屏记录，应用前台已裁剪',
+          ),
+        ),
     ];
   }
 
@@ -220,9 +234,13 @@ class _TodayUsageCardState extends State<TodayUsageCard>
 
 /// 24 小时应用使用柱；没有记录的小时保留浅色轨道，图表不虚构时长。
 class _HourlyUsageBars extends StatelessWidget {
-  const _HourlyUsageBars({required this.items});
+  const _HourlyUsageBars({
+    required this.items,
+    required this.screenOnByHour,
+  });
 
   final List<AppUsageItem> items;
+  final List<int> screenOnByHour;
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +253,7 @@ class _HourlyUsageBars extends StatelessWidget {
       }
     }
     final maximum = seconds.fold<int>(1, math.max);
+    final screenMaximum = 3600;
     return Semantics(
       label: '24 小时应用使用分布',
       container: true,
@@ -247,18 +266,36 @@ class _HourlyUsageBars extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  for (final value in seconds)
+                  for (var hour = 0; hour < 24; hour++)
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 1),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        child: Stack(
+                          alignment: Alignment.bottomCenter,
                           children: [
                             Container(
-                              height: math.max(2, value / maximum * 84),
+                              height: hour < screenOnByHour.length
+                                  ? math.max(
+                                      0,
+                                      screenOnByHour[hour] /
+                                          screenMaximum *
+                                          88,
+                                    )
+                                  : 0,
                               decoration: BoxDecoration(
-                                color: value == 0
-                                    ? theme.colorScheme.surfaceContainerHighest
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: .18,
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  AppMetrics.radiusXxs,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              height: math.max(2, seconds[hour] / maximum * 84),
+                              decoration: BoxDecoration(
+                                color: seconds[hour] == 0
+                                    ? Colors.transparent
                                     : theme.colorScheme.primary,
                                 borderRadius: BorderRadius.circular(
                                   AppMetrics.radiusXxs,

@@ -16,6 +16,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.canGoBack = true,
     this.actions,
     this.maxContentWidth = AppLayout.maxPageWidth,
+    this.backButtonKey,
   });
 
   /// 页面提供的标题，例如“新建任务”或“任务详情”。
@@ -29,6 +30,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   // 详情页可提供“更多”菜单；未提供时保持原有顶栏。
   final List<Widget>? actions;
   final double maxContentWidth; // 与所在页面的正文外框限宽一致。
+  final Key? backButtonKey; // 需要稳定定位返回按钮的页面使用。
 
   // Scaffold.appBar 要求 PreferredSizeWidget，以便在布局前取得顶栏高度。
   // 64 只包含工具栏，系统状态栏的安全区域仍由内部 AppBar 处理。
@@ -76,6 +78,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
             padding: EdgeInsets.only(left: inset),
             child: Center(
               child: IconButton(
+                key: backButtonKey,
                 onPressed: canGoBack ? handleBack : null,
                 tooltip: '返回',
                 style: IconButton.styleFrom(

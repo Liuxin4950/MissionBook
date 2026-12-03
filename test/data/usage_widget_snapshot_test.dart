@@ -28,6 +28,10 @@ class _SnapshotRepository implements AppUsageRepository {
         end: end,
         totalSeconds: 3600,
         screenOnSeconds: 5400,
+        screenOffSeconds: 3000,
+        elapsedSeconds: 8400,
+        screenCoverage: AppUsageScreenCoverage.full,
+        screenOnByHour: List<int>.generate(24, (hour) => hour == 9 ? 1800 : 0),
         items: [
           for (var hour = 0; hour < 24; hour++)
             AppUsageItem(
@@ -46,6 +50,12 @@ class _SnapshotRepository implements AppUsageRepository {
       end: end,
       totalSeconds: empty ? 0 : 3600,
       screenOnSeconds: empty ? 0 : 5400,
+      screenOffSeconds: empty ? null : 3000,
+      elapsedSeconds: empty ? 0 : 8400,
+      screenCoverage: empty
+          ? AppUsageScreenCoverage.missing
+          : AppUsageScreenCoverage.full,
+      screenOnByHour: List<int>.generate(24, (hour) => empty ? 0 : 1800),
       items: empty
           ? const []
           : [
@@ -111,13 +121,19 @@ void main() {
       now: DateTime(2026, 12, 3, 18),
     );
     expect(snapshot, isNotNull);
-    expect(snapshot!['schemaVersion'], 1);
+    expect(snapshot!['schemaVersion'], 2);
     expect(snapshot['date'], '2026-12-03');
-    expect(snapshot['totalSeconds'], 3600);
+    expect(snapshot['appSeconds'], 3600);
     expect(snapshot['screenOnSeconds'], 5400);
+    expect(snapshot['screenOffSeconds'], 3000);
+    expect(snapshot['elapsedSeconds'], 8400);
+    expect(snapshot['screenCoverage'], 'full');
     final hourly = snapshot['hourly'] as List<int>;
     expect(hourly.length, 24);
     expect(hourly[9], 3600);
+    final screenHourly = snapshot['screenHourly'] as List<int>;
+    expect(screenHourly.length, 24);
+    expect(screenHourly[9], 1800);
     final apps = snapshot['apps'] as List<Map<String, Object?>>;
     expect(apps.map((item) => item['label']), ['微信', '浏览器']);
     expect(apps.first['share'], 0.58);
@@ -162,7 +178,7 @@ void main() {
       now: DateTime(2026, 12, 3),
     );
     expect(snapshot, isNotNull);
-    expect(snapshot!['totalSeconds'], 0);
+    expect(snapshot!['appSeconds'], 0);
     expect(snapshot['apps'], isEmpty);
   });
 }

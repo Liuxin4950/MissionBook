@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  API 31+ 使用统计 4×4 预览：左栏总时长/亮屏/24 小时分布，右栏 Top 应用。
+  API 31+ 使用统计 4×4 预览：左栏亮屏/应用前台/屏幕关闭与 24 小时分布，右栏 Top 应用。
   与 usage_widget_two_column.xml 的信息结构一致。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -79,6 +79,15 @@
                     android:text="@string/usage_widget_preview_screen_on"
                     android:textColor="@color/today_widget_secondary"
                     android:textSize="11sp" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/usage_widget_preview_screen_off"
+                    android:textColor="@color/today_widget_secondary"
+                    android:textSize="10sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -88,168 +97,168 @@
                     android:gravity="bottom"
                     android:orientation="horizontal">
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="2dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="2dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="2dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="2dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="2dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="2dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="6dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="16dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="26dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="34dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="28dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="22dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="18dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="24dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="32dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="30dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="22dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="18dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="28dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="36dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="30dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="22dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="12dp"
                 android:layout_marginHorizontal="1dp"
                 android:layout_weight="1"
                 android:background="@color/today_widget_spine" />
 
-            <View
+            <ImageView
                 android:layout_width="0dp"
                 android:layout_height="4dp"
                 android:layout_marginHorizontal="1dp"
@@ -258,7 +267,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <View
+            <ImageView
                 android:layout_width="1dp"
                 android:layout_height="match_parent"
                 android:layout_marginStart="6dp"
@@ -324,13 +333,13 @@
                     android:layout_marginTop="3dp"
                     android:orientation="horizontal">
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="350"
                         android:background="@color/today_widget_spine" />
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="650"
@@ -391,13 +400,13 @@
                     android:layout_marginTop="3dp"
                     android:orientation="horizontal">
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="230"
                         android:background="@color/today_widget_spine" />
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="770"
@@ -458,13 +467,13 @@
                     android:layout_marginTop="3dp"
                     android:orientation="horizontal">
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="170"
                         android:background="@color/today_widget_spine" />
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="830"
@@ -524,13 +533,13 @@
                     android:layout_marginTop="3dp"
                     android:orientation="horizontal">
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="120"
                         android:background="@color/today_widget_spine" />
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="880"
@@ -590,13 +599,13 @@
                     android:layout_marginTop="3dp"
                     android:orientation="horizontal">
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="80"
                         android:background="@color/today_widget_spine" />
 
-                    <View
+                    <ImageView
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="920"

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 选择器 2×2 预览：屏幕使用 + 今日总时长 + 一个 Top 应用。 -->
+<!-- 选择器 2×2 预览：亮屏 + 应用前台 + 一个 Top 应用。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="109dp"
     android:height="109dp"

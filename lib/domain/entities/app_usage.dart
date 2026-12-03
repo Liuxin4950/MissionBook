@@ -1,3 +1,14 @@
+/// 亮屏数据覆盖程度：missing 表示没有 screen 段，partial 表示只覆盖部分区间。
+enum AppUsageScreenCoverage {
+  full('full'),
+  partial('partial'),
+  missing('missing');
+
+  const AppUsageScreenCoverage(this.wire);
+
+  final String wire;
+}
+
 /// 本机应用使用明细的只读查询模型；原始日志不进入数据库或备份。
 class AppUsageQuery {
   const AppUsageQuery({
@@ -104,13 +115,32 @@ class AppUsageResult {
     this.source = 'jsonl',
     this.partial = false,
     this.coverage = const {},
+    this.screenOffSeconds,
+    this.screenCoverage = AppUsageScreenCoverage.full,
+    this.screenOnByHour,
+    this.elapsedSeconds,
   });
 
   final String groupBy;
   final DateTime start;
   final DateTime end;
+  /// 应用前台时长（亮屏且解锁期间的前台应用）。
   final int totalSeconds;
+
+  /// 亮屏时长（SCREEN_INTERACTIVE，含锁屏亮屏/常亮）。
   final int screenOnSeconds;
+
+  /// 屏幕关闭时长；仅当 screenCoverage 不是 missing 时可信。
+  final int? screenOffSeconds;
+
+  /// 亮屏段覆盖率；missing 时应用前台未与亮屏求交。
+  final AppUsageScreenCoverage screenCoverage;
+
+  /// 本地 24 小时亮屏时长（秒），用于页面/组件时间线。
+  final List<int>? screenOnByHour;
+
+  /// 查询范围已过时长（今天按 now 截止，历史日按整日）。
+  final int? elapsedSeconds;
   final List<AppUsageItem> items;
   final List<AppUsageDay> days;
   final List<AppUsageItem> sessions;
@@ -119,13 +149,13 @@ class AppUsageResult {
   final bool hasData;
   final String? note;
 
-  /// jsonl / system / mixed：当前结果使用了哪类来源。
+  /// 当前结果来源；现阶段固定为 jsonl，保留字段兼容旧调用方。
   final String source;
 
-  /// 时间线（hour/session）存在只有系统汇总的日期时为 true。
+  /// 亮屏覆盖不完整时为 true（等价于 screenCoverage != full）。
   final bool partial;
 
-  /// 每天来源计数，例如 jsonl_days/system_days。
+  /// 本机记录天数、亮屏记录天数与查询范围天数。
   final Map<String, int> coverage;
 
   Map<String, Object?> toJson() => {
@@ -135,6 +165,10 @@ class AppUsageResult {
     'timezone': start.timeZoneName,
     'total_seconds': totalSeconds,
     'screen_on_seconds': screenOnSeconds,
+    if (screenOffSeconds != null) 'screen_off_seconds': screenOffSeconds,
+    'screen_coverage': screenCoverage.wire,
+    if (screenOnByHour != null) 'screen_on_by_hour': screenOnByHour,
+    if (elapsedSeconds != null) 'elapsed_seconds': elapsedSeconds,
     'current': current?.toJson(),
     'items': [for (final item in items) item.toJson()],
     if (days.isNotEmpty) 'days': [for (final day in days) day.toJson()],

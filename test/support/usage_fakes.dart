@@ -69,6 +69,12 @@ class FakeUsageService extends AppUsageService {
       end: from.add(const Duration(days: 1)),
       totalSeconds: empty ? 0 : 3600,
       screenOnSeconds: empty ? 0 : 5400,
+      screenOffSeconds: empty ? null : 1800,
+      elapsedSeconds: empty ? 0 : 7200,
+      screenCoverage: empty
+          ? AppUsageScreenCoverage.missing
+          : AppUsageScreenCoverage.full,
+      screenOnByHour: List<int>.generate(24, (hour) => empty ? 0 : 1800),
       items: [
         for (var hour = 0; hour < 24; hour++)
           AppUsageItem(

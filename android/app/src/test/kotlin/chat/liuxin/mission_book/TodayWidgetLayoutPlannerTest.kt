@@ -513,7 +513,57 @@ class TodayWidgetLayoutPlannerTest {
         assertTrue(result.rows.all { it.location != null })
         assertEquals("明日 · 3 项", result.tomorrow)
         assertTrue(result.metrics.rowHeightPx in 50..72)
+        assertTrue(result.metrics.rowExtraPaddingPx > 0)
         assertNull(result.footer.text)
+    }
+
+    @Test
+    fun `4x3 tablet size is two columns and expands left rows`() {
+        assertTrue(
+            TodayWidgetProvider.usesTwoColumns(
+                TodayWidgetProvider.specFor(WidgetSizeClass.LARGE),
+                652.8f,
+                307.6f,
+            ),
+        )
+        assertFalse(
+            TodayWidgetProvider.usesTwoColumns(
+                TodayWidgetProvider.specFor(WidgetSizeClass.LARGE),
+                812f,
+                305f,
+            ),
+        )
+        assertFalse(
+            TodayWidgetProvider.usesTwoColumns(
+                TodayWidgetProvider.specFor(WidgetSizeClass.LARGE),
+                360f,
+                240f,
+            ),
+        )
+        val located = items(4).map { it.copy(locationText = "行者楼 401") }
+        val two = TodayWidgetTwoColumnPlanner.plan(
+            WidgetTwoColumnRequest(
+                widthPx = 652,
+                heightPx = 307,
+                density = 1f,
+                textMetrics = FakeMetrics(),
+                appearance = TodayWidgetAppearance(),
+                theme = WidgetPlan.THEME_LIGHT,
+                leftState = WidgetSnapshotState.DATA,
+                leftItems = located,
+                leftTotal = 4,
+                leftLabels = labels(),
+                rightState = WidgetSnapshotState.DATA,
+                rightItems = items(2),
+                rightTotal = 2,
+                rightLabels = labels(),
+                statsText = "今日已完成 1 / 4",
+            ),
+        )
+        assertEquals(4, two.left.rows.size)
+        assertTrue(two.left.metrics.rowHeightPx in 55..70)
+        assertTrue(two.left.metrics.rowExtraPaddingPx > 0)
+        assertEquals(WidgetPlan.ROW_LAYOUT_WIDE, two.left.rowLayout)
     }
 
     @Test

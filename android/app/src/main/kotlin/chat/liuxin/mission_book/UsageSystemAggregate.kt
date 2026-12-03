@@ -5,7 +5,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
 
-/** 系统日聚合兜底：只返回按天包级总量与亮屏合计，不含事件流。 */
+/**
+ * 系统日聚合的只读核对入口：只返回按天包级总量与亮屏合计，不含事件流。
+ * 目标 HyperOS 的 INTERVAL_DAILY 跨本地午夜，当前页面/组件不启用它。
+ */
 internal object UsageSystemAggregate {
     fun query(context: Context, start: Long, end: Long): Map<String, Any?> {
         if (!AssistantUsageMonitorService.usageAllowed(context)) {
@@ -19,9 +22,7 @@ internal object UsageSystemAggregate {
         val labels = HashMap<String, String>()
         val apps = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
             ?.asSequence()
-            ?.filter {
-                it.packageName != "com.android.systemui" && it.packageName != "android"
-            }
+            ?.filter { !UsagePackages.isExcluded(it.packageName) }
             ?.filter { it.totalTimeInForeground > 0 }
             ?.groupBy { it.packageName }
             ?.map { (pkg, values) ->

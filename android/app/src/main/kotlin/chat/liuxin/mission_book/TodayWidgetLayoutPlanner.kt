@@ -155,6 +155,8 @@ internal data class WidgetPlanMetrics(
     val rowHeightPx: Int,
     val rowStartInsetPx: Int,
     val rowEndInsetPx: Int,
+    /** 行内容需要额外增加的上下留白（px，单边），用于在宿主忽略固定行高时把行撑到规划高度。 */
+    val rowExtraPaddingPx: Int = 0,
 )
 
 internal data class WidgetPlan(
@@ -691,6 +693,8 @@ internal object TodayWidgetLayoutPlanner {
             metrics = metricsPlan.copy(
                 rowHeightPx = finalRowHeight.toInt(),
                 rowHeightDp = dpInt(finalRowHeight, density),
+                rowExtraPaddingPx = ((finalRowHeight - rowHeight) / 2f)
+                    .roundToInt().coerceAtLeast(0),
             ),
             header = header(
                 request,

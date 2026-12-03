@@ -344,35 +344,33 @@ class _SettingsPageState extends State<SettingsPage>
               size: AppMetrics.iconMd,
               color: context.appColors.textSecondary,
             ),
-            onTap: _openTodayWidgetSettings,
+            onTap: () => openDetailPane<void>(
+              context,
+              label: '今日任务小组件',
+              builder: (_) => const TodayWidgetSettingsPage(),
+            ),
           ),
           _rowDivider,
           AppSettingsRow(
             key: const Key('settings-usage-widget-entry'),
             icon: Icons.insights_outlined,
             title: '使用统计小组件',
-            subtitle: '总时长、Top 应用、小时分布与刷新频率',
+            subtitle: '亮屏、应用前台、Top 应用与刷新频率',
             trailing: Icon(
               Icons.chevron_right_rounded,
               size: AppMetrics.iconMd,
               color: context.appColors.textSecondary,
             ),
-            onTap: _openUsageWidgetSettings,
+            onTap: () => openDetailPane<void>(
+              context,
+              label: '使用统计小组件',
+              builder: (_) => const UsageWidgetSettingsPage(),
+            ),
           ),
         ],
       ],
     ),
   );
-
-  Future<void> _openTodayWidgetSettings() =>
-      Navigator.of(context, rootNavigator: true).push<void>(
-        MaterialPageRoute(builder: (_) => const TodayWidgetSettingsPage()),
-      );
-
-  Future<void> _openUsageWidgetSettings() =>
-      Navigator.of(context, rootNavigator: true).push<void>(
-        MaterialPageRoute(builder: (_) => const UsageWidgetSettingsPage()),
-      );
 
   /// 外观排在动效之前：它决定整页配色，动效只影响切换过程。
   List<Widget> _themeRows(ThemeSettingsScope scope) {

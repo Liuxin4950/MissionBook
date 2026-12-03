@@ -791,8 +791,9 @@ abstract class TodayWidgetProvider(
             if (spec.sizeClass == WidgetSizeClass.BAR || widthDp <= 0f || heightDp <= 0f) {
                 return false
             }
-            // 只看实际宽高：中号拉到 4×4 也应得到两栏，不按 provider 类型硬分叉。
-            return widthDp >= 360f && heightDp >= 240f && widthDp / heightDp <= 1.8f
+            // 只看实际宽高：4×3 平板（约 653×308dp，比例 2.12）也进入两栏；
+            // 4×2（约 812×305dp，比例 2.66）仍保持单栏，避免太矮时两栏拥挤。
+            return widthDp >= 360f && heightDp >= 280f && widthDp / heightDp <= 2.35f
         }
 
         internal fun applyTwoColumn(
@@ -1008,20 +1009,19 @@ abstract class TodayWidgetProvider(
                     )
                 }
             }
-            // 行内上下留白仍按外观 v2 可调；旧版本把行间隔并入上留白，
-            // 因为此时行高是 wrap_content，padding 会真实增加行高。
-            views.setViewPadding(
-                R.id.today_widget_row,
-                0,
-                metrics.rowPaddingPx + if (Build.VERSION.SDK_INT < 31) gapTopPx else 0,
-                0,
-                metrics.rowPaddingPx,
-            )
-            // 规划器已为书脊/时间轴预留行首空间；RemoteViews 不会自动应用该度量，
-            // 因此显式给内容层加左右内边距，保证预览与桌面文字起点一致。
+            // 行高双保险：API 31+ 仍设置固定高度；同时把“规划高度 - 自然内容高度”的
+            // 差额作为内容层上下 padding（MIUI/HyperOS 实测会忽略 setViewLayoutHeight，
+            // 但 setViewPadding 会真实撑高 wrap_content 行）。行根不再加 padding，
+            // 行底图片与分隔线继续铺满整行。
+            val verticalPadding = metrics.rowPaddingPx + metrics.rowExtraPaddingPx
+            val gapTop = if (Build.VERSION.SDK_INT < 31) gapTopPx else 0
+            views.setViewPadding(R.id.today_widget_row, 0, 0, 0, 0)
             views.setViewPadding(
                 R.id.today_widget_row_content,
-                metrics.rowStartInsetPx, 0, metrics.rowEndInsetPx, 0,
+                metrics.rowStartInsetPx,
+                verticalPadding + gapTop,
+                metrics.rowEndInsetPx,
+                verticalPadding,
             )
             // 卡片与时间轴都用同一层 ImageView 承载，避免 RemoteViews 在不同 Launcher 上
             // 对动态 background 的支持差异；纸页/极简显式隐藏，防止宿主复用旧行底。

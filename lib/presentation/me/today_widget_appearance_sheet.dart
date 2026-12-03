@@ -3,18 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/colors.dart';
 import '../../application/platform/today_widget_appearance.dart';
 import '../widgets/app_confirm_dialog.dart';
+import '../widgets/app_section_card.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_segmented_control.dart';
+import '../widgets/app_settings_row.dart';
+import '../widgets/app_top_bar.dart';
+import '../widgets/detail_pane.dart';
 import 'today_widget_preview.dart';
 
-/// 「设置 → 界面 → 桌面小组件」的原位编辑器。
+/// 「设置 → 界面 → 今日任务小组件」的详情页编辑器。
 ///
-/// 编辑器挂在设置页的列表项内，不新增必经路由。读取、保存、重绘和预览
-/// 都只走 `mission_book/today_widget` 外观方法；改动只形成草稿，保存才写一次。
+/// 由设置页经 `openDetailPane` 打开，沿用项目顶栏、限宽正文与卡片分区。
+/// 读取、保存、重绘和预览都只走 `mission_book/today_widget` 外观方法；
+/// 改动只形成草稿，保存才写一次。
 class TodayWidgetAppearanceEditor extends StatefulWidget {
   const TodayWidgetAppearanceEditor({super.key, required this.onClose});
 
@@ -30,7 +36,7 @@ class TodayWidgetAppearanceEditorState
     extends State<TodayWidgetAppearanceEditor>
     with AutomaticKeepAliveClientMixin {
   static const _previewDebounceDelay = Duration(milliseconds: 120);
-  static const _twoColumnMinWidth = 840.0;
+  static const _twoColumnBaseMinWidth = 700.0;
 
   TodayWidgetAppearance? _saved;
   TodayWidgetAppearance? _draft;
@@ -60,6 +66,15 @@ class TodayWidgetAppearanceEditorState
   void initState() {
     super.initState();
     unawaited(_load(initial: true));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 详情栏换页/收起也先询问未保存草稿，与顶栏和系统返回保持一致。
+    DetailPaneScope.maybeOf(
+      context,
+    )?.registerTopGuard(confirmLeave, route: ModalRoute.of(context));
   }
 
   @override
@@ -316,14 +331,11 @@ class TodayWidgetAppearanceEditorState
         if (!didPop) unawaited(_handlePageBack());
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('今日任务小组件'),
-          leading: IconButton(
-            key: const Key('today-widget-close'),
-            tooltip: '返回',
-            onPressed: _saving ? null : () => unawaited(_handlePageBack()),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
+        appBar: AppTopBar(
+          title: '今日任务小组件',
+          onBack: () => unawaited(_handlePageBack()),
+          canGoBack: !_saving,
+          backButtonKey: const Key('today-widget-close'),
           actions: [
             IconButton(
               key: const Key('today-widget-reset-top'),
@@ -341,44 +353,61 @@ class TodayWidgetAppearanceEditorState
         ),
         body: SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppMetrics.spaceXl,
-              AppMetrics.spaceSm,
-              AppMetrics.spaceXl,
-              AppMetrics.spaceLg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '左侧预览固定；右侧选项独立滚动。只影响这台安卓设备的桌面。',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: context.appColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: AppMetrics.spaceSm),
-                if (_loadError case final error?)
-                  Expanded(child: SingleChildScrollView(child: _loadErrorView(error)))
-                else if (draft == null)
-                  const Expanded(
-                    child: Center(
-                      child: LinearProgressIndicator(
-                        key: Key('today-widget-loading'),
-                        semanticsLabel: '正在读取小组件外观',
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.maxPageWidth,
+              ),
+              child: Padding(
+                padding: AppLayout.pagePadding(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppSectionCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '宽屏左预览固定、右表单独立滚动；窄屏预览置顶可折叠。'
+                            '设置只影响这台安卓设备的桌面。',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: context.appColors.textSecondary,
+                                ),
+                          ),
+                          if (draft != null) ...[
+                            const SizedBox(height: AppMetrics.spaceSm),
+                            _fixedStatus(context),
+                          ],
+                        ],
                       ),
                     ),
-                  )
-                else ...[
-                  if (_loadNotice() case final notice?) ...[
-                    _Notice(text: notice),
-                    const SizedBox(height: AppMetrics.spaceSm),
+                    const SizedBox(height: AppMetrics.spaceLg),
+                    if (_loadError case final error?)
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: AppSectionCard(child: _loadErrorView(error)),
+                        ),
+                      )
+                    else if (draft == null)
+                      const Expanded(
+                        child: Center(
+                          child: LinearProgressIndicator(
+                            key: Key('today-widget-loading'),
+                            semanticsLabel: '正在读取小组件外观',
+                          ),
+                        ),
+                      )
+                    else ...[
+                      if (_loadNotice() case final notice?) ...[
+                        _Notice(text: notice),
+                        const SizedBox(height: AppMetrics.spaceSm),
+                      ],
+                      Expanded(child: _editorBody(context, draft)),
+                    ],
                   ],
-                  _fixedStatus(context),
-                  const SizedBox(height: AppMetrics.spaceXs),
-                  Expanded(child: _editorBody(context, draft)),
-                ],
-              ],
+                ),
+              ),
             ),
           ),
         ),
@@ -456,10 +485,10 @@ class TodayWidgetAppearanceEditorState
       builder: (context, constraints) {
         final textScale = (MediaQuery.textScalerOf(context).scale(100) / 100)
             .clamp(1.0, 1.3);
-        final twoColumn =
-            constraints.maxWidth >= _twoColumnMinWidth &&
-            constraints.maxWidth >= _twoColumnMinWidth * textScale;
-        final preview = _previewPane();
+        // 详情栏全屏时正文最宽 792dp；700–720dp 即可容纳左预览右表单。
+        final minWidth = _twoColumnBaseMinWidth + (textScale - 1) * 60;
+        final twoColumn = constraints.maxWidth >= minWidth;
+        final preview = _previewSection(context, draft);
         final form = _settingsForm(context, draft);
         if (!twoColumn) {
           return Column(
@@ -471,9 +500,8 @@ class TodayWidgetAppearanceEditorState
                   IconButton(
                     key: const Key('today-widget-preview-toggle'),
                     tooltip: _previewCollapsed ? '展开预览' : '收起预览',
-                    onPressed: () => setState(
-                      () => _previewCollapsed = !_previewCollapsed,
-                    ),
+                    onPressed: () =>
+                        setState(() => _previewCollapsed = !_previewCollapsed),
                     icon: Icon(
                       _previewCollapsed
                           ? Icons.expand_more_rounded
@@ -483,9 +511,18 @@ class TodayWidgetAppearanceEditorState
                 ],
               ),
               if (!_previewCollapsed) ...[
-                preview,
-                _previewQuickControls(context, draft),
-                const SizedBox(height: AppMetrics.spaceSm),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (constraints.maxHeight * .48)
+                        .clamp(120.0, 360.0)
+                        .toDouble(),
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.only(bottom: AppMetrics.spaceSm),
+                    child: preview,
+                  ),
+                ),
               ],
               Expanded(
                 child: SingleChildScrollView(
@@ -509,7 +546,6 @@ class TodayWidgetAppearanceEditorState
                     const AppSectionHeader('预览', subtle: true),
                     const SizedBox(height: AppMetrics.spaceSm),
                     preview,
-                    _previewQuickControls(context, draft),
                   ],
                 ),
               ),
@@ -528,8 +564,20 @@ class TodayWidgetAppearanceEditorState
     );
   }
 
+  Widget _previewSection(BuildContext context, TodayWidgetAppearance draft) =>
+      AppSectionCard(
+        padding: const EdgeInsets.all(AppMetrics.spaceLg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_previewPane(), _previewQuickControls(context, draft)],
+        ),
+      );
+
   /// 预览栏的快捷项：尺寸、明暗和预设；不替代右侧完整表单。
-  Widget _previewQuickControls(BuildContext context, TodayWidgetAppearance draft) {
+  Widget _previewQuickControls(
+    BuildContext context,
+    TodayWidgetAppearance draft,
+  ) {
     final selectedPreset = draft.matchingPreset;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -585,187 +633,281 @@ class TodayWidgetAppearanceEditorState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AppSectionHeader('样式与颜色', subtle: true),
-            const SizedBox(height: AppMetrics.spaceSm),
-            _fieldLabel('风格预设'),
-            Text(
-              '预设会一次调整版式、颜色、字号和间距；应用后仍可继续细调。',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.appColors.textSecondary,
+            _formSection(
+              context,
+              title: '样式与颜色',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _fieldLabel('风格预设'),
+                  Text(
+                    '预设会一次调整版式、颜色、字号和间距；应用后仍可继续细调。',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.appColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppMetrics.spaceSm),
+                  _presetPicker(context, draft),
+                  const SizedBox(height: AppMetrics.spaceMd),
+                  _fieldLabel('版式'),
+                  AppSegmentedControl<TodayWidgetStyle>(
+                    options: const {
+                      TodayWidgetStyle.paper: '纸页清单',
+                      TodayWidgetStyle.indexCard: '课程卡片',
+                      TodayWidgetStyle.timeline: '任务时间轴',
+                      TodayWidgetStyle.minimal: '极简',
+                    },
+                    selected: draft.style,
+                    onSelected: (value) =>
+                        _apply((current) => current.copyWith(style: value)),
+                    optionKey: (value) =>
+                        ValueKey('today-widget-style-${value.name}'),
+                  ),
+                  const SizedBox(height: AppMetrics.spaceMd),
+                  _fieldLabel('色彩'),
+                  AppSegmentedControl<TodayWidgetTheme>(
+                    options: const {
+                      TodayWidgetTheme.system: '跟随系统',
+                      TodayWidgetTheme.light: '浅色',
+                      TodayWidgetTheme.dark: '深色',
+                    },
+                    selected: draft.theme,
+                    onSelected: (value) =>
+                        _apply((current) => current.copyWith(theme: value)),
+                    optionKey: (value) =>
+                        ValueKey('today-widget-theme-${value.name}'),
+                  ),
+                  const SizedBox(height: AppMetrics.spaceMd),
+                  _fieldLabel('外框圆角'),
+                  AppSegmentedControl<int>(
+                    options: {
+                      for (final value
+                          in TodayWidgetAppearanceLimits.radiusOptions)
+                        value: '$value dp',
+                    },
+                    selected: draft.radiusDp,
+                    onSelected: (value) =>
+                        _apply((current) => current.copyWith(radiusDp: value)),
+                    optionKey: (value) =>
+                        ValueKey('today-widget-radius-$value'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: AppMetrics.spaceSm),
-            _presetPicker(context, draft),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _fieldLabel('版式'),
-            AppSegmentedControl<TodayWidgetStyle>(
-              options: const {
-                TodayWidgetStyle.paper: '纸页清单',
-                TodayWidgetStyle.indexCard: '课程卡片',
-                TodayWidgetStyle.timeline: '任务时间轴',
-                TodayWidgetStyle.minimal: '极简',
-              },
-              selected: draft.style,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(style: value)),
-              optionKey: (value) =>
-                  ValueKey('today-widget-style-${value.name}'),
+            _formSection(
+              context,
+              title: '字号',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _numberRow(
+                    label: '卡片标题',
+                    keyPrefix: 'headerSp',
+                    value: draft.headerSp,
+                    min: TodayWidgetAppearanceLimits.headerSpMin,
+                    max: TodayWidgetAppearanceLimits.headerSpMax,
+                    unit: 'sp',
+                  ),
+                  _numberRow(
+                    label: '任务名',
+                    keyPrefix: 'taskSp',
+                    value: draft.taskSp,
+                    min: TodayWidgetAppearanceLimits.taskSpMin,
+                    max: TodayWidgetAppearanceLimits.taskSpMax,
+                    unit: 'sp',
+                  ),
+                  _numberRow(
+                    label: '日期、时间与状态',
+                    keyPrefix: 'metaSp',
+                    value: draft.metaSp,
+                    min: TodayWidgetAppearanceLimits.metaSpMin,
+                    max: TodayWidgetAppearanceLimits.metaSpMax,
+                    unit: 'sp',
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _fieldLabel('色彩'),
-            AppSegmentedControl<TodayWidgetTheme>(
-              options: const {
-                TodayWidgetTheme.system: '跟随系统',
-                TodayWidgetTheme.light: '浅色',
-                TodayWidgetTheme.dark: '深色',
-              },
-              selected: draft.theme,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(theme: value)),
-              optionKey: (value) =>
-                  ValueKey('today-widget-theme-${value.name}'),
+            _formSection(
+              context,
+              title: '间距',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _numberRow(
+                    label: '外侧左右',
+                    keyPrefix: 'horizontalPaddingDp',
+                    value: draft.horizontalPaddingDp,
+                    min: TodayWidgetAppearanceLimits.horizontalPaddingDpMin,
+                    max: TodayWidgetAppearanceLimits.horizontalPaddingDpMax,
+                    unit: 'dp',
+                  ),
+                  _numberRow(
+                    label: '外侧上下',
+                    keyPrefix: 'verticalPaddingDp',
+                    value: draft.verticalPaddingDp,
+                    min: TodayWidgetAppearanceLimits.verticalPaddingDpMin,
+                    max: TodayWidgetAppearanceLimits.verticalPaddingDpMax,
+                    unit: 'dp',
+                  ),
+                  _numberRow(
+                    label: '行内上下',
+                    keyPrefix: 'rowPaddingDp',
+                    value: draft.rowPaddingDp,
+                    min: TodayWidgetAppearanceLimits.rowPaddingDpMin,
+                    max: TodayWidgetAppearanceLimits.rowPaddingDpMax,
+                    unit: 'dp',
+                  ),
+                  _numberRow(
+                    label: '行间隔',
+                    keyPrefix: 'rowGapDp',
+                    value: draft.rowGapDp,
+                    min: TodayWidgetAppearanceLimits.rowGapDpMin,
+                    max: TodayWidgetAppearanceLimits.rowGapDpMax,
+                    unit: 'dp',
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _fieldLabel('外框圆角'),
-            AppSegmentedControl<int>(
-              options: {
-                for (final value in TodayWidgetAppearanceLimits.radiusOptions)
-                  value: '$value dp',
-              },
-              selected: draft.radiusDp,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(radiusDp: value)),
-              optionKey: (value) => ValueKey('today-widget-radius-$value'),
+            _formSection(
+              context,
+              title: '显示内容',
+              flush: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _settingsSwitch(
+                    switchKey: const Key('today-widget-showDetails'),
+                    icon: Icons.subject_outlined,
+                    title: '显示详细信息',
+                    subtitle: '关闭后只显示任务名；下面的时间与阶段设置会保留。',
+                    value: draft.showDetails,
+                    onChanged: (value) => _apply(
+                      (current) => current.copyWith(showDetails: value),
+                    ),
+                  ),
+                  _rowDivider,
+                  _flushField(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _fieldLabel('时间显示'),
+                        AppSegmentedControl<TodayWidgetTimeMode>(
+                          options: const {
+                            TodayWidgetTimeMode.none: '不显示',
+                            TodayWidgetTimeMode.start: '开始时间',
+                            TodayWidgetTimeMode.range: '开始–结束',
+                          },
+                          selected: draft.timeMode,
+                          onSelected: (value) => _apply(
+                            (current) => current.copyWith(timeMode: value),
+                          ),
+                          optionKey: (value) =>
+                              ValueKey('today-widget-time-${value.name}'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _rowDivider,
+                  _settingsSwitch(
+                    switchKey: const Key('today-widget-showStatus'),
+                    icon: Icons.flag_outlined,
+                    title: '显示阶段状态',
+                    value: draft.showStatus,
+                    onChanged: (value) => _apply(
+                      (current) => current.copyWith(showStatus: value),
+                    ),
+                  ),
+                  _rowDivider,
+                  _settingsSwitch(
+                    switchKey: const Key('today-widget-showDate'),
+                    icon: Icons.calendar_today_outlined,
+                    title: '显示日期',
+                    value: draft.showDate,
+                    onChanged: (value) =>
+                        _apply((current) => current.copyWith(showDate: value)),
+                  ),
+                  _rowDivider,
+                  _settingsSwitch(
+                    switchKey: const Key('today-widget-showMore'),
+                    icon: Icons.more_horiz_rounded,
+                    title: '显示「另有 N 项」',
+                    subtitle: '只隐藏数量；标题和空态仍可打开今天。',
+                    value: draft.showMore,
+                    onChanged: (value) =>
+                        _apply((current) => current.copyWith(showMore: value)),
+                  ),
+                  _rowDivider,
+                  _flushField(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _numberRow(
+                          label: '任务行数上限',
+                          keyPrefix: 'rowLimit',
+                          value: draft.rowLimit,
+                          min: TodayWidgetAppearanceLimits.rowLimitMin,
+                          max: TodayWidgetAppearanceLimits.rowLimitMax,
+                          unit: ' 项',
+                        ),
+                        Text(
+                          '只限制最多显示多少行；实际行数由组件高度和任务数量决定。',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: context.appColors.textSecondary,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
+            AppSectionCard(child: _saveFooter(context)),
             const SizedBox(height: AppMetrics.spaceXl),
-            const AppSectionHeader('字号', subtle: true),
-            const SizedBox(height: AppMetrics.spaceXs),
-            _numberRow(
-              label: '卡片标题',
-              keyPrefix: 'headerSp',
-              value: draft.headerSp,
-              min: TodayWidgetAppearanceLimits.headerSpMin,
-              max: TodayWidgetAppearanceLimits.headerSpMax,
-              unit: 'sp',
-            ),
-            _numberRow(
-              label: '任务名',
-              keyPrefix: 'taskSp',
-              value: draft.taskSp,
-              min: TodayWidgetAppearanceLimits.taskSpMin,
-              max: TodayWidgetAppearanceLimits.taskSpMax,
-              unit: 'sp',
-            ),
-            _numberRow(
-              label: '日期、时间与状态',
-              keyPrefix: 'metaSp',
-              value: draft.metaSp,
-              min: TodayWidgetAppearanceLimits.metaSpMin,
-              max: TodayWidgetAppearanceLimits.metaSpMax,
-              unit: 'sp',
-            ),
-            const SizedBox(height: AppMetrics.spaceXl),
-            const AppSectionHeader('间距', subtle: true),
-            const SizedBox(height: AppMetrics.spaceXs),
-            _numberRow(
-              label: '外侧左右',
-              keyPrefix: 'horizontalPaddingDp',
-              value: draft.horizontalPaddingDp,
-              min: TodayWidgetAppearanceLimits.horizontalPaddingDpMin,
-              max: TodayWidgetAppearanceLimits.horizontalPaddingDpMax,
-              unit: 'dp',
-            ),
-            _numberRow(
-              label: '外侧上下',
-              keyPrefix: 'verticalPaddingDp',
-              value: draft.verticalPaddingDp,
-              min: TodayWidgetAppearanceLimits.verticalPaddingDpMin,
-              max: TodayWidgetAppearanceLimits.verticalPaddingDpMax,
-              unit: 'dp',
-            ),
-            _numberRow(
-              label: '行内上下',
-              keyPrefix: 'rowPaddingDp',
-              value: draft.rowPaddingDp,
-              min: TodayWidgetAppearanceLimits.rowPaddingDpMin,
-              max: TodayWidgetAppearanceLimits.rowPaddingDpMax,
-              unit: 'dp',
-            ),
-            _numberRow(
-              label: '行间隔',
-              keyPrefix: 'rowGapDp',
-              value: draft.rowGapDp,
-              min: TodayWidgetAppearanceLimits.rowGapDpMin,
-              max: TodayWidgetAppearanceLimits.rowGapDpMax,
-              unit: 'dp',
-            ),
-            const SizedBox(height: AppMetrics.spaceXl),
-            const AppSectionHeader('显示内容', subtle: true),
-            const SizedBox(height: AppMetrics.spaceXs),
-            _switchRow(
-              switchKey: const Key('today-widget-showDetails'),
-              title: '显示详细信息',
-              subtitle: '关闭后只显示任务名；下面的时间与阶段设置会保留。',
-              value: draft.showDetails,
-              onChanged: (value) =>
-                  _apply((current) => current.copyWith(showDetails: value)),
-            ),
-            _fieldLabel('时间显示'),
-            AppSegmentedControl<TodayWidgetTimeMode>(
-              options: const {
-                TodayWidgetTimeMode.none: '不显示',
-                TodayWidgetTimeMode.start: '开始时间',
-                TodayWidgetTimeMode.range: '开始–结束',
-              },
-              selected: draft.timeMode,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(timeMode: value)),
-              optionKey: (value) => ValueKey('today-widget-time-${value.name}'),
-            ),
-            _switchRow(
-              switchKey: const Key('today-widget-showStatus'),
-              title: '显示阶段状态',
-              value: draft.showStatus,
-              onChanged: (value) =>
-                  _apply((current) => current.copyWith(showStatus: value)),
-            ),
-            _switchRow(
-              switchKey: const Key('today-widget-showDate'),
-              title: '显示日期',
-              value: draft.showDate,
-              onChanged: (value) =>
-                  _apply((current) => current.copyWith(showDate: value)),
-            ),
-            _switchRow(
-              switchKey: const Key('today-widget-showMore'),
-              title: '显示「另有 N 项」',
-              subtitle: '只隐藏数量；标题和空态仍可打开今天。',
-              value: draft.showMore,
-              onChanged: (value) =>
-                  _apply((current) => current.copyWith(showMore: value)),
-            ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _numberRow(
-              label: '任务行数上限',
-              keyPrefix: 'rowLimit',
-              value: draft.rowLimit,
-              min: TodayWidgetAppearanceLimits.rowLimitMin,
-              max: TodayWidgetAppearanceLimits.rowLimitMax,
-              unit: ' 项',
-            ),
-            Text(
-              '只限制最多显示多少行；实际行数由组件高度和任务数量决定。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
-            ),
-            const SizedBox(height: AppMetrics.spaceXl),
-            _saveFooter(context),
           ],
         ),
       ),
     );
   }
+
+  Widget _formSection(
+    BuildContext context, {
+    required String title,
+    required Widget child,
+    bool flush = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: AppMetrics.spaceXl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(title, subtle: true),
+        const SizedBox(height: AppMetrics.spaceSm),
+        AppSectionCard(
+          padding: flush
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(
+                  horizontal: AppMetrics.spaceXl,
+                  vertical: AppMetrics.spaceMd,
+                ),
+          child: child,
+        ),
+      ],
+    ),
+  );
+
+  Widget _flushField({required Widget child}) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppMetrics.spaceLg,
+      vertical: AppMetrics.spaceSm,
+    ),
+    child: child,
+  );
+
+  static const _rowDivider = Divider(
+    height: 1,
+    indent: AppMetrics.spaceLg,
+    endIndent: AppMetrics.spaceLg,
+  );
 
   Widget _presetPicker(BuildContext context, TodayWidgetAppearance draft) {
     final selected = draft.matchingPreset;
@@ -1017,44 +1159,25 @@ class TodayWidgetAppearanceEditorState
     );
   }
 
-  Widget _switchRow({
+  Widget _settingsSwitch({
     required Key switchKey,
+    required IconData icon,
     required String title,
     required bool value,
     required ValueChanged<bool> onChanged,
     String? subtitle,
-  }) {
-    final theme = Theme.of(context);
-    return MergeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: AppMetrics.touchTargetMin),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.titleSmall),
-                  if (subtitle != null)
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: context.appColors.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Switch(
-              key: switchKey,
-              value: value,
-              onChanged: _canEdit ? onChanged : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => AppSettingsRow(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    enabled: _canEdit,
+    onTap: _canEdit ? () => onChanged(!value) : null,
+    trailing: Switch(
+      key: switchKey,
+      value: value,
+      onChanged: _canEdit ? onChanged : null,
+    ),
+  );
 
   Widget _saveFooter(BuildContext context) {
     final theme = Theme.of(context);
@@ -1165,7 +1288,6 @@ class TodayWidgetSettingsPage extends StatelessWidget {
   const TodayWidgetSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context) => TodayWidgetAppearanceEditor(
-    onClose: () => Navigator.of(context).pop(),
-  );
+  Widget build(BuildContext context) =>
+      TodayWidgetAppearanceEditor(onClose: () => Navigator.of(context).pop());
 }

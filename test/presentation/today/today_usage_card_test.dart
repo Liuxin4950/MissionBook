@@ -28,7 +28,7 @@ void main() {
     expect(find.text('屏幕使用 · 12月1日'), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('today-usage-total'))).data,
-      '应用 1 小时 0 分钟 · 亮屏 1 小时 30 分钟',
+      '亮屏 1 小时 30 分钟 · 应用前台 1 小时 0 分钟 · 关闭 30 分钟',
     );
     expect(find.byKey(const Key('today-usage-chart')), findsOneWidget);
     expect(find.text('00:00'), findsOneWidget);
@@ -48,7 +48,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('开启应用感知后可查看屏幕使用'), findsOneWidget);
+    expect(find.text('开启应用感知后可查看亮屏与应用前台'), findsOneWidget);
     expect(find.byKey(const Key('today-usage-total')), findsNothing);
     expect(service.queries, isEmpty);
     expect(tester.takeException(), isNull);

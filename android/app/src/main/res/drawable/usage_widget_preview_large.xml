@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 选择器 4×4 预览：总时长 + 亮屏 + 三个 Top 应用 + 24 小时分布。 -->
+<!-- 选择器 4×4 预览：亮屏 + 应用前台 + 三个 Top 应用 + 24 小时分布。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="220dp"
     android:height="220dp"

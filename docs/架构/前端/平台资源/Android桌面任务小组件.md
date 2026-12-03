@@ -89,11 +89,12 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 | [today_widget_row_compact.xml](../../../../android/app/src/main/res/layout/today_widget_row_compact.xml) | 中号、大号三槽任务行 |
 | [usage_widget_bridge.dart](../../../../lib/data/notifications/usage_widget_bridge.dart) | 使用统计组件的通道与快照发布 |
 | [UsageWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetProvider.kt) | 使用统计三档 provider、缓存、预览与 JobScheduler 刷新 |
+| [UsageChartRenderer.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageChartRenderer.kt) | 24 小时分布 Canvas 位图与柱形几何 |
 | [UsageWidgetPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetPlanner.kt) | 使用统计纯排版规划器 |
 
 ## 自动化与验收边界
 
-- JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（规划器 36 项 + 外观 19 项，覆盖 2×1 摘要、容量与行高摊开、明日补位、两栏组合、宽行地点、语义色、迁移与非法拒绝）。
+- JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（规划器 37 项 + 外观 19 项，覆盖 2×1 摘要、容量与行高摊开、明日补位、两栏组合、宽行地点、语义色、迁移与非法拒绝）。
 - Flutter：`flutter test test/presentation/today_widget_appearance_test.dart test/data/today_widget_bridge_test.dart`（模型/回执/预览/守卫/非 Android 入口）。
 - 未验收：真实 Launcher 的选择器预览、三种尺寸与缩放的视觉、深色/大字、冷启动点按、日期跨夜、组件移除与重加、HyperOS 平板上的实际表现。APK 构建成功不能替代这些验证；Flutter 的通道替身也不代表真实桌面已绘制。
 

@@ -14,7 +14,7 @@ import '../widgets/app_section_card.dart';
 import '../widgets/app_segmented_control.dart';
 import '../widgets/app_top_bar.dart';
 
-/// 本机应用使用：只读日/周/月聚合，不接触第三方应用内容。
+/// 本机应用前台/亮屏：只读日/周/月聚合，不接触第三方应用内容。
 class AppUsagePage extends StatefulWidget {
   const AppUsagePage({
     super.key,
@@ -266,7 +266,7 @@ class _AppUsagePageState extends State<AppUsagePage>
                 else if (!widget.service.supported)
                   const AppSectionCard(
                     child: AppEmptyState(
-                      title: '仅 Android 支持应用使用记录',
+                      title: '仅 Android 支持应用前台记录',
                       details: Text('其他平台不读取本机应用使用明细。'),
                     ),
                   )
@@ -275,7 +275,7 @@ class _AppUsagePageState extends State<AppUsagePage>
                   const AppSectionCard(
                     child: AppEmptyState(
                       title: '开启应用感知后查看使用记录',
-                      details: Text('只记录前台应用与屏幕使用时长，不含应用内容。'),
+                      details: Text('应用前台=亮屏且解锁期间的前台应用；另记录亮屏/屏幕关闭时长。'),
                     ),
                   )
                 else ...[
@@ -408,10 +408,10 @@ class _AppUsagePageState extends State<AppUsagePage>
     };
     final hasPrevious = previous != null && prior > 0;
     final comparison = !hasPrevious
-        ? '暂无$label记录'
+        ? '暂无$label应用前台记录'
         : diff == 0
-        ? '与$label持平'
-        : '较$label${diff > 0 ? '多' : '少'} ${_duration(diff.abs())}';
+        ? '应用前台与$label持平'
+        : '应用前台较$label${diff > 0 ? '多' : '少'} ${_duration(diff.abs())}';
     final coverage = trend?.coverage ?? const <String, int>{};
     final coveredDays = (coverage['jsonl_days'] as num?)?.toInt() ?? 0;
     final rangeDays = (coverage['days'] as num?)?.toInt() ?? 0;
@@ -431,7 +431,15 @@ class _AppUsagePageState extends State<AppUsagePage>
               Expanded(
                 child: _metric(
                   context,
-                  '应用使用',
+                  '亮屏（含锁屏/常亮）',
+                  _duration(screen),
+                  key: 'usage-screen',
+                ),
+              ),
+              Expanded(
+                child: _metric(
+                  context,
+                  '应用前台',
                   _duration(total),
                   key: 'usage-total',
                 ),
@@ -439,9 +447,11 @@ class _AppUsagePageState extends State<AppUsagePage>
               Expanded(
                 child: _metric(
                   context,
-                  '亮屏时长',
-                  _duration(screen),
-                  key: 'usage-screen',
+                  '屏幕关闭',
+                  trend?.screenOffSeconds == null
+                      ? '—'
+                      : _duration(trend!.screenOffSeconds!),
+                  key: 'usage-screen-off',
                 ),
               ),
             ],
@@ -453,6 +463,27 @@ class _AppUsagePageState extends State<AppUsagePage>
               color: context.appColors.textSecondary,
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.only(top: AppMetrics.spaceXs),
+            child: Text(
+              '应用前台=亮屏且解锁期间的前台应用，包含亮屏常亮但无人操作；'
+              '已排除系统界面、桌面、权限控制器与文件选择器，设置/安全中心仍计入。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.appColors.textSecondary,
+              ),
+            ),
+          ),
+          if (_coverageNote(trend) case final coverage?)
+            Padding(
+              padding: const EdgeInsets.only(top: AppMetrics.spaceXs),
+              child: Text(
+                coverage,
+                key: const Key('usage-screen-coverage'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: context.appColors.warning,
+                ),
+              ),
+            ),
           if (gapNote)
             Padding(
               padding: const EdgeInsets.only(top: AppMetrics.spaceXs),
@@ -467,6 +498,28 @@ class _AppUsagePageState extends State<AppUsagePage>
       ),
     );
   }
+
+  Widget _legend(BuildContext context, String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(AppMetrics.radiusXs),
+        ),
+      ),
+      const SizedBox(width: AppMetrics.spaceXs),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
+
+  String? _coverageNote(AppUsageResult? trend) => switch (trend?.screenCoverage) {
+    AppUsageScreenCoverage.missing => '没有亮屏记录，应用前台按原始采集，可能包含无法核实的时段',
+    AppUsageScreenCoverage.partial => '部分时段缺少亮屏记录；应用前台已在有记录区间与亮屏求交',
+    _ => null,
+  };
 
   Widget _metric(
     BuildContext context,
@@ -494,6 +547,7 @@ class _AppUsagePageState extends State<AppUsagePage>
     }
     if (_range == 'day') {
       final values = trend.items;
+      final screenHours = trend.screenOnByHour ?? const <int>[];
       final maximum = values.fold<int>(
         1,
         (value, item) => math.max(value, item.seconds),
@@ -502,31 +556,52 @@ class _AppUsagePageState extends State<AppUsagePage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('24 小时分布', style: theme.textTheme.titleSmall),
+            Text('24 小时应用前台与亮屏', style: theme.textTheme.titleSmall),
             const SizedBox(height: AppMetrics.spaceMd),
             SizedBox(
               height: 120,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  for (final item in values)
+                  for (var hour = 0; hour < 24; hour++)
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 1),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        child: Stack(
+                          alignment: Alignment.bottomCenter,
                           children: [
+                            // 亮屏时间线：每小时按亮屏秒数占本小时比例铺浅色底纹。
                             Container(
-                              height: math.max(2, item.seconds / maximum * 92),
+                              height: hour < screenHours.length
+                                  ? math.max(
+                                      0,
+                                      screenHours[hour] / 3600 * 100,
+                                    )
+                                  : 0,
                               decoration: BoxDecoration(
-                                color: item.seconds == 0
-                                    ? theme.colorScheme.surfaceContainerHighest
-                                    : theme.colorScheme.primary,
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: .18,
+                                ),
                                 borderRadius: BorderRadius.circular(
                                   AppMetrics.radiusXxs,
                                 ),
                               ),
                             ),
+                            if (hour < values.length)
+                              Container(
+                                height: math.max(
+                                  2,
+                                  values[hour].seconds / maximum * 88,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: values[hour].seconds == 0
+                                      ? Colors.transparent
+                                      : theme.colorScheme.primary,
+                                  borderRadius: BorderRadius.circular(
+                                    AppMetrics.radiusXxs,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -545,6 +620,14 @@ class _AppUsagePageState extends State<AppUsagePage>
                   ),
               ],
             ),
+            const SizedBox(height: AppMetrics.spaceSm),
+            Wrap(
+              spacing: AppMetrics.spaceMd,
+              children: [
+                _legend(context, '亮屏底纹', theme.colorScheme.primary.withValues(alpha: .18)),
+                _legend(context, '应用前台', theme.colorScheme.primary),
+              ],
+            ),
           ],
         ),
       );
@@ -558,7 +641,7 @@ class _AppUsagePageState extends State<AppUsagePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('每日应用使用', style: theme.textTheme.titleSmall),
+          Text('每日应用前台', style: theme.textTheme.titleSmall),
           const SizedBox(height: AppMetrics.spaceSm),
           for (final day in days)
             Padding(
@@ -605,7 +688,7 @@ class _AppUsagePageState extends State<AppUsagePage>
     final theme = Theme.of(context);
     final items = apps?.items ?? const <AppUsageItem>[];
     if (items.isEmpty) {
-      return const AppSectionCard(child: AppEmptyState(title: '这一周期还没有应用使用记录'));
+      return const AppSectionCard(child: AppEmptyState(title: '这一周期还没有应用前台记录'));
     }
     return AppSectionCard(
       child: Column(
@@ -613,7 +696,7 @@ class _AppUsagePageState extends State<AppUsagePage>
         children: [
           Row(
             children: [
-              Expanded(child: Text('应用排行', style: theme.textTheme.titleSmall)),
+              Expanded(child: Text('应用前台排行', style: theme.textTheme.titleSmall)),
               if (apps?.truncated == true)
                 Text('仅显示前 10', style: theme.textTheme.bodySmall),
             ],

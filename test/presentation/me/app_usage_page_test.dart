@@ -47,6 +47,10 @@ class _FakeUsageService extends AppUsageService {
         end: to,
         totalSeconds: 3600,
         screenOnSeconds: 5400,
+        screenOffSeconds: 1800,
+        elapsedSeconds: 7200,
+        screenCoverage: AppUsageScreenCoverage.full,
+        screenOnByHour: List<int>.generate(24, (hour) => hour == 17 ? 1800 : 0),
         items: [
           for (var hour = 0; hour < 24; hour++)
             AppUsageItem(
@@ -66,6 +70,10 @@ class _FakeUsageService extends AppUsageService {
         end: to,
         totalSeconds: 3600,
         screenOnSeconds: 5400,
+        screenOffSeconds: 1800,
+        elapsedSeconds: 7200,
+        screenCoverage: AppUsageScreenCoverage.full,
+        screenOnByHour: List<int>.generate(24, (hour) => hour == 17 ? 1800 : 0),
         days: [
           AppUsageDay(
             date: DateTime(2026, 12, 1),
@@ -88,6 +96,10 @@ class _FakeUsageService extends AppUsageService {
         end: to,
         totalSeconds: 3600,
         screenOnSeconds: 0,
+        screenOffSeconds: null,
+        elapsedSeconds: 7200,
+        screenCoverage: AppUsageScreenCoverage.missing,
+        screenOnByHour: List<int>.filled(24, 0),
         items: [
           AppUsageItem(
             key: 'com.example.a',
@@ -107,6 +119,10 @@ class _FakeUsageService extends AppUsageService {
         end: from,
         totalSeconds: 1800,
         screenOnSeconds: 1800,
+        screenOffSeconds: 1800,
+        elapsedSeconds: 7200,
+        screenCoverage: AppUsageScreenCoverage.full,
+        screenOnByHour: List<int>.filled(24, 0),
         items: const [],
       );
     }
@@ -116,6 +132,10 @@ class _FakeUsageService extends AppUsageService {
       end: to,
       totalSeconds: 3600,
       screenOnSeconds: 5400,
+      screenOffSeconds: 1800,
+      elapsedSeconds: 7200,
+      screenCoverage: AppUsageScreenCoverage.full,
+      screenOnByHour: List<int>.generate(24, (hour) => hour == 17 ? 1800 : 0),
       items: const [
         AppUsageItem(
           key: 'com.example.a',
@@ -165,7 +185,13 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('usage-screen'))).data,
       '1 小时 30 分钟',
     );
-    expect(find.text('较昨日多 30 分钟'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('usage-screen-off')))
+          .data,
+      '30 分钟',
+    );
+    expect(find.text('应用前台较昨日多 30 分钟'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('usage-app-com.example.a')),
       findsOneWidget,

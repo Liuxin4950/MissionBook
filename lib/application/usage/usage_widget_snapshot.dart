@@ -1,15 +1,12 @@
 import 'dart:convert';
 
-import 'package:timezone/timezone.dart' as tz;
-
 import 'app_usage_service.dart';
-import '../../domain/entities/mission_schedule_revision.dart'
-    show defaultScheduleTimeZone;
 
 /// 生成桌面「使用统计」小组件快照。
 ///
-/// 复用与今天页/使用页相同的 [AppUsageService]（JSONL + 系统聚合兜底口径），
-/// 只输出有界字段：今日总时长、亮屏合计、24 小时分布与 Top 5 应用。
+/// 复用与今天页/使用页相同的 [AppUsageService]（只读 JSONL；系统聚合兜底保持关闭），
+/// 输出亮屏为主、应用前台为次、屏幕关闭/24 小时分布与 Top 应用。
+/// 日期按设备本地日（与使用记录一致），不跟随任务排期的 Asia/Shanghai 日界。
 /// 未授权、感知关闭或暂停时返回 null：原生状态下会显示对应引导，不把“无权限”
 /// 伪装成“零使用”。
 Future<Map<String, Object?>?> buildUsageWidgetSnapshot({
@@ -20,9 +17,7 @@ Future<Map<String, Object?>?> buildUsageWidgetSnapshot({
   if (status['granted'] != true) return null;
   if (status['enabled'] != true || status['paused'] == true) return null;
 
-  final location = tz.getLocation(defaultScheduleTimeZone);
-  final today = tz.TZDateTime.from(now, location);
-  final date = _dateKey(today);
+  final date = _dateKey(now);
   final appsResult = await service.query(
     range: 'custom',
     start: date,
@@ -45,6 +40,9 @@ Future<Map<String, Object?>?> buildUsageWidgetSnapshot({
       hourly[hour] = item.seconds.clamp(0, 24 * 60 * 60);
     }
   }
+  final screenHourly = (appsResult.screenOnByHour ?? List<int>.filled(24, 0))
+      .map((value) => value.clamp(0, 24 * 60 * 60))
+      .toList(growable: false);
   final total = appsResult.totalSeconds;
   final apps = <Map<String, Object?>>[];
   for (final item in appsResult.items.take(5)) {
@@ -57,11 +55,15 @@ Future<Map<String, Object?>?> buildUsageWidgetSnapshot({
     });
   }
   return {
-    'schemaVersion': 1,
+    'schemaVersion': 2,
     'date': date,
-    'totalSeconds': total,
     'screenOnSeconds': appsResult.screenOnSeconds,
+    'appSeconds': total,
+    'screenOffSeconds': appsResult.screenOffSeconds,
+    'elapsedSeconds': appsResult.elapsedSeconds,
+    'screenCoverage': appsResult.screenCoverage.wire,
     'hourly': hourly,
+    'screenHourly': screenHourly,
     'apps': apps,
     'generatedAt': now.millisecondsSinceEpoch,
   };

@@ -19,17 +19,33 @@ enum class UsageWidgetSizeClass(val wire: String) {
 /** 小组件读取的当日使用快照；数据口径由 Dart 侧复用 `FileAppUsageRepository` 生成。 */
 internal data class UsageWidgetSnapshot(
     val date: String,
-    val totalSeconds: Int,
+    /** 亮屏时长（主指标）。 */
     val screenOnSeconds: Int,
+    /** 应用前台时长（次指标）。 */
+    val appSeconds: Int,
+    /** 屏幕关闭时长；missing 覆盖时为 null。 */
+    val screenOffSeconds: Int?,
+    val elapsedSeconds: Int,
+    /** full / partial / missing。 */
+    val screenCoverage: String,
+    /** 24 小时应用前台秒数。 */
     val hourly: List<Int>,
+    /** 24 小时亮屏秒数，用于开/关屏时间线。 */
+    val screenHourly: List<Int>,
     val apps: List<UsageAppEntry>,
     val generatedAt: Long,
 ) {
-    val hasData: Boolean get() = totalSeconds > 0 || screenOnSeconds > 0 || apps.isNotEmpty()
+    val hasData: Boolean
+        get() = screenOnSeconds > 0 || appSeconds > 0 || apps.isNotEmpty()
 
     init {
-        require(totalSeconds >= 0 && screenOnSeconds >= 0) { "使用时长不能为负" }
+        require(screenOnSeconds >= 0 && appSeconds >= 0) { "使用时长不能为负" }
+        require(screenOffSeconds == null || screenOffSeconds >= 0) { "屏幕关闭时长不能为负" }
+        require(screenCoverage in setOf("full", "partial", "missing")) { "screenCoverage 非法" }
         require(hourly.size == 24 && hourly.all { it >= 0 }) { "小时分布必须是 24 个非负数" }
+        require(screenHourly.size == 24 && screenHourly.all { it >= 0 }) {
+            "亮屏小时分布必须是 24 个非负数"
+        }
         require(apps.size <= 8) { "Top 应用最多 8 条" }
     }
 }
@@ -60,6 +76,9 @@ internal class UsageWidgetLabels(
     val empty: String,
     val emptyHint: String,
     val screenOn: (String) -> String,
+    val appForeground: (String) -> String,
+    val screenOff: (String) -> String,
+    val partial: String,
     val footer: String,
     val topApps: String,
 )
@@ -74,7 +93,10 @@ internal data class UsageAppRowPlan(
 
 internal data class UsageChartPlan(
     val visible: Boolean,
+    /** 应用前台柱 level（相对当日最大小时）。 */
     val levels: List<Int>,
+    /** 亮屏时间线 level（每小时 0–10000，相对 3600 秒）。 */
+    val screenLevels: List<Int>,
     val description: String,
 )
 
@@ -94,6 +116,10 @@ internal data class UsageWidgetPlanMetrics(
     val footerHeightPx: Int,
     val horizontalPaddingPx: Int,
     val verticalPaddingPx: Int,
+    /** 应用行的自然内容高度（含基础 4dp 内边距），用于计算撑高时的额外 padding。 */
+    val appRowBaseHeightPx: Int = 0,
+    /** 图表位图的目标宽度；单栏为内容宽，两栏为左栏宽。 */
+    val chartWidthPx: Int = 0,
 )
 
 internal data class UsageWidgetPlan(
@@ -103,8 +129,12 @@ internal data class UsageWidgetPlan(
     val state: UsageWidgetState,
     val title: String,
     val date: String,
-    val total: String?,
+    /** 亮屏（主指标）。 */
     val screenOn: String?,
+    /** 应用前台（次指标）。 */
+    val appForeground: String?,
+    /** 屏幕关闭；仅 screenCoverage 可信时非空。 */
+    val screenOff: String?,
     val apps: List<UsageAppRowPlan>,
     val chart: UsageChartPlan,
     val message: String?,
@@ -131,8 +161,9 @@ internal data class UsageTwoColumnPlan(
     val state: UsageWidgetState,
     val title: String,
     val date: String,
-    val total: String?,
     val screenOn: String?,
+    val appForeground: String?,
+    val screenOff: String?,
     val chart: UsageChartPlan,
     val apps: List<UsageAppRowPlan>,
     val footer: String?,
@@ -217,10 +248,11 @@ internal object UsageWidgetPlanner {
                 state = request.state,
                 title = request.labels.title,
                 date = request.labels.date,
-                total = null,
                 screenOn = null,
+                appForeground = null,
+                screenOff = null,
                 apps = emptyList(),
-                chart = UsageChartPlan(false, List(24) { 0 }, ""),
+                chart = UsageChartPlan(false, List(24) { 0 }, List(24) { 0 }, ""),
                 message = message,
                 hint = hint,
                 footer = null,
@@ -229,7 +261,7 @@ internal object UsageWidgetPlanner {
                 layout = UsageWidgetPlan.LAYOUT_BAR,
             )
         }
-        val totalText = UsageWidgetFormat.duration(snapshot.totalSeconds)
+        val screenOnText = UsageWidgetFormat.duration(snapshot.screenOnSeconds)
         val top = snapshot.apps.firstOrNull()
         val apps = if (top == null) {
             emptyList()
@@ -250,16 +282,17 @@ internal object UsageWidgetPlanner {
             state = UsageWidgetState.DATA,
             title = request.labels.title,
             date = request.labels.date,
-            total = totalText,
-            screenOn = null,
+            screenOn = screenOnText,
+            appForeground = null,
+            screenOff = null,
             apps = apps,
-            chart = UsageChartPlan(false, List(24) { 0 }, ""),
+            chart = UsageChartPlan(false, List(24) { 0 }, List(24) { 0 }, ""),
             message = null,
             hint = null,
             footer = null,
             metrics = metrics,
             contentDescription = buildString {
-                append(request.labels.title).append("，应用使用 ").append(totalText)
+                append(request.labels.title).append("，亮屏 ").append(screenOnText)
                 if (top != null) {
                     append("；").append(request.labels.topApps).append("：")
                     append(top.label).append(" ").append(UsageWidgetFormat.duration(top.seconds))
@@ -271,7 +304,7 @@ internal object UsageWidgetPlanner {
     }
 
     /**
-     * 4×2 / 4×4 横向组合：左栏总时长 + 亮屏 + 24h 分布，右栏 Top 应用。
+     * 4×2 / 4×4 横向组合：左栏亮屏 + 应用前台/屏幕关闭 + 24h 分布，右栏 Top 应用。
      * 左侧图表与右侧应用行都按可用高度摊开，避免平板大卡下方空白。
      */
     fun planTwoColumn(request: UsageWidgetPlanRequest): UsageTwoColumnPlan {
@@ -293,28 +326,33 @@ internal object UsageWidgetPlanner {
         val footerH = maxOf(dp(FOOTER_MIN_DP, density), request.textMetrics.lineHeightPx(META_SP))
         val usableHeight = (request.heightPx - 2 * px(6, density)).toFloat().coerceAtLeast(1f)
         val contentHeight = (usableHeight - headerH).coerceAtLeast(1f)
-        val showScreen = appearance.showScreenOn
-        val totalText = snapshot?.let { UsageWidgetFormat.duration(it.totalSeconds) }
-        val screenText = if (showScreen && snapshot != null) {
-            request.labels.screenOn(UsageWidgetFormat.duration(snapshot.screenOnSeconds))
-        } else {
-            null
-        }
-        val baseLeft = totalH + if (showScreen) screenH else 0f
-        val chartVisible = appearance.showChart && snapshot != null &&
+        val showSecondary = appearance.showScreenOn && snapshot != null
+        val screenOnText = snapshot?.let { UsageWidgetFormat.duration(it.screenOnSeconds) }
+        val appText = snapshot?.let { UsageWidgetFormat.duration(it.appSeconds) }
+        val offText = snapshot?.screenOffSeconds?.let(UsageWidgetFormat::duration)
+        val showOff = showSecondary && offText != null &&
+            contentHeight - totalH - screenH >= screenH + dp(40f, density)
+        val baseLeft = totalH +
+            (if (showSecondary) screenH else 0f) +
+            (if (showOff) screenH else 0f)
+        val maxHour = snapshot?.hourly?.maxOrNull() ?: 0
+        val maxScreenHour = snapshot?.screenHourly?.maxOrNull() ?: 0
+        val chartVisible = appearance.showChart && (maxHour > 0 || maxScreenHour > 0) &&
             contentHeight - baseLeft >= dp(80f, density)
         val chartHeight = if (chartVisible) {
             (contentHeight - baseLeft - footerH).toInt().coerceAtLeast(px(30, density))
         } else {
             px(30, density)
         }
-        val maxHour = snapshot?.hourly?.maxOrNull() ?: 0
         val chart = UsageChartPlan(
             visible = chartVisible,
             levels = snapshot?.hourly?.map { value ->
                 if (maxHour <= 0) 0 else (value.toLong() * 10000 / maxHour).toInt().coerceIn(0, 10000)
             } ?: List(24) { 0 },
-            description = "24 小时使用分布",
+            screenLevels = snapshot?.screenHourly?.map { value ->
+                (value.toLong() * 10000 / 3600).toInt().coerceIn(0, 10000)
+            } ?: List(24) { 0 },
+            description = "24 小时亮屏与应用前台分布",
         )
         val appMinH = maxOf(
             dp(APP_ROW_MIN_DP, density),
@@ -360,14 +398,21 @@ internal object UsageWidgetPlanner {
             footerHeightPx = footerH.toInt(),
             horizontalPaddingPx = px(10, density),
             verticalPaddingPx = px(6, density),
+            appRowBaseHeightPx = appMinH.toInt(),
+            chartWidthPx = ((request.widthPx - 2 * px(10, density) - Math.round(12 * density)) * 0.44f)
+                .toInt().coerceAtLeast(1),
         )
+        val coveragePartial = snapshot?.screenCoverage != null &&
+            snapshot.screenCoverage != "full"
         val description = buildString {
-            append(title).append("，应用使用 ").append(totalText ?: "0 分钟")
-            if (screenText != null) append("，").append(screenText)
+            append(title).append("，亮屏 ").append(screenOnText ?: "0 分钟")
+            if (showSecondary) append("，").append(request.labels.appForeground(appText ?: "0 分钟"))
+            if (showOff) append("，").append(request.labels.screenOff(offText.orEmpty()))
             if (apps.isNotEmpty()) {
                 append("；").append(request.labels.topApps).append("：")
                 append(apps.take(3).joinToString("，") { "${it.label} ${it.duration}" })
             }
+            if (coveragePartial) append("，").append(request.labels.partial)
         }
         return UsageTwoColumnPlan(
             sizeClass = request.sizeClass,
@@ -376,11 +421,24 @@ internal object UsageWidgetPlanner {
             state = UsageWidgetState.DATA,
             title = title,
             date = date,
-            total = totalText,
-            screenOn = screenText,
+            screenOn = screenOnText,
+            appForeground = if (showSecondary) {
+                request.labels.appForeground(appText ?: "0 分钟")
+            } else {
+                null
+            },
+            screenOff = if (showOff) {
+                request.labels.screenOff(offText)
+            } else {
+                null
+            },
             chart = chart,
             apps = apps,
-            footer = request.labels.footer,
+            footer = if (coveragePartial) {
+                "${request.labels.partial} · ${request.labels.footer}"
+            } else {
+                request.labels.footer
+            },
             metrics = metrics,
             contentDescription = description,
         )
@@ -466,6 +524,8 @@ internal object UsageWidgetPlanner {
             footerHeightPx = footerHeightPx.toInt(),
             horizontalPaddingPx = horizontalPaddingPx,
             verticalPaddingPx = verticalPaddingPx,
+            appRowBaseHeightPx = appRowHeightPx.toInt(),
+            chartWidthPx = (request.widthPx - 2 * horizontalPaddingPx).coerceAtLeast(1),
         )
         val usableHeight = (request.heightPx - 2 * verticalPaddingPx).toFloat().coerceAtLeast(1f)
         val snapshot = request.snapshot
@@ -488,10 +548,11 @@ internal object UsageWidgetPlanner {
                 state = request.state,
                 title = title,
                 date = date,
-                total = null,
                 screenOn = null,
+                appForeground = null,
+                screenOff = null,
                 apps = emptyList(),
-                chart = UsageChartPlan(false, List(24) { 0 }, ""),
+                chart = UsageChartPlan(false, List(24) { 0 }, List(24) { 0 }, ""),
                 message = message,
                 hint = hint,
                 footer = null,
@@ -510,10 +571,11 @@ internal object UsageWidgetPlanner {
                 state = UsageWidgetState.DATA,
                 title = title,
                 date = date,
-                total = null,
                 screenOn = null,
+                appForeground = null,
+                screenOff = null,
                 apps = emptyList(),
-                chart = UsageChartPlan(false, List(24) { 0 }, ""),
+                chart = UsageChartPlan(false, List(24) { 0 }, List(24) { 0 }, ""),
                 message = null,
                 hint = null,
                 footer = request.labels.footer,
@@ -544,19 +606,34 @@ internal object UsageWidgetPlanner {
             snapshot.apps.size,
             if (compact) 1 else maxBySize,
         )
-        var showScreen = appearance.showScreenOn &&
+        val screenOnText = UsageWidgetFormat.duration(snapshot.screenOnSeconds)
+        val appText = UsageWidgetFormat.duration(snapshot.appSeconds)
+        val offText = snapshot.screenOffSeconds?.let(UsageWidgetFormat::duration)
+        // showScreenOn 保留线格式，但语义改为“显示次要指标（应用前台/屏幕关闭）”。
+        var showSecondary = appearance.showScreenOn &&
             base + screenHeightPx + appRowHeightPx <= usableHeight + 0.01f
-        var fixed = base + if (showScreen) screenHeightPx else 0f
+        var showOff = showSecondary && offText != null &&
+            base + 2 * screenHeightPx + appRowHeightPx <= usableHeight + 0.01f
+        var fixed = base +
+            (if (showSecondary) screenHeightPx else 0f) +
+            (if (showOff) screenHeightPx else 0f)
         var appCount = minOf(appLimit, ((usableHeight - fixed) / appRowHeightPx).toInt())
-        if (appCount <= 0 && showScreen) {
-            showScreen = false
+        if (appCount <= 0 && showOff) {
+            showOff = false
+            fixed = base + if (showSecondary) screenHeightPx else 0f
+            appCount = minOf(appLimit, ((usableHeight - fixed) / appRowHeightPx).toInt())
+        }
+        if (appCount <= 0 && showSecondary) {
+            showSecondary = false
             fixed = base
             appCount = minOf(appLimit, ((usableHeight - fixed) / appRowHeightPx).toInt())
         }
         appCount = appCount.coerceAtLeast(0)
+        val maxHour = snapshot.hourly.maxOrNull() ?: 0
+        val maxScreenHour = snapshot.screenHourly.maxOrNull() ?: 0
 
         var showChart = false
-        if (!compact && appearance.showChart) {
+        if (!compact && appearance.showChart && (maxHour > 0 || maxScreenHour > 0)) {
             val minApps = 2
             val withAll = fixed + appCount * appRowHeightPx + chartHeightPx
             if (appCount >= minApps && withAll <= usableHeight + 0.01f) {
@@ -577,15 +654,19 @@ internal object UsageWidgetPlanner {
         } else {
             chartHeightPx.toInt()
         }
-        val usedHeight = fixed + appCount * appRowHeightPx +
+        // 没有图表（小时数据全 0、关闭图表或紧凑高度）时，把剩余高度摊给 Top 应用行。
+        var finalAppRowHeightPx = appRowHeightPx
+        if (!showChart && appCount > 0) {
+            val available = usableHeight - fixed
+            val perRow = available / appCount
+            finalAppRowHeightPx = minOf(
+                maxOf(appRowHeightPx, perRow),
+                dp(96f, density),
+            )
+        }
+        val usedHeight = fixed + appCount * finalAppRowHeightPx +
             if (showChart) dynamicChartHeightPx.toFloat() else 0f
         val showFooter = usedHeight + footerHeightPx <= usableHeight + 0.01f
-        val totalText = UsageWidgetFormat.duration(snapshot.totalSeconds)
-        val screenText = if (showScreen) {
-            request.labels.screenOn(UsageWidgetFormat.duration(snapshot.screenOnSeconds))
-        } else {
-            null
-        }
         val apps = snapshot.apps.take(appCount).map { app ->
             UsageAppRowPlan(
                 label = app.label,
@@ -594,21 +675,26 @@ internal object UsageWidgetPlanner {
                 shareLevel = (app.share * 10000).roundToInt().coerceIn(0, 10000),
             )
         }
-        val maxHour = snapshot.hourly.maxOrNull() ?: 0
         val chart = UsageChartPlan(
             visible = showChart,
             levels = snapshot.hourly.map { value ->
                 if (maxHour <= 0) 0 else (value.toLong() * 10000 / maxHour).toInt().coerceIn(0, 10000)
             },
-            description = "24 小时使用分布",
+            screenLevels = snapshot.screenHourly.map { value ->
+                (value.toLong() * 10000 / 3600).toInt().coerceIn(0, 10000)
+            },
+            description = "24 小时亮屏与应用前台分布",
         )
+        val coveragePartial = snapshot.screenCoverage != "full"
         val description = buildString {
-            append(title).append("，应用使用 ").append(totalText)
-            if (screenText != null) append("，").append(screenText)
+            append(title).append("，亮屏 ").append(screenOnText)
+            if (showSecondary) append("，").append(request.labels.appForeground(appText))
+            if (showOff) append("，").append(request.labels.screenOff(offText.orEmpty()))
             if (apps.isNotEmpty()) {
                 append("；").append(request.labels.topApps).append("：")
                 append(apps.take(3).joinToString("，") { "${it.label} ${it.duration}" })
             }
+            if (coveragePartial) append("，").append(request.labels.partial)
         }
         return UsageWidgetPlan(
             sizeClass = request.sizeClass,
@@ -617,14 +703,26 @@ internal object UsageWidgetPlanner {
             state = UsageWidgetState.DATA,
             title = title,
             date = date,
-            total = totalText,
-            screenOn = screenText,
+            screenOn = screenOnText,
+            appForeground = if (showSecondary) request.labels.appForeground(appText) else null,
+            screenOff = if (showOff && offText != null) request.labels.screenOff(offText) else null,
             apps = apps,
             chart = chart,
             message = null,
             hint = null,
-            footer = if (showFooter) request.labels.footer else null,
-            metrics = planMetrics.copy(chartHeightPx = dynamicChartHeightPx),
+            footer = if (showFooter) {
+                if (coveragePartial) {
+                    "${request.labels.partial} · ${request.labels.footer}"
+                } else {
+                    request.labels.footer
+                }
+            } else {
+                null
+            },
+            metrics = planMetrics.copy(
+                chartHeightPx = dynamicChartHeightPx,
+                appRowHeightPx = finalAppRowHeightPx.toInt(),
+            ),
             contentDescription = description,
         )
     }

@@ -7,7 +7,9 @@ import 'package:mission_book/core/theme/app_theme.dart';
 import 'package:mission_book/data/notifications/today_widget_bridge.dart';
 import 'package:mission_book/data/settings/today_widget_appearance.dart';
 import 'package:mission_book/presentation/me/settings_page.dart';
+import 'package:mission_book/presentation/me/today_widget_appearance_sheet.dart';
 import 'package:mission_book/presentation/me/today_widget_preview.dart';
+import 'package:mission_book/presentation/widgets/detail_pane.dart';
 
 import '../../support/me_fakes.dart';
 
@@ -451,6 +453,43 @@ void main() {
       }
     });
   });
+
+  testWidgets('设置入口经通用详情栏打开今日任务小组件编辑页', (tester) async {
+    mockWidgetChannel(tester, (call) async {
+      switch (call.method) {
+        case 'getAppearance':
+          return getEnvelope();
+        case 'previewAppearance':
+          return previewEnvelope();
+        default:
+          throw MissingPluginException(call.method);
+      }
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = DetailPaneController();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: DetailPaneScope(
+          controller: controller,
+          child: Stack(
+            children: [
+              SettingsPage(device: TestAppDevice(), backup: TestBackup()),
+              DetailPaneHost(controller: controller),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openEditor(tester);
+    expect(find.byType(TodayWidgetSettingsPage), findsOneWidget);
+    expect(controller.entries.single.label, '今日任务小组件');
+    expect(find.byType(TodayWidgetSettingsPage), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   group('外观编辑器', () {
     testWidgets('读取迁移回执并显示恢复提示与迁移后的值', (tester) async {

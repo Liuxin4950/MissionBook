@@ -6,16 +6,22 @@ import 'package:flutter/services.dart';
 import '../../application/platform/today_widget_appearance.dart'
     show TodayWidgetSizeClass, TodayWidgetTheme, TodayWidgetWidgetsState;
 import '../../application/platform/usage_widget_appearance.dart';
+import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../core/theme/colors.dart';
 import '../widgets/app_confirm_dialog.dart';
+import '../widgets/app_section_card.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_segmented_control.dart';
+import '../widgets/app_settings_row.dart';
+import '../widgets/app_top_bar.dart';
+import '../widgets/detail_pane.dart';
 import 'usage_widget_preview.dart';
 
-/// 「设置 → 界面 → 使用统计小组件」的原位编辑器。
+/// 「设置 → 界面 → 使用统计小组件」的详情页编辑器。
 ///
-/// 与今日任务外观完全分开：主题、Top 应用数量、亮屏合计、小时分布与刷新频率
+/// 由设置页经 `openDetailPane` 打开，沿用项目顶栏、限宽正文与卡片分区。
+/// 与今日任务外观完全分开：主题、Top 应用数量、应用前台/屏幕关闭、小时分布与刷新频率
 /// 只作用于使用统计组件；保存后原生用同一份快照重绘，并重排周期刷新。
 class UsageWidgetAppearanceEditor extends StatefulWidget {
   const UsageWidgetAppearanceEditor({super.key, required this.onClose});
@@ -31,7 +37,7 @@ class UsageWidgetAppearanceEditorState
     extends State<UsageWidgetAppearanceEditor>
     with AutomaticKeepAliveClientMixin {
   static const _previewDebounceDelay = Duration(milliseconds: 120);
-  static const _twoColumnMinWidth = 840.0;
+  static const _twoColumnBaseMinWidth = 700.0;
 
   UsageWidgetAppearance? _saved;
   UsageWidgetAppearance? _draft;
@@ -59,6 +65,15 @@ class UsageWidgetAppearanceEditorState
   void initState() {
     super.initState();
     unawaited(_load(initial: true));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 详情栏换页/收起也先询问未保存草稿，与顶栏和系统返回保持一致。
+    DetailPaneScope.maybeOf(
+      context,
+    )?.registerTopGuard(confirmLeave, route: ModalRoute.of(context));
   }
 
   @override
@@ -306,14 +321,11 @@ class UsageWidgetAppearanceEditorState
         if (!didPop) unawaited(_handlePageBack());
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('使用统计小组件'),
-          leading: IconButton(
-            key: const Key('usage-widget-close'),
-            tooltip: '返回',
-            onPressed: _saving ? null : () => unawaited(_handlePageBack()),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
+        appBar: AppTopBar(
+          title: '使用统计小组件',
+          onBack: () => unawaited(_handlePageBack()),
+          canGoBack: !_saving,
+          backButtonKey: const Key('usage-widget-close'),
           actions: [
             IconButton(
               key: const Key('usage-widget-reset-top'),
@@ -331,40 +343,56 @@ class UsageWidgetAppearanceEditorState
         ),
         body: SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppMetrics.spaceXl,
-              AppMetrics.spaceSm,
-              AppMetrics.spaceXl,
-              AppMetrics.spaceLg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '左侧预览固定；右侧选项独立滚动。只影响这台安卓设备的桌面。',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: context.appColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: AppMetrics.spaceSm),
-                if (_loadError case final error?)
-                  Expanded(child: SingleChildScrollView(child: _loadErrorView(error)))
-                else if (draft == null)
-                  const Expanded(
-                    child: Center(
-                      child: LinearProgressIndicator(
-                        key: Key('usage-widget-loading'),
-                        semanticsLabel: '正在读取使用统计外观',
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.maxPageWidth,
+              ),
+              child: Padding(
+                padding: AppLayout.pagePadding(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppSectionCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '宽屏左预览固定、右表单独立滚动；窄屏预览置顶可折叠。'
+                            '设置只影响这台安卓设备的桌面。',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: context.appColors.textSecondary,
+                                ),
+                          ),
+                          if (draft != null) ...[
+                            const SizedBox(height: AppMetrics.spaceSm),
+                            _fixedStatus(context),
+                          ],
+                        ],
                       ),
                     ),
-                  )
-                else ...[
-                  _fixedStatus(context),
-                  const SizedBox(height: AppMetrics.spaceXs),
-                  Expanded(child: _editorBody(context, draft)),
-                ],
-              ],
+                    const SizedBox(height: AppMetrics.spaceLg),
+                    if (_loadError case final error?)
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: AppSectionCard(child: _loadErrorView(error)),
+                        ),
+                      )
+                    else if (draft == null)
+                      const Expanded(
+                        child: Center(
+                          child: LinearProgressIndicator(
+                            key: Key('usage-widget-loading'),
+                            semanticsLabel: '正在读取使用统计外观',
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(child: _editorBody(context, draft)),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -434,10 +462,10 @@ class UsageWidgetAppearanceEditorState
       builder: (context, constraints) {
         final textScale = (MediaQuery.textScalerOf(context).scale(100) / 100)
             .clamp(1.0, 1.3);
-        final twoColumn =
-            constraints.maxWidth >= _twoColumnMinWidth &&
-            constraints.maxWidth >= _twoColumnMinWidth * textScale;
-        final preview = _previewPane();
+        // 详情栏全屏时正文最宽 792dp；700–720dp 即可容纳左预览右表单。
+        final minWidth = _twoColumnBaseMinWidth + (textScale - 1) * 60;
+        final twoColumn = constraints.maxWidth >= minWidth;
+        final preview = _previewSection(context, draft);
         final form = _settingsForm(context, draft);
         if (!twoColumn) {
           return Column(
@@ -449,9 +477,8 @@ class UsageWidgetAppearanceEditorState
                   IconButton(
                     key: const Key('usage-widget-preview-toggle'),
                     tooltip: _previewCollapsed ? '展开预览' : '收起预览',
-                    onPressed: () => setState(
-                      () => _previewCollapsed = !_previewCollapsed,
-                    ),
+                    onPressed: () =>
+                        setState(() => _previewCollapsed = !_previewCollapsed),
                     icon: Icon(
                       _previewCollapsed
                           ? Icons.expand_more_rounded
@@ -461,9 +488,18 @@ class UsageWidgetAppearanceEditorState
                 ],
               ),
               if (!_previewCollapsed) ...[
-                preview,
-                _previewQuickControls(context, draft),
-                const SizedBox(height: AppMetrics.spaceSm),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (constraints.maxHeight * .48)
+                        .clamp(120.0, 360.0)
+                        .toDouble(),
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.only(bottom: AppMetrics.spaceSm),
+                    child: preview,
+                  ),
+                ),
               ],
               Expanded(
                 child: SingleChildScrollView(
@@ -487,7 +523,6 @@ class UsageWidgetAppearanceEditorState
                     const AppSectionHeader('预览', subtle: true),
                     const SizedBox(height: AppMetrics.spaceSm),
                     preview,
-                    _previewQuickControls(context, draft),
                   ],
                 ),
               ),
@@ -506,7 +541,19 @@ class UsageWidgetAppearanceEditorState
     );
   }
 
-  Widget _previewQuickControls(BuildContext context, UsageWidgetAppearance draft) {
+  Widget _previewSection(BuildContext context, UsageWidgetAppearance draft) =>
+      AppSectionCard(
+        padding: const EdgeInsets.all(AppMetrics.spaceLg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_previewPane(), _previewQuickControls(context, draft)],
+        ),
+      );
+
+  Widget _previewQuickControls(
+    BuildContext context,
+    UsageWidgetAppearance draft,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -552,91 +599,169 @@ class UsageWidgetAppearanceEditorState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AppSectionHeader('外观', subtle: true),
-            const SizedBox(height: AppMetrics.spaceXs),
-            _fieldLabel('色彩'),
-            AppSegmentedControl<TodayWidgetTheme>(
-              options: const {
-                TodayWidgetTheme.system: '跟随系统',
-                TodayWidgetTheme.light: '浅色',
-                TodayWidgetTheme.dark: '深色',
-              },
-              selected: draft.theme,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(theme: value)),
-              optionKey: (value) =>
-                  ValueKey('usage-widget-theme-${value.name}'),
-            ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _fieldLabel('外框圆角'),
-            AppSegmentedControl<int>(
-              options: {
-                for (final value in UsageWidgetAppearanceLimits.radiusOptions)
-                  value: '$value dp',
-              },
-              selected: draft.radiusDp,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(radiusDp: value)),
-              optionKey: (value) => ValueKey('usage-widget-radius-$value'),
-            ),
-            const SizedBox(height: AppMetrics.spaceXl),
-            const AppSectionHeader('显示内容', subtle: true),
-            const SizedBox(height: AppMetrics.spaceXs),
-            _fieldLabel('中、大号 Top 应用数量'),
-            AppSegmentedControl<int>(
-              options: {
-                for (
-                  var value = UsageWidgetAppearanceLimits.topCountMin;
-                  value <= UsageWidgetAppearanceLimits.topCountMax;
-                  value++
-                )
-                  value: '$value 个',
-              },
-              selected: draft.topCount,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(topCount: value)),
-              optionKey: (value) => ValueKey('usage-widget-top-$value'),
-            ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _switchRow(
-              switchKey: const Key('usage-widget-showScreenOn'),
-              title: '显示亮屏合计',
-              subtitle: '与总时长同排展示；空间不足时自动让位给 Top 应用。',
-              value: draft.showScreenOn,
-              onChanged: (value) =>
-                  _apply((current) => current.copyWith(showScreenOn: value)),
-            ),
-            _switchRow(
-              switchKey: const Key('usage-widget-showChart'),
-              title: '显示 24 小时分布',
-              subtitle: '小号不显示；高度不足时按同一规则自动隐藏，不会裁切。',
-              value: draft.showChart,
-              onChanged: (value) =>
-                  _apply((current) => current.copyWith(showChart: value)),
-            ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            _fieldLabel('刷新频率'),
-            Text(
-              '系统最短 15 分钟；频率越高越及时，也越耗电。',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.appColors.textSecondary,
+            _formSection(
+              context,
+              title: '外观',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _fieldLabel('色彩'),
+                  AppSegmentedControl<TodayWidgetTheme>(
+                    options: const {
+                      TodayWidgetTheme.system: '跟随系统',
+                      TodayWidgetTheme.light: '浅色',
+                      TodayWidgetTheme.dark: '深色',
+                    },
+                    selected: draft.theme,
+                    onSelected: (value) =>
+                        _apply((current) => current.copyWith(theme: value)),
+                    optionKey: (value) =>
+                        ValueKey('usage-widget-theme-${value.name}'),
+                  ),
+                  const SizedBox(height: AppMetrics.spaceMd),
+                  _fieldLabel('外框圆角'),
+                  AppSegmentedControl<int>(
+                    options: {
+                      for (final value
+                          in UsageWidgetAppearanceLimits.radiusOptions)
+                        value: '$value dp',
+                    },
+                    selected: draft.radiusDp,
+                    onSelected: (value) =>
+                        _apply((current) => current.copyWith(radiusDp: value)),
+                    optionKey: (value) =>
+                        ValueKey('usage-widget-radius-$value'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: AppMetrics.spaceXs),
-            AppSegmentedControl<int>(
-              options: const {15: '15 分钟', 30: '30 分钟', 60: '60 分钟'},
-              selected: draft.refreshMinutes,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(refreshMinutes: value)),
-              optionKey: (value) => ValueKey('usage-widget-refresh-$value'),
+            _formSection(
+              context,
+              title: '显示内容',
+              flush: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _flushField(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _fieldLabel('中、大号 Top 应用数量'),
+                        AppSegmentedControl<int>(
+                          options: {
+                            for (
+                              var value =
+                                  UsageWidgetAppearanceLimits.topCountMin;
+                              value <= UsageWidgetAppearanceLimits.topCountMax;
+                              value++
+                            )
+                              value: '$value 个',
+                          },
+                          selected: draft.topCount,
+                          onSelected: (value) => _apply(
+                            (current) => current.copyWith(topCount: value),
+                          ),
+                          optionKey: (value) =>
+                              ValueKey('usage-widget-top-$value'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _rowDivider,
+                  _settingsSwitch(
+                    switchKey: const Key('usage-widget-showScreenOn'),
+                    icon: Icons.timelapse_outlined,
+                    title: '显示应用前台与屏幕关闭',
+                    subtitle: '亮屏主指标始终显示；关闭后只保留亮屏与 Top 应用。',
+                    value: draft.showScreenOn,
+                    onChanged: (value) => _apply(
+                      (current) => current.copyWith(showScreenOn: value),
+                    ),
+                  ),
+                  _rowDivider,
+                  _settingsSwitch(
+                    switchKey: const Key('usage-widget-showChart'),
+                    icon: Icons.bar_chart_outlined,
+                    title: '显示 24 小时分布',
+                    subtitle: '小号不显示；高度不足时按同一规则自动隐藏，不会裁切。',
+                    value: draft.showChart,
+                    onChanged: (value) =>
+                        _apply((current) => current.copyWith(showChart: value)),
+                  ),
+                ],
+              ),
             ),
+            _formSection(
+              context,
+              title: '刷新频率',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '系统最短 15 分钟；频率越高越及时，也越耗电。',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.appColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppMetrics.spaceXs),
+                  AppSegmentedControl<int>(
+                    options: const {15: '15 分钟', 30: '30 分钟', 60: '60 分钟'},
+                    selected: draft.refreshMinutes,
+                    onSelected: (value) => _apply(
+                      (current) => current.copyWith(refreshMinutes: value),
+                    ),
+                    optionKey: (value) =>
+                        ValueKey('usage-widget-refresh-$value'),
+                  ),
+                ],
+              ),
+            ),
+            AppSectionCard(child: _saveFooter(context)),
             const SizedBox(height: AppMetrics.spaceXl),
-            _saveFooter(context),
           ],
         ),
       ),
     );
   }
+
+  Widget _formSection(
+    BuildContext context, {
+    required String title,
+    required Widget child,
+    bool flush = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: AppMetrics.spaceXl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(title, subtle: true),
+        const SizedBox(height: AppMetrics.spaceSm),
+        AppSectionCard(
+          padding: flush
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(
+                  horizontal: AppMetrics.spaceXl,
+                  vertical: AppMetrics.spaceMd,
+                ),
+          child: child,
+        ),
+      ],
+    ),
+  );
+
+  Widget _flushField({required Widget child}) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppMetrics.spaceLg,
+      vertical: AppMetrics.spaceSm,
+    ),
+    child: child,
+  );
+
+  static const _rowDivider = Divider(
+    height: 1,
+    indent: AppMetrics.spaceLg,
+    endIndent: AppMetrics.spaceLg,
+  );
 
   Widget _fieldLabel(String text) => Padding(
     padding: const EdgeInsets.only(
@@ -651,44 +776,25 @@ class UsageWidgetAppearanceEditorState
     ),
   );
 
-  Widget _switchRow({
+  Widget _settingsSwitch({
     required Key switchKey,
+    required IconData icon,
     required String title,
     required bool value,
     required ValueChanged<bool> onChanged,
     String? subtitle,
-  }) {
-    final theme = Theme.of(context);
-    return MergeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: AppMetrics.touchTargetMin),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.titleSmall),
-                  if (subtitle != null)
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: context.appColors.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Switch(
-              key: switchKey,
-              value: value,
-              onChanged: _canEdit ? onChanged : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => AppSettingsRow(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    enabled: _canEdit,
+    onTap: _canEdit ? () => onChanged(!value) : null,
+    trailing: Switch(
+      key: switchKey,
+      value: value,
+      onChanged: _canEdit ? onChanged : null,
+    ),
+  );
 
   Widget _saveFooter(BuildContext context) {
     final theme = Theme.of(context);
@@ -772,7 +878,6 @@ class UsageWidgetSettingsPage extends StatelessWidget {
   const UsageWidgetSettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context) => UsageWidgetAppearanceEditor(
-    onClose: () => Navigator.of(context).pop(),
-  );
+  Widget build(BuildContext context) =>
+      UsageWidgetAppearanceEditor(onClose: () => Navigator.of(context).pop());
 }
