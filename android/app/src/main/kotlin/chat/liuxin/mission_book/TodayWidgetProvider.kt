@@ -30,6 +30,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** Three picker entries share one read-only snapshot, one appearance and one renderer. */
+class TodayWidgetBar : TodayWidgetProvider(WidgetSizeClass.BAR, 110, 40)
 class TodayWidgetSmall : TodayWidgetProvider(WidgetSizeClass.SMALL, 109, 109)
 class TodayWidgetMedium : TodayWidgetProvider(WidgetSizeClass.MEDIUM, 220, 109)
 class TodayWidgetLarge : TodayWidgetProvider(WidgetSizeClass.LARGE, 220, 220)
@@ -54,9 +55,10 @@ abstract class TodayWidgetProvider(
         val today = ZonedDateTime.now(scheduleZone).toLocalDate()
         val days = readDays(context)
         val day = days[today.toString()]
+        val tomorrow = days[today.plusDays(1).toString()]
         val appearance = TodayWidgetAppearanceStore.read(context)
         val spec = specFor(sizeClass)
-        for (id in ids) render(context, manager, id, spec, appearance, day, today.toString())
+        for (id in ids) render(context, manager, id, spec, appearance, day, tomorrow, today.toString())
         scheduleMidnight(context, day != null && days.containsKey(today.plusDays(1).toString()))
     }
 
@@ -67,9 +69,14 @@ abstract class TodayWidgetProvider(
         options: Bundle,
     ) {
         val date = ZonedDateTime.now(scheduleZone).toLocalDate().toString()
+        val days = readDays(context)
+        val tomorrow = runCatching {
+            java.time.LocalDate.parse(date).plusDays(1).toString()
+        }.getOrNull()
         render(
             context, manager, id, specFor(sizeClass),
-            TodayWidgetAppearanceStore.read(context), readDays(context)[date], date,
+            TodayWidgetAppearanceStore.read(context), days[date],
+            tomorrow?.let(days::get), date,
         )
     }
 
@@ -89,7 +96,7 @@ abstract class TodayWidgetProvider(
         internal const val WIDGETS_REQUESTED = "requested"
         internal const val WIDGETS_PARTIAL_FAILURE = "partialFailure"
         internal const val WIDGETS_FAILED = "failed"
-        private const val MAX_CACHE_BYTES = 128 * 1024
+        private const val MAX_CACHE_BYTES = 256 * 1024
         private const val ALARM_REQUEST = 7031
         private val scheduleZone = ZoneId.of("Asia/Shanghai")
         private val snapshotLock = Any()
@@ -103,6 +110,7 @@ abstract class TodayWidgetProvider(
         )
 
         internal val specs = listOf(
+            WidgetProviderSpec(TodayWidgetBar::class.java, WidgetSizeClass.BAR, 110, 40),
             WidgetProviderSpec(TodayWidgetSmall::class.java, WidgetSizeClass.SMALL, 109, 109),
             WidgetProviderSpec(TodayWidgetMedium::class.java, WidgetSizeClass.MEDIUM, 220, 109),
             WidgetProviderSpec(TodayWidgetLarge::class.java, WidgetSizeClass.LARGE, 220, 220),
@@ -130,6 +138,16 @@ abstract class TodayWidgetProvider(
                 ),
                 theme = plan.theme,
             )
+            return renderRemoteViewsPng(context, views, widthPx, heightPx)
+        }
+
+        /** 桌面预览与组合预览共用：把 RemoteViews 在当前进程测量、布局并编码为 PNG。 */
+        internal fun renderRemoteViewsPng(
+            context: Context,
+            views: RemoteViews,
+            widthPx: Int,
+            heightPx: Int,
+        ): ByteArray {
             val rendered = views.apply(context, null)
             rendered.measure(
                 View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
@@ -150,7 +168,12 @@ abstract class TodayWidgetProvider(
             }
         }
 
-        private data class Day(val total: Int, val rows: List<Row>, val featured: Row?)
+        private data class Day(
+            val total: Int,
+            val rows: List<Row>,
+            val featured: Row?,
+            val completed: Int,
+        )
         private data class Row(
             val id: String,
             val title: String,
@@ -192,7 +215,12 @@ abstract class TodayWidgetProvider(
          */
         fun redrawAll(context: Context): String {
             val date = ZonedDateTime.now(scheduleZone).toLocalDate().toString()
-            return renderAll(context, TodayWidgetAppearanceStore.read(context), readDays(context)[date], date)
+            return renderAll(
+                context,
+                TodayWidgetAppearanceStore.read(context),
+                readDays(context),
+                date,
+            )
         }
 
         /** 通道回执用：重绘整体异常（非单实例失败）也只报 `failed`，不回滚已保存外观。 */
@@ -213,7 +241,7 @@ abstract class TodayWidgetProvider(
             val date = ZonedDateTime.now(scheduleZone).toLocalDate()
             val days = readDays(context)
             val day = days[date.toString()]
-            renderAll(context, TodayWidgetAppearanceStore.read(context), day, date.toString())
+            renderAll(context, TodayWidgetAppearanceStore.read(context), days, date.toString())
             scheduleMidnight(context, day != null && days.containsKey(date.plusDays(1).toString()))
         }
 
@@ -260,10 +288,11 @@ abstract class TodayWidgetProvider(
                     val total = day.getInt("total")
                     val rows = day.getJSONArray("rows")
                     require(datePattern.matches(date) && date !in this && total >= rows.length())
-                    require(rows.length() <= 5)
+                    require(rows.length() <= 20)
+                    val completed = day.optInt("completed", 0).coerceIn(0, total)
                     put(date, Day(total, List(rows.length()) { i ->
                         parseRow(rows.getJSONObject(i))
-                    }, day.optJSONObject("featured")?.let(::parseRow)))
+                    }, day.optJSONObject("featured")?.let(::parseRow), completed))
                 }
             }
         }
@@ -283,9 +312,13 @@ abstract class TodayWidgetProvider(
         private fun renderAll(
             context: Context,
             appearance: AppearanceSnapshot,
-            day: Day?,
+            days: Map<String, Day>,
             date: String,
         ): String {
+            val day = days[date]
+            val tomorrow = runCatching {
+                java.time.LocalDate.parse(date).plusDays(1).toString()
+            }.getOrNull()?.let(days::get)
             val manager = AppWidgetManager.getInstance(context)
             var total = 0
             var failed = 0
@@ -293,7 +326,7 @@ abstract class TodayWidgetProvider(
                 for (id in manager.getAppWidgetIds(ComponentName(context, spec.provider))) {
                     total++
                     try {
-                        render(context, manager, id, spec, appearance, day, date)
+                        render(context, manager, id, spec, appearance, day, tomorrow, date)
                     } catch (error: Exception) {
                         failed++
                         android.util.Log.w("MissionBook", "桌面小组件重绘失败：$id", error)
@@ -315,6 +348,7 @@ abstract class TodayWidgetProvider(
             spec: WidgetProviderSpec,
             appearance: AppearanceSnapshot,
             day: Day?,
+            tomorrow: Day?,
             date: String,
         ) {
             val options = manager.getAppWidgetOptions(id)
@@ -325,7 +359,7 @@ abstract class TodayWidgetProvider(
             val size = TodayWidgetSizes.current(options, spec.defaultWidthDp, spec.defaultHeightDp)
             val pixels = toPx(size, density)
             manager.updateAppWidget(
-                id, buildViews(context, id, spec, appearance, day, date, pixels),
+                id, buildViews(context, id, spec, appearance, day, tomorrow, date, pixels),
             )
         }
 
@@ -343,6 +377,7 @@ abstract class TodayWidgetProvider(
             spec: WidgetProviderSpec,
             appearance: AppearanceSnapshot,
             day: Day?,
+            tomorrow: Day?,
             date: String,
             size: WidgetPixels,
         ): RemoteViews {
@@ -355,7 +390,75 @@ abstract class TodayWidgetProvider(
                 else -> WidgetSnapshotState.DATA
             }
             val labels = labels(context, spec.sizeClass, date)
-            val items = itemsFor(context, spec.sizeClass, day)
+            val compact = TodayWidgetSizes.isCompact(
+                size.width, size.height, context.resources.displayMetrics.density,
+            )
+            val items = itemsFor(context, spec.sizeClass, day, compact)
+            val density = context.resources.displayMetrics.density
+            if (usesTwoColumns(spec, size.width / density, size.height / density)) {
+                val leftLabels = labels
+                val rightDate = runCatching {
+                    java.time.LocalDate.parse(date).plusDays(1).toString()
+                }.getOrNull()
+                val rightLabels = tomorrowLabels(context, rightDate)
+                val rightItems = itemsFor(context, spec.sizeClass, tomorrow, compact = false)
+                val rightState = when {
+                    tomorrow == null -> WidgetSnapshotState.WAITING
+                    tomorrow.total <= 0 -> WidgetSnapshotState.EMPTY
+                    else -> WidgetSnapshotState.DATA
+                }
+                val twoColumn = TodayWidgetTwoColumnPlanner.plan(
+                    WidgetTwoColumnRequest(
+                        widthPx = size.width,
+                        heightPx = size.height,
+                        density = density,
+                        textMetrics = metrics,
+                        appearance = draft,
+                        theme = theme,
+                        leftState = state,
+                        leftItems = items,
+                        leftTotal = day?.total ?: 0,
+                        leftLabels = leftLabels,
+                        rightState = rightState,
+                        rightItems = rightItems,
+                        rightTotal = tomorrow?.total ?: 0,
+                        rightLabels = rightLabels,
+                        statsText = if (day != null) {
+                            labels.stats(day.completed, day.total)
+                        } else {
+                            ""
+                        },
+                    ),
+                )
+                return applyTwoColumn(
+                    context = context,
+                    widgetId = widgetId,
+                    twoColumn = twoColumn,
+                    appearance = draft,
+                    leftLabels = leftLabels,
+                    rightLabels = rightLabels,
+                    theme = theme,
+                )
+            }
+            if (spec.sizeClass == WidgetSizeClass.BAR) {
+                val bar = TodayWidgetLayoutPlanner.planBar(
+                    WidgetPlanRequest(
+                        sizeClass = spec.sizeClass,
+                        widthPx = size.width,
+                        heightPx = size.height,
+                        density = context.resources.displayMetrics.density,
+                        textMetrics = metrics,
+                        appearance = draft,
+                        state = state,
+                        items = items,
+                        total = day?.total ?: 0,
+                        labels = labels,
+                        theme = theme,
+                        tomorrowTotal = tomorrow?.total ?: 0,
+                    ),
+                )
+                return applyPlan(context, widgetId, bar, draft, labels, theme)
+            }
             fun planFor(appearance: TodayWidgetAppearance) = TodayWidgetLayoutPlanner.plan(
                 WidgetPlanRequest(
                     sizeClass = spec.sizeClass,
@@ -369,6 +472,8 @@ abstract class TodayWidgetProvider(
                     total = day?.total ?: 0,
                     labels = labels,
                     theme = theme,
+                    compact = compact,
+                    tomorrowTotal = tomorrow?.total ?: 0,
                 ),
             )
             var effective = draft
@@ -413,10 +518,16 @@ abstract class TodayWidgetProvider(
             return applyPlan(context, widgetId, plan, effective, labels, theme)
         }
 
-        private fun itemsFor(context: Context, sizeClass: WidgetSizeClass, day: Day?): List<WidgetItem> {
+        private fun itemsFor(
+            context: Context,
+            sizeClass: WidgetSizeClass,
+            day: Day?,
+            compact: Boolean,
+        ): List<WidgetItem> {
             if (day == null) return emptyList()
-            val rows = if (sizeClass == WidgetSizeClass.SMALL) {
-                // 小号沿用现有焦点排序：优先进行中/待确认/下一项。
+            val rows = if (compact || sizeClass == WidgetSizeClass.BAR) {
+                // 2×2 级别与 2×1 摘要条沿用焦点排序：优先进行中/待确认/下一项，
+                // 无论是小号还是被缩到 2×2 的中/大号实例。
                 listOfNotNull(day.featured ?: day.rows.firstOrNull())
             } else {
                 day.rows
@@ -433,6 +544,7 @@ abstract class TodayWidgetProvider(
                     flexibleTime = row.start == null,
                     currentSlot = row.phase == "running",
                     progressText = null,
+                    statusTone = WidgetItem.toneForPhase(row.phase),
                 )
             }
         }
@@ -448,34 +560,63 @@ abstract class TodayWidgetProvider(
             else -> null
         }?.let(context::getString)
 
-        internal fun labels(context: Context, sizeClass: WidgetSizeClass, date: String): WidgetLabels {
-            val month = date.substring(5, 7).toIntOrNull() ?: 0
-            val dayOfMonth = date.substring(8, 10).toIntOrNull() ?: 0
-            return WidgetLabels(
+        internal fun labels(context: Context, sizeClass: WidgetSizeClass, date: String): WidgetLabels =
+            buildLabels(
+                context = context,
                 title = context.getString(
                     if (sizeClass == WidgetSizeClass.SMALL) R.string.today_widget_title_small
                     else R.string.today_widget_title,
                 ),
-                date = context.getString(
-                    if (sizeClass == WidgetSizeClass.SMALL) R.string.today_widget_date_short
-                    else R.string.today_widget_date_long,
-                    month, dayOfMonth,
-                ),
+                date = formatDate(context, date, sizeClass == WidgetSizeClass.SMALL),
                 waiting = context.getString(R.string.today_widget_load),
                 empty = context.getString(R.string.today_widget_empty),
-                open = context.getString(R.string.today_widget_open),
-                untitled = context.getString(R.string.today_widget_untitled),
-                flexible = context.getString(R.string.today_widget_flexible),
-                more = { count -> context.getString(R.string.today_widget_more, count) },
-                count = { count -> context.getString(R.string.today_widget_header_count, count) },
-                timeRange = { start, end ->
-                    context.getString(R.string.today_widget_time_range, start, end)
-                },
-                metaJoin = { time, status ->
-                    context.getString(R.string.today_widget_row_subtitle, time, status)
-                },
+            )
+
+        internal fun tomorrowLabels(context: Context, date: String?): WidgetLabels =
+            buildLabels(
+                context = context,
+                title = context.getString(R.string.today_widget_tomorrow_title),
+                date = date?.let { formatDate(context, it, false) } ?: "",
+                waiting = context.getString(R.string.today_widget_tomorrow_waiting),
+                empty = context.getString(R.string.today_widget_tomorrow_empty),
+            )
+
+        private fun formatDate(context: Context, date: String, short: Boolean): String {
+            val month = date.substring(5, 7).toIntOrNull() ?: 0
+            val dayOfMonth = date.substring(8, 10).toIntOrNull() ?: 0
+            return context.getString(
+                if (short) R.string.today_widget_date_short else R.string.today_widget_date_long,
+                month, dayOfMonth,
             )
         }
+
+        private fun buildLabels(
+            context: Context,
+            title: String,
+            date: String,
+            waiting: String,
+            empty: String,
+        ): WidgetLabels = WidgetLabels(
+            title = title,
+            date = date,
+            waiting = waiting,
+            empty = empty,
+            open = context.getString(R.string.today_widget_open),
+            untitled = context.getString(R.string.today_widget_untitled),
+            flexible = context.getString(R.string.today_widget_flexible),
+            more = { count -> context.getString(R.string.today_widget_more, count) },
+            count = { count -> context.getString(R.string.today_widget_header_count, count) },
+            timeRange = { start, end ->
+                context.getString(R.string.today_widget_time_range, start, end)
+            },
+            metaJoin = { time, status ->
+                context.getString(R.string.today_widget_row_subtitle, time, status)
+            },
+            tomorrow = { count -> context.getString(R.string.today_widget_tomorrow, count) },
+            stats = { done, total ->
+                context.getString(R.string.today_widget_stats, done, total)
+            },
+        )
 
         internal fun resolveTheme(context: Context, theme: String): String = when (theme) {
             TodayWidgetAppearance.THEME_LIGHT -> WidgetPlan.THEME_LIGHT
@@ -499,6 +640,9 @@ abstract class TodayWidgetProvider(
             labels: WidgetLabels,
             theme: String,
         ): RemoteViews {
+            if (plan.rowLayout == WidgetPlan.ROW_LAYOUT_BAR) {
+                return applyBar(context, widgetId, plan)
+            }
             val views = RemoteViews(context.packageName, R.layout.today_widget)
             val colors = plan.colors
             val metrics = plan.metrics
@@ -536,26 +680,73 @@ abstract class TodayWidgetProvider(
                 R.id.today_widget_date,
                 if (plan.header.right.isEmpty()) View.GONE else View.VISIBLE,
             )
+            // 头部计数是唯一使用柑橘强调面的元素：浅深主题都用同色面 + 深色 onAccent，
+            // 不再把浅绿文字直接放在白底上（对比度不足）。
             views.setTextViewText(R.id.today_widget_count, plan.header.count.orEmpty())
             views.setTextViewTextSize(
                 R.id.today_widget_count, TypedValue.COMPLEX_UNIT_SP, appearance.metaSp.toFloat(),
             )
-            views.setTextColor(R.id.today_widget_count, colors.accent)
+            views.setTextColor(R.id.today_widget_count, colors.onAccent)
+            views.setImageViewResource(
+                R.id.today_widget_count_surface,
+                if (theme == WidgetPlan.THEME_DARK) {
+                    R.drawable.today_widget_count_chip_dark
+                } else {
+                    R.drawable.today_widget_count_chip_light
+                },
+            )
+            views.setViewVisibility(
+                R.id.today_widget_count_surface,
+                if (plan.header.count == null) View.GONE else View.VISIBLE,
+            )
             views.setViewVisibility(
                 R.id.today_widget_count,
                 if (plan.header.count == null) View.GONE else View.VISIBLE,
             )
 
             views.removeAllViews(R.id.today_widget_rows)
-            for (row in plan.rows) {
+            for ((index, row) in plan.rows.withIndex()) {
                 views.addView(
                     R.id.today_widget_rows,
-                    buildRow(context, widgetId, row, plan, appearance, theme),
+                    buildRow(
+                        context = context,
+                        widgetId = widgetId,
+                        row = row,
+                        plan = plan,
+                        appearance = appearance,
+                        theme = theme,
+                        // 行分隔线只出现在行与行之间，最后一行不再多一条底线。
+                        showDivider = plan.dividerVisible && index < plan.rows.lastIndex,
+                        // API 31+ 用真实外边距渲染“行间隔”；旧版本退到行内上留白。
+                        gapTopPx = if (index == 0) 0 else plan.metrics.rowGapPx,
+                    ),
+                )
+            }
+            if (Build.VERSION.SDK_INT >= 31 && plan.footer.visible) {
+                views.setViewLayoutMargin(
+                    R.id.today_widget_more,
+                    RemoteViews.MARGIN_TOP,
+                    plan.metrics.rowGapPx.toFloat(),
+                    TypedValue.COMPLEX_UNIT_PX,
                 )
             }
             views.setViewVisibility(
                 R.id.today_widget_rows,
                 if (plan.rows.isEmpty()) View.GONE else View.VISIBLE,
+            )
+
+            views.setTextViewText(R.id.today_widget_tomorrow, plan.tomorrow.orEmpty())
+            views.setViewPadding(
+                R.id.today_widget_tomorrow, 0, plan.metrics.rowGapPx, 0, 0,
+            )
+            views.setTextViewTextSize(
+                R.id.today_widget_tomorrow, TypedValue.COMPLEX_UNIT_SP,
+                appearance.metaSp.toFloat(),
+            )
+            views.setTextColor(R.id.today_widget_tomorrow, colors.secondaryText)
+            views.setViewVisibility(
+                R.id.today_widget_tomorrow,
+                if (plan.tomorrow == null) View.GONE else View.VISIBLE,
             )
 
             // 空间不足退化为题头入口时也保留可点「查看今日任务」，不把拥挤当成空日。
@@ -580,10 +771,204 @@ abstract class TodayWidgetProvider(
             views.setTextViewTextSize(
                 R.id.today_widget_more, TypedValue.COMPLEX_UNIT_SP, appearance.metaSp.toFloat(),
             )
-            views.setTextColor(R.id.today_widget_more, colors.accent)
+            views.setTextColor(R.id.today_widget_more, colors.accentText)
             views.setViewVisibility(
                 R.id.today_widget_more,
                 if (plan.footer.visible) View.VISIBLE else View.GONE,
+            )
+            return views
+        }
+
+        /**
+         * 4×4 组合判定：大号、实际宽高达到平板级别且比例接近方形。
+         * 4×2 横向长卡仍用单栏宽行；2×4 竖长卡宽度不足，也保持单栏。
+         */
+        internal fun usesTwoColumns(
+            spec: WidgetProviderSpec,
+            widthDp: Float,
+            heightDp: Float,
+        ): Boolean {
+            if (spec.sizeClass == WidgetSizeClass.BAR || widthDp <= 0f || heightDp <= 0f) {
+                return false
+            }
+            // 只看实际宽高：中号拉到 4×4 也应得到两栏，不按 provider 类型硬分叉。
+            return widthDp >= 360f && heightDp >= 240f && widthDp / heightDp <= 1.8f
+        }
+
+        internal fun applyTwoColumn(
+            context: Context,
+            widgetId: Int,
+            twoColumn: WidgetTwoColumnPlan,
+            appearance: TodayWidgetAppearance,
+            leftLabels: WidgetLabels,
+            rightLabels: WidgetLabels,
+            theme: String,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.today_widget_two_column)
+            val colors = twoColumn.left.colors
+            val metrics = twoColumn.left.metrics
+            views.setImageViewResource(
+                R.id.today_widget_card_surface,
+                surfaceDrawable(theme, metrics.radiusDp),
+            )
+            views.setViewPadding(
+                R.id.today_widget_root_content,
+                metrics.horizontalPaddingPx,
+                metrics.verticalPaddingPx,
+                metrics.horizontalPaddingPx,
+                metrics.verticalPaddingPx,
+            )
+            fun applyHeader(
+                titleId: Int,
+                dateId: Int,
+                plan: WidgetPlan,
+                labels: WidgetLabels,
+            ) {
+                views.setTextViewText(titleId, plan.header.left)
+                views.setTextViewTextSize(titleId, TypedValue.COMPLEX_UNIT_SP, appearance.headerSp.toFloat())
+                views.setTextColor(titleId, colors.primaryText)
+                views.setTextViewText(dateId, plan.header.right)
+                views.setTextViewTextSize(dateId, TypedValue.COMPLEX_UNIT_SP, appearance.metaSp.toFloat())
+                views.setTextColor(dateId, colors.secondaryText)
+            }
+            fun applyColumn(
+                rowsId: Int,
+                moreId: Int,
+                emptyId: Int,
+                plan: WidgetPlan,
+                labels: WidgetLabels,
+            ) {
+                views.removeAllViews(rowsId)
+                for ((index, row) in plan.rows.withIndex()) {
+                    views.addView(
+                        rowsId,
+                        buildRow(
+                            context = context,
+                            widgetId = widgetId,
+                            row = row,
+                            plan = plan,
+                            appearance = appearance,
+                            theme = theme,
+                            showDivider = plan.dividerVisible && index < plan.rows.lastIndex,
+                            gapTopPx = if (index == 0) 0 else plan.metrics.rowGapPx,
+                        ),
+                    )
+                }
+                views.setViewVisibility(
+                    rowsId, if (plan.rows.isEmpty()) View.GONE else View.VISIBLE,
+                )
+                val emptyText = when (plan.empty) {
+                    WidgetPlan.EMPTY_WAITING -> labels.waiting
+                    WidgetPlan.EMPTY_EMPTY -> labels.empty
+                    else -> ""
+                }
+                views.setTextViewText(emptyId, emptyText)
+                views.setTextViewTextSize(emptyId, TypedValue.COMPLEX_UNIT_SP, appearance.metaSp.toFloat())
+                views.setTextColor(emptyId, colors.secondaryText)
+                views.setViewVisibility(emptyId, if (emptyText.isEmpty()) View.GONE else View.VISIBLE)
+                views.setTextViewText(moreId, plan.footer.text.orEmpty())
+                views.setTextViewTextSize(moreId, TypedValue.COMPLEX_UNIT_SP, appearance.metaSp.toFloat())
+                views.setTextColor(moreId, colors.accentText)
+                views.setViewVisibility(
+                    moreId, if (plan.footer.visible) View.VISIBLE else View.GONE,
+                )
+            }
+            applyHeader(
+                R.id.today_widget_left_title,
+                R.id.today_widget_left_date,
+                twoColumn.left,
+                leftLabels,
+            )
+            applyHeader(
+                R.id.today_widget_right_title,
+                R.id.today_widget_right_date,
+                twoColumn.right,
+                rightLabels,
+            )
+            applyColumn(
+                R.id.today_widget_left_rows,
+                R.id.today_widget_left_more,
+                R.id.today_widget_left_empty,
+                twoColumn.left,
+                leftLabels,
+            )
+            applyColumn(
+                R.id.today_widget_right_rows,
+                R.id.today_widget_right_more,
+                R.id.today_widget_right_empty,
+                twoColumn.right,
+                rightLabels,
+            )
+            views.setTextViewText(R.id.today_widget_stats, twoColumn.statsText)
+            views.setTextViewTextSize(
+                R.id.today_widget_stats, TypedValue.COMPLEX_UNIT_SP, appearance.metaSp.toFloat(),
+            )
+            views.setTextColor(R.id.today_widget_stats, colors.accentText)
+            views.setViewVisibility(
+                R.id.today_widget_stats,
+                if (twoColumn.statsText.isEmpty()) View.GONE else View.VISIBLE,
+            )
+            val target = activityIntent(context, widgetId, null)
+            views.setOnClickPendingIntent(R.id.today_widget_root, target)
+            views.setOnClickPendingIntent(R.id.today_widget_left_header, target)
+            views.setOnClickPendingIntent(R.id.today_widget_right_header, target)
+            views.setContentDescription(R.id.today_widget_root, twoColumn.contentDescription)
+            return views
+        }
+
+        /** 2×1 摘要条：同一套颜色角色，单行日期/任务/剩余数。 */
+        private fun applyBar(
+            context: Context,
+            widgetId: Int,
+            plan: WidgetPlan,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.today_widget_bar)
+            val colors = plan.colors
+            val metrics = plan.metrics
+            views.setImageViewResource(
+                R.id.today_widget_card_surface,
+                surfaceDrawable(plan.theme, metrics.radiusDp),
+            )
+            views.setViewPadding(
+                R.id.today_widget_bar_content,
+                metrics.horizontalPaddingPx,
+                metrics.verticalPaddingPx,
+                metrics.horizontalPaddingPx,
+                metrics.verticalPaddingPx,
+            )
+            views.setTextViewText(R.id.today_widget_bar_title, plan.header.left)
+            views.setTextViewTextSize(
+                R.id.today_widget_bar_title,
+                TypedValue.COMPLEX_UNIT_SP,
+                metrics.taskSp.toFloat(),
+            )
+            views.setTextColor(R.id.today_widget_bar_title, colors.primaryText)
+            views.setTextViewText(R.id.today_widget_bar_date, plan.header.right)
+            views.setTextViewTextSize(
+                R.id.today_widget_bar_date,
+                TypedValue.COMPLEX_UNIT_SP,
+                metrics.metaSp.toFloat(),
+            )
+            views.setTextColor(R.id.today_widget_bar_date, colors.secondaryText)
+            views.setTextViewText(R.id.today_widget_bar_count, plan.header.count.orEmpty())
+            views.setTextViewTextSize(
+                R.id.today_widget_bar_count,
+                TypedValue.COMPLEX_UNIT_SP,
+                metrics.metaSp.toFloat(),
+            )
+            views.setTextColor(R.id.today_widget_bar_count, colors.accentText)
+            views.setViewVisibility(
+                R.id.today_widget_bar_count,
+                if (plan.header.count == null) View.GONE else View.VISIBLE,
+            )
+            val description = buildString {
+                append(plan.header.left)
+                append("，").append(plan.header.right)
+                if (plan.header.count != null) append("，").append(plan.header.count)
+            }
+            views.setContentDescription(R.id.today_widget_bar_root, description)
+            views.setOnClickPendingIntent(
+                R.id.today_widget_bar_root, activityIntent(context, widgetId, null),
             )
             return views
         }
@@ -595,6 +980,8 @@ abstract class TodayWidgetProvider(
             plan: WidgetPlan,
             appearance: TodayWidgetAppearance,
             theme: String,
+            showDivider: Boolean = plan.dividerVisible,
+            gapTopPx: Int = 0,
         ): RemoteViews {
             val layout = when {
                 plan.rowLayout == WidgetPlan.ROW_LAYOUT_WIDE -> R.layout.today_widget_row_compact
@@ -612,10 +999,23 @@ abstract class TodayWidgetProvider(
                     metrics.rowHeightPx.toFloat(),
                     TypedValue.COMPLEX_UNIT_PX,
                 )
+                if (gapTopPx > 0) {
+                    views.setViewLayoutMargin(
+                        R.id.today_widget_row,
+                        RemoteViews.MARGIN_TOP,
+                        gapTopPx.toFloat(),
+                        TypedValue.COMPLEX_UNIT_PX,
+                    )
+                }
             }
-            // 行内上下留白仍按外观 v2 可调；setViewPadding 是 RemoteViews 的一等接口。
+            // 行内上下留白仍按外观 v2 可调；旧版本把行间隔并入上留白，
+            // 因为此时行高是 wrap_content，padding 会真实增加行高。
             views.setViewPadding(
-                R.id.today_widget_row, 0, metrics.rowPaddingPx, 0, metrics.rowPaddingPx,
+                R.id.today_widget_row,
+                0,
+                metrics.rowPaddingPx + if (Build.VERSION.SDK_INT < 31) gapTopPx else 0,
+                0,
+                metrics.rowPaddingPx,
             )
             // 规划器已为书脊/时间轴预留行首空间；RemoteViews 不会自动应用该度量，
             // 因此显式给内容层加左右内边距，保证预览与桌面文字起点一致。
@@ -661,7 +1061,7 @@ abstract class TodayWidgetProvider(
             )
             views.setViewVisibility(
                 R.id.today_widget_row_divider,
-                if (plan.dividerVisible) View.VISIBLE else View.GONE,
+                if (showDivider) View.VISIBLE else View.GONE,
             )
             // 书脊已并入索引卡行底图片，独立 spine 视图不再使用，避免宿主复用旧视图。
             views.setViewVisibility(R.id.today_widget_row_spine, View.GONE)
@@ -687,20 +1087,31 @@ abstract class TodayWidgetProvider(
                     R.id.today_widget_row_status, TypedValue.COMPLEX_UNIT_SP,
                     appearance.metaSp.toFloat(),
                 )
-                views.setTextColor(R.id.today_widget_row_status, colors.accent)
+                views.setTextColor(R.id.today_widget_row_status, statusColor(colors, row.statusTone))
                 views.setViewVisibility(
                     R.id.today_widget_row_status,
                     if (row.showStatus) View.VISIBLE else View.GONE,
                 )
+                views.setTextViewText(
+                    R.id.today_widget_row_location,
+                    row.location?.let { context.getString(R.string.today_widget_location_line, it) }
+                        .orEmpty(),
+                )
+                views.setTextViewTextSize(
+                    R.id.today_widget_row_location, TypedValue.COMPLEX_UNIT_SP,
+                    appearance.metaSp.toFloat(),
+                )
+                views.setTextColor(R.id.today_widget_row_location, colors.secondaryText)
+                views.setViewVisibility(
+                    R.id.today_widget_row_location,
+                    if (row.location == null) View.GONE else View.VISIBLE,
+                )
             } else {
-                val subtitle = when {
-                    row.showTime && row.showStatus ->
-                        context.getString(R.string.today_widget_row_subtitle, row.time, row.status)
-                    row.showTime -> row.time.orEmpty()
-                    row.showStatus -> row.status.orEmpty()
-                    else -> ""
-                }
-                views.setTextViewText(R.id.today_widget_row_location, row.location?.let { "📍 $it" }.orEmpty())
+                views.setTextViewText(
+                    R.id.today_widget_row_location,
+                    row.location?.let { context.getString(R.string.today_widget_location_line, it) }
+                        .orEmpty(),
+                )
                 views.setTextViewTextSize(
                     R.id.today_widget_row_location, TypedValue.COMPLEX_UNIT_SP,
                     appearance.metaSp.toFloat(),
@@ -710,14 +1121,32 @@ abstract class TodayWidgetProvider(
                     R.id.today_widget_row_location,
                     if (row.location != null) View.VISIBLE else View.GONE,
                 )
-                views.setTextViewText(R.id.today_widget_row_subtitle, subtitle)
+                // 上下布局同样拆成时间/阶段两槽：时间用次文字色，阶段按语义色，
+                // 不再把两者拼成一个纯灰副标题。
+                views.setTextViewText(R.id.today_widget_row_time, row.time.orEmpty())
                 views.setTextViewTextSize(
-                    R.id.today_widget_row_subtitle, TypedValue.COMPLEX_UNIT_SP,
+                    R.id.today_widget_row_time, TypedValue.COMPLEX_UNIT_SP,
                     appearance.metaSp.toFloat(),
                 )
-                views.setTextColor(R.id.today_widget_row_subtitle, colors.secondaryText)
+                views.setTextColor(R.id.today_widget_row_time, colors.secondaryText)
                 views.setViewVisibility(
-                    R.id.today_widget_row_subtitle,
+                    R.id.today_widget_row_time,
+                    if (row.showTime) View.VISIBLE else View.GONE,
+                )
+                views.setTextViewText(R.id.today_widget_row_status, row.status.orEmpty())
+                views.setTextViewTextSize(
+                    R.id.today_widget_row_status, TypedValue.COMPLEX_UNIT_SP,
+                    appearance.metaSp.toFloat(),
+                )
+                views.setTextColor(
+                    R.id.today_widget_row_status, statusColor(colors, row.statusTone),
+                )
+                views.setViewVisibility(
+                    R.id.today_widget_row_status,
+                    if (row.showStatus) View.VISIBLE else View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.today_widget_row_meta,
                     if (row.showTime || row.showStatus) View.VISIBLE else View.GONE,
                 )
             }
@@ -729,7 +1158,14 @@ abstract class TodayWidgetProvider(
             return views
         }
 
-        private fun surfaceDrawable(theme: String, radiusDp: Int): Int = when (theme) {
+        private fun statusColor(colors: WidgetColors, tone: String): Int = when (tone) {
+            WidgetItem.STATUS_TONE_ACTIVE -> colors.accentText
+            WidgetItem.STATUS_TONE_ATTENTION -> colors.warn
+            WidgetItem.STATUS_TONE_MUTED -> colors.secondaryText
+            else -> colors.secondaryText
+        }
+
+        internal fun surfaceDrawable(theme: String, radiusDp: Int): Int = when (theme) {
             WidgetPlan.THEME_DARK -> when (radiusDp) {
                 8 -> R.drawable.today_widget_background_dark_r8
                 12 -> R.drawable.today_widget_background_dark_r12
@@ -769,10 +1205,22 @@ internal object TodayWidgetSizes {
      * 当前实例的尺寸（dp）：先读 MIN_WIDTH/MIN_HEIGHT，缺失或非法时才用尺寸列表里
      * 面积最小的保守值，最后回落 provider 声明尺寸。只返回一个尺寸，不做尺寸映射。
      */
+    /** 2×2 级别的实际尺寸：宽高都不超过 160dp 时按紧凑焦点卡排版。 */
+    fun isCompact(widthPx: Int, heightPx: Int, density: Float): Boolean {
+        if (density <= 0f) return false
+        return widthPx / density <= 160f && heightPx / density <= 160f
+    }
+
     fun current(options: Bundle, defaultWidthDp: Int, defaultHeightDp: Int): SizeF {
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
         if (width > 0 && height > 0) return SizeF(width.toFloat(), height.toFloat())
+        // 少数 Launcher 只上报 MAX；在 MIN 缺失时用它，仍比“可调整尺寸列表”更接近当前实例。
+        val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        if (maxWidth > 0 && maxHeight > 0) {
+            return SizeF(maxWidth.toFloat(), maxHeight.toFloat())
+        }
         val reported = resolve(options, defaultWidthDp, defaultHeightDp)
         return reported.firstOrNull() ?: SizeF(
             defaultWidthDp.toFloat(), defaultHeightDp.toFloat(),
@@ -842,7 +1290,10 @@ class TodayWidgetDateReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_DATE_CHANGED,
-            TodayWidgetProvider.MIDNIGHT_ACTION -> TodayWidgetProvider.refreshDate(context)
+            TodayWidgetProvider.MIDNIGHT_ACTION -> {
+                TodayWidgetProvider.refreshDate(context)
+                runCatching { UsageWidgetProvider.onDateChanged(context) }
+            }
         }
     }
 }
@@ -854,10 +1305,12 @@ class TodayWidgetDateReceiver : BroadcastReceiver() {
  * 尺寸优先取该尺寸类别已有实例的真实有效尺寸（`sizeSource=widget`），否则用参考尺寸。
  */
 internal object TodayWidgetPreview {
+    private const val REFERENCE_BAR_WIDTH = 110
+    private const val REFERENCE_BAR_HEIGHT = 40
     private const val REFERENCE_SMALL = 109
     private const val REFERENCE_MEDIUM_WIDTH = 220
     private const val REFERENCE_MEDIUM_HEIGHT = 109
-    private const val REFERENCE_LARGE = 220
+    private const val REFERENCE_LARGE = 360
 
     fun build(context: Context, arguments: Any?): Map<String, Any?> {
         val args = arguments as? Map<*, *> ?: throw IllegalArgumentException("参数必须是 Map")
@@ -871,23 +1324,81 @@ internal object TodayWidgetPreview {
         val theme = TodayWidgetProvider.resolveTheme(context, themeArgument)
         val size = previewSize(context, sizeClass)
         val density = context.resources.displayMetrics.density
-        val plan = TodayWidgetLayoutPlanner.plan(
-            WidgetPlanRequest(
-                sizeClass = sizeClass,
-                widthPx = Math.round(size.widthDp * density).coerceAtLeast(1),
-                heightPx = Math.round(size.heightDp * density).coerceAtLeast(1),
-                density = density,
-                textMetrics = AndroidWidgetTextMetrics(context),
-                appearance = draft,
-                state = WidgetSnapshotState.DATA,
-                items = sampleItems(context),
-                total = SAMPLE_TOTAL,
-                labels = TodayWidgetProvider.labels(context, sizeClass, todayDate()),
-                theme = theme,
-            ),
+        val compact = size.widthDp <= 160 && size.heightDp <= 160
+        val request = WidgetPlanRequest(
+            sizeClass = sizeClass,
+            widthPx = Math.round(size.widthDp * density).coerceAtLeast(1),
+            heightPx = Math.round(size.heightDp * density).coerceAtLeast(1),
+            density = density,
+            textMetrics = AndroidWidgetTextMetrics(context),
+            appearance = draft,
+            state = WidgetSnapshotState.DATA,
+            items = sampleItems(context),
+            total = SAMPLE_TOTAL,
+            labels = TodayWidgetProvider.labels(context, sizeClass, todayDate()),
+            theme = theme,
+            compact = compact,
         )
+        val plan = if (sizeClass == WidgetSizeClass.BAR) {
+            TodayWidgetLayoutPlanner.planBar(request)
+        } else {
+            TodayWidgetLayoutPlanner.plan(request)
+        }
         val widthPx = Math.round(size.widthDp * density).coerceAtLeast(1)
         val heightPx = Math.round(size.heightDp * density).coerceAtLeast(1)
+        if (TodayWidgetProvider.usesTwoColumns(
+                TodayWidgetProvider.specFor(sizeClass),
+                size.widthDp.toFloat(),
+                size.heightDp.toFloat(),
+            )
+        ) {
+            val todayLabels = TodayWidgetProvider.labels(context, sizeClass, todayDate())
+            val tomorrowDate = runCatching {
+                java.time.LocalDate.parse(todayDate()).plusDays(1).toString()
+            }.getOrNull()
+            val tomorrowLabels = TodayWidgetProvider.tomorrowLabels(context, tomorrowDate)
+            val twoColumn = TodayWidgetTwoColumnPlanner.plan(
+                WidgetTwoColumnRequest(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    textMetrics = AndroidWidgetTextMetrics(context),
+                    appearance = draft,
+                    theme = theme,
+                    leftState = WidgetSnapshotState.DATA,
+                    leftItems = sampleItems(context),
+                    leftTotal = SAMPLE_TOTAL,
+                    leftLabels = todayLabels,
+                    rightState = WidgetSnapshotState.DATA,
+                    rightItems = sampleTomorrowItems(context),
+                    rightTotal = 3,
+                    rightLabels = tomorrowLabels,
+                    statsText = todayLabels.stats(2, SAMPLE_TOTAL),
+                ),
+            )
+            val payload = TodayWidgetPreviewPayload.build(
+                plan = twoColumn.left,
+                sizeClass = sizeClass,
+                sizeSource = size.source,
+                widthDp = size.widthDp,
+                heightDp = size.heightDp,
+            ).toMutableMap()
+            payload["renderedPng"] = TodayWidgetProvider.renderRemoteViewsPng(
+                context,
+                TodayWidgetProvider.applyTwoColumn(
+                    context = context,
+                    widgetId = 0,
+                    twoColumn = twoColumn,
+                    appearance = draft,
+                    leftLabels = todayLabels,
+                    rightLabels = tomorrowLabels,
+                    theme = theme,
+                ),
+                widthPx,
+                heightPx,
+            )
+            return payload
+        }
         return TodayWidgetPreviewPayload.build(
             plan = plan,
             sizeClass = sizeClass,
@@ -911,10 +1422,11 @@ internal object TodayWidgetPreview {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, spec.provider))
         for (id in ids) {
-            val sizes = TodayWidgetSizes.resolve(
+            // 预览必须和桌面 render 一样读当前实例尺寸；尺寸列表只是可调整范围，
+            // 取第一个会把「放大后的实例」预览成最小尺寸。
+            val size = TodayWidgetSizes.current(
                 manager.getAppWidgetOptions(id), spec.defaultWidthDp, spec.defaultHeightDp,
             )
-            val size = sizes.firstOrNull() ?: continue
             return PreviewSize(
                 widthDp = Math.round(size.width).coerceAtLeast(1),
                 heightDp = Math.round(size.height).coerceAtLeast(1),
@@ -922,6 +1434,9 @@ internal object TodayWidgetPreview {
             )
         }
         return when (sizeClass) {
+            WidgetSizeClass.BAR -> PreviewSize(
+                REFERENCE_BAR_WIDTH, REFERENCE_BAR_HEIGHT, "reference",
+            )
             WidgetSizeClass.SMALL -> PreviewSize(REFERENCE_SMALL, REFERENCE_SMALL, "reference")
             WidgetSizeClass.MEDIUM -> PreviewSize(
                 REFERENCE_MEDIUM_WIDTH, REFERENCE_MEDIUM_HEIGHT, "reference",
@@ -944,6 +1459,7 @@ internal object TodayWidgetPreview {
                 locationText = context.getString(R.string.today_widget_sample_location),
                 statusText = context.getString(R.string.today_widget_phase_running),
                 flexibleTime = false, currentSlot = true, progressText = progress,
+                statusTone = WidgetItem.STATUS_TONE_ACTIVE,
             ),
             WidgetItem(
                 id = "sample-2", title = title(1), startText = "10:00", endText = "11:40",
@@ -969,6 +1485,32 @@ internal object TodayWidgetPreview {
                 id = "sample-6", title = title(5), startText = null, endText = null,
                 statusText = context.getString(R.string.today_widget_phase_not_started),
                 flexibleTime = true, currentSlot = false, progressText = null,
+            ),
+        )
+    }
+
+    private fun sampleTomorrowItems(context: Context): List<WidgetItem> {
+        val titles = context.resources.getStringArray(R.array.today_widget_sample_titles)
+        fun title(index: Int): String =
+            titles.getOrNull(index) ?: context.getString(R.string.today_widget_untitled)
+        return listOf(
+            WidgetItem(
+                id = "tomorrow-1", title = title(2), startText = "08:30", endText = "10:10",
+                statusText = context.getString(R.string.today_widget_phase_not_started),
+                flexibleTime = false, currentSlot = false, progressText = null,
+                statusTone = WidgetItem.STATUS_TONE_NEUTRAL,
+            ),
+            WidgetItem(
+                id = "tomorrow-2", title = title(3), startText = "14:00", endText = "15:40",
+                statusText = context.getString(R.string.today_widget_phase_not_started),
+                flexibleTime = false, currentSlot = false, progressText = null,
+                statusTone = WidgetItem.STATUS_TONE_NEUTRAL,
+            ),
+            WidgetItem(
+                id = "tomorrow-3", title = title(4), startText = null, endText = null,
+                statusText = context.getString(R.string.today_widget_phase_not_started),
+                flexibleTime = true, currentSlot = false, progressText = null,
+                statusTone = WidgetItem.STATUS_TONE_NEUTRAL,
             ),
         )
     }

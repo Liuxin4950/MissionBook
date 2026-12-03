@@ -22,6 +22,7 @@ import 'motion_style_sheet.dart';
 import 'motion_preferences_sheet.dart';
 import 'theme_preferences_sheet.dart';
 import 'today_widget_appearance_sheet.dart';
+import 'usage_widget_appearance_sheet.dart';
 import 'about_page.dart';
 import '../onboarding/onboarding_page.dart';
 import '../onboarding/android_permission_setup_sheet.dart';
@@ -68,8 +69,6 @@ class _SettingsPageState extends State<SettingsPage>
   AvailableRelease? _availableRelease;
   bool _savingScheduleSettings = false;
   String? _scheduleSettingsError;
-  bool _showTodayWidgetEditor = false;
-  final _todayWidgetEditorKey = GlobalKey<TodayWidgetAppearanceEditorState>();
 
   @override
   void initState() {
@@ -87,12 +86,7 @@ class _SettingsPageState extends State<SettingsPage>
     )?.registerTopGuard(_mayLeaveSettings, route: ModalRoute.of(context));
   }
 
-  Future<bool> _mayLeaveSettings() async {
-    if (!_showTodayWidgetEditor) return true;
-    final editor = _todayWidgetEditorKey.currentState;
-    if (editor == null) return true;
-    return editor.confirmLeave();
-  }
+  Future<bool> _mayLeaveSettings() async => true;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -343,42 +337,42 @@ class _SettingsPageState extends State<SettingsPage>
           AppSettingsRow(
             key: const Key('settings-today-widget-entry'),
             icon: Icons.widgets_outlined,
-            title: '桌面小组件',
-            subtitle: '样式、字号、间距与显示内容',
+            title: '今日任务小组件',
+            subtitle: '固定预览 + 独立设置页，支持 2×1 / 2×2 / 4×2 / 4×4',
             trailing: Icon(
-              _showTodayWidgetEditor ? Icons.expand_less : Icons.expand_more,
+              Icons.chevron_right_rounded,
               size: AppMetrics.iconMd,
               color: context.appColors.textSecondary,
             ),
-            onTap: _toggleTodayWidgetEditor,
+            onTap: _openTodayWidgetSettings,
           ),
-          if (_showTodayWidgetEditor) ...[
-            _rowDivider,
-            TodayWidgetAppearanceEditor(
-              key: _todayWidgetEditorKey,
-              onClose: () {
-                if (mounted) setState(() => _showTodayWidgetEditor = false);
-              },
+          _rowDivider,
+          AppSettingsRow(
+            key: const Key('settings-usage-widget-entry'),
+            icon: Icons.insights_outlined,
+            title: '使用统计小组件',
+            subtitle: '总时长、Top 应用、小时分布与刷新频率',
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              size: AppMetrics.iconMd,
+              color: context.appColors.textSecondary,
             ),
-          ],
+            onTap: _openUsageWidgetSettings,
+          ),
         ],
       ],
     ),
   );
 
-  /// 收起编辑器与系统/顶栏返回都先经过编辑器的未保存草稿确认。
-  Future<void> _toggleTodayWidgetEditor() async {
-    if (!_showTodayWidgetEditor) {
-      setState(() => _showTodayWidgetEditor = true);
-      return;
-    }
-    final editor = _todayWidgetEditorKey.currentState;
-    if (editor != null) {
-      await editor.requestClose();
-    } else if (mounted) {
-      setState(() => _showTodayWidgetEditor = false);
-    }
-  }
+  Future<void> _openTodayWidgetSettings() =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(builder: (_) => const TodayWidgetSettingsPage()),
+      );
+
+  Future<void> _openUsageWidgetSettings() =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(builder: (_) => const UsageWidgetSettingsPage()),
+      );
 
   /// 外观排在动效之前：它决定整页配色，动效只影响切换过程。
   List<Widget> _themeRows(ThemeSettingsScope scope) {

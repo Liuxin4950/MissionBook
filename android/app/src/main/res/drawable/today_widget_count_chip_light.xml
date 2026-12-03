@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 题头计数：柑橘强调面 + 深色文字，与 App 的 accent/onAccent 角色一致。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#D9F28B" />
+    <corners android:radius="6dp" />
+</shape>

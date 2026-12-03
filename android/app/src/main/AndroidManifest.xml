@@ -79,6 +79,14 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".TodayWidgetRefreshJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".UsageWidgetRefreshJobService" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".TodayWidgetBar" android:label="@string/today_widget_picker_bar" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget_bar_info" />
+        </receiver>
         <receiver android:name=".TodayWidgetSmall" android:label="@string/today_widget_picker_small" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -96,6 +104,30 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget_large_info" />
+        </receiver>
+        <receiver android:name=".UsageWidgetBar" android:label="@string/usage_widget_picker_bar" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_bar_info" />
+        </receiver>
+        <receiver android:name=".UsageWidgetSmall" android:label="@string/usage_widget_picker_small" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_small_info" />
+        </receiver>
+        <receiver android:name=".UsageWidgetMedium" android:label="@string/usage_widget_picker_medium" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_medium_info" />
+        </receiver>
+        <receiver android:name=".UsageWidgetLarge" android:label="@string/usage_widget_picker_large" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_large_info" />
         </receiver>
         <receiver android:name=".TodayWidgetDateReceiver" android:exported="false">
             <intent-filter>

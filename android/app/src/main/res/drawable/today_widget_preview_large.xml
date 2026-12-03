@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  选择器大号预览（4×4）：暖白纸页 + 五行日程 + 尾部计数，行与行之间只有轻分隔。
+  选择器大号预览（4×4，纸页默认样式）：四行任务 + 尾部计数，行间轻分隔。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="220dp"
@@ -16,42 +16,29 @@
 
     <!-- 题头 -->
     <path android:fillColor="@color/today_widget_primary" android:pathData="M13,14H60V20H13Z" />
+    <path android:fillColor="@color/today_widget_accent_surface" android:pathData="M150,13H166V21H150Z" />
+    <path android:fillColor="@color/today_widget_on_accent" android:pathData="M154,15H162V19H154Z" />
     <path android:fillColor="@color/today_widget_secondary" android:pathData="M180,15H207V19H180Z" />
 
-    <!-- 第一行（当前时段：书脊更醒目） -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,35H50V40H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,30H61V50H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,33H150V39H66Z" />
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M190,35H207V40H190Z" />
+    <!-- 第一行（进行中：阶段用品牌绿） -->
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,32H150V38H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,43H86V47H13Z" />
+    <path android:fillColor="@color/today_widget_accent" android:pathData="M92,43H122V47H92Z" />
     <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,56H207V57H13Z" />
 
     <!-- 第二行 -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,68H50V73H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,63H61V83H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,66H136V72H66Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M190,68H207V73H190Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,94H207V95H13Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,66H136V72H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,77H86V81H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,90H207V91H13Z" />
 
     <!-- 第三行 -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,106H50V111H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,101H61V121H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,104H150V110H66Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M190,106H207V111H190Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,132H207V133H13Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,100H150V106H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,111H86V115H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,124H207V125H13Z" />
 
     <!-- 第四行 -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,144H50V149H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,139H61V159H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,142H136V148H66Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M190,144H207V149H190Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,170H207V171H13Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,134H136V140H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,145H86V149H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,158H207V159H13Z" />
 
-    <!-- 第五行 -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,182H50V187H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,177H61V197H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,180H150V186H66Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M190,182H207V187H190Z" />
-
-    <!-- 尾部 -->
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M160,203H207V207H160Z" />
 </vector>

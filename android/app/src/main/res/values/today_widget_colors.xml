@@ -3,11 +3,14 @@
 <resources>
     <color name="today_widget_surface">#F7F8F5</color>
     <color name="today_widget_content">#FFFFFF</color>
-    <color name="today_widget_row_fill">#EEF2EC</color>
+    <color name="today_widget_row_fill">#F0F2EE</color>
     <color name="today_widget_spine">#244D3D</color>
     <color name="today_widget_primary">#282E2A</color>
     <color name="today_widget_secondary">#626A64</color>
+    <!-- accent 是普通表面上的文字强调色（森林绿）；强调面/其上文字单列。 -->
     <color name="today_widget_accent">#244D3D</color>
+    <color name="today_widget_accent_surface">#D9F28B</color>
+    <color name="today_widget_on_accent">#282E2A</color>
     <color name="today_widget_warn">#805D28</color>
     <color name="today_widget_hairline">#E0E5DD</color>
 </resources>

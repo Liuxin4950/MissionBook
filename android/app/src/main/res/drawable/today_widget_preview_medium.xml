@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  选择器中号预览（4×2）：纸页清单 + 两行日程，时间在左、任务名居中、阶段在右。
+  选择器中号预览（4×2，纸页默认样式）：两行任务，标题在上、时间与阶段在下，
+  行间只有轻分隔，不铺书脊或卡片底。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="220dp"
@@ -14,22 +15,16 @@
         android:strokeColor="@color/today_widget_hairline"
         android:strokeWidth="1" />
 
-    <!-- 题头：今日任务 + 头部计数 + 日期 -->
+    <!-- 题头：今日任务 + 日期 -->
     <path android:fillColor="@color/today_widget_primary" android:pathData="M13,14H60V20H13Z" />
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M158,15H168V19H158Z" />
     <path android:fillColor="@color/today_widget_secondary" android:pathData="M180,15H207V19H180Z" />
 
     <!-- 第一行 -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,35H50V40H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,30H61V50H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,33H150V39H66Z" />
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M190,35H207V40H190Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,56H207V57H13Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,33H150V39H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,44H108V48H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,57H207V58H13Z" />
 
-    <!-- 第二行 -->
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,66H50V71H13Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M58,61H61V81H58Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M66,64H136V70H66Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M190,66H207V71H190Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,88H207V89H13Z" />
+    <!-- 4×2 默认只放得下一行，尾部显示「另有 N 项」 -->
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,70H207V71H13Z" />
+    <path android:fillColor="@color/today_widget_accent" android:pathData="M160,81H207V85H160Z" />
 </vector>

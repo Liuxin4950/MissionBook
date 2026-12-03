@@ -25,6 +25,7 @@ import 'presentation/goals/list/goals_page.dart';
 import 'application/backup/backup_service.dart';
 import 'application/settings/app_device.dart';
 import 'application/usage/app_usage_service.dart';
+import 'presentation/me/app_usage_page.dart';
 import 'application/cloud/mission_sync_service.dart';
 import 'application/cloud/release_check.dart';
 import 'presentation/me/me_page.dart';
@@ -185,6 +186,19 @@ class _AppShellState extends State<AppShell> {
         'consumeWidgetOpen',
       );
       if (!mounted || entry == null) return;
+      if (entry['route'] == 'usage') {
+        final usage = widget.usage;
+        if (usage != null) {
+          await _detailPane.openFromWorkspace<void>(
+            DetailPaneEntry(
+              '屏幕使用',
+              (_) => AppUsagePage(service: usage, clock: widget.clock),
+            ),
+            openInPane: _openSubpagesInPane,
+          );
+        }
+        return;
+      }
       final id = entry['missionId'];
       if (id != null) {
         await _openExternalMission(id);
@@ -770,7 +784,9 @@ class _AppShellState extends State<AppShell> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: context.appColors.card,
-            border: Border(right: BorderSide(color: context.appColors.hairline)),
+            border: Border(
+              right: BorderSide(color: context.appColors.hairline),
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -998,7 +1014,9 @@ class _AppShellState extends State<AppShell> {
     double labelSlotWidth = 0,
   }) {
     final selected = index == _selectedIndex;
-    final foreground = selected ? context.appColors.primary : context.appColors.textSecondary;
+    final foreground = selected
+        ? context.appColors.primary
+        : context.appColors.textSecondary;
 
     // 触屏和读屏都调用同一个入口，使用当前导航项的 index 切换页面。
     void selectPage() {

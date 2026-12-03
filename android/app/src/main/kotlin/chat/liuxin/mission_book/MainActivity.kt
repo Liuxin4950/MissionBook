@@ -47,6 +47,7 @@ class MainActivity : FlutterActivity() {
     private var assistantOverlayChannel: MethodChannel? = null
     private var pendingWidgetOpen = false
     private var pendingWidgetMission: String? = null
+    private var pendingUsageOpen = false
     private var deviceChannel: MethodChannel? = null
     private var fileSelectorChannel: MethodChannel? = null
     // ContentProvider 读取、能力查询和文件写入交给后台线程，避免阻塞 Flutter 界面。
@@ -96,9 +97,14 @@ class MainActivity : FlutterActivity() {
                         result.success(id)
                     }
                     "consumeWidgetOpen" -> {
-                        val entry = if (pendingWidgetOpen) mapOf("missionId" to pendingWidgetMission) else null
+                        val entry = when {
+                            !pendingWidgetOpen -> null
+                            pendingUsageOpen -> mapOf("route" to "usage")
+                            else -> mapOf("missionId" to pendingWidgetMission)
+                        }
                         pendingWidgetOpen = false
                         pendingWidgetMission = null
+                        pendingUsageOpen = false
                         if (entry != null) intent?.removeExtra(TodayWidgetProvider.MISSION_ID)
                         result.success(entry)
                     }
@@ -291,6 +297,8 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         runCatching { TodayWidgetProvider.updateAll(applicationContext) }
+        runCatching { UsageWidgetProvider.updateAll(applicationContext) }
+        runCatching { UsageWidgetRefreshJob.request(applicationContext) }
         runCatching { AssistantUsageMonitorService.resumeIfAuthorized(this) }
         if (pendingAssistantOpen) assistantOverlayChannel?.invokeMethod("pendingOpen", null)
         if (pendingMission != null) assistantOverlayChannel?.invokeMethod("pendingMission", null)
@@ -324,9 +332,19 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun captureWidgetEntry(intent: Intent?) {
-        if (intent?.action != TodayWidgetProvider.OPEN_ACTION) return
+        val action = intent?.action
+        if (action != TodayWidgetProvider.OPEN_ACTION &&
+            action != UsageWidgetProvider.OPEN_ACTION
+        ) {
+            return
+        }
         pendingWidgetOpen = true
-        pendingWidgetMission = intent.getStringExtra(TodayWidgetProvider.MISSION_ID)
+        pendingUsageOpen = action == UsageWidgetProvider.OPEN_ACTION
+        pendingWidgetMission = if (pendingUsageOpen) {
+            null
+        } else {
+            intent.getStringExtra(TodayWidgetProvider.MISSION_ID)
+        }
         intent.action = null
     }
 

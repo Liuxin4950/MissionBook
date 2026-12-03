@@ -52,6 +52,7 @@ enum TodayWidgetTimeMode implements TodayWidgetWireValue {
 
 /// 设置页预览的尺寸类别；只影响预览，不改变设备上的偏好。
 enum TodayWidgetSizeClass implements TodayWidgetWireValue {
+  bar('bar'),
   small('small'),
   medium('medium'),
   large('large');
@@ -125,7 +126,8 @@ enum TodayWidgetPreviewOverflow implements TodayWidgetWireValue {
 /// 预览的最终行版式：`wide` 为时间—任务—状态三槽，`stacked` 为上下布局。
 enum TodayWidgetPreviewRowLayout implements TodayWidgetWireValue {
   wide('wide'),
-  stacked('stacked');
+  stacked('stacked'),
+  bar('bar');
 
   const TodayWidgetPreviewRowLayout(this.wire);
 
@@ -163,7 +165,7 @@ abstract final class TodayWidgetAppearanceLimits {
   static const rowGapDpMax = 8;
   static const radiusOptions = <int>[8, 12, 16];
   static const rowLimitMin = 1;
-  static const rowLimitMax = 5;
+  static const rowLimitMax = 20;
 
   /// 字号步长与间距步长；设置页的 Slider 和 − / + 都使用整数步进。
   static const stepSp = 1;
@@ -212,7 +214,7 @@ class TodayWidgetAppearance {
     showStatus: true,
     showDate: true,
     showMore: true,
-    rowLimit: 5,
+    rowLimit: 10,
   );
 
   final int version;
@@ -531,7 +533,7 @@ extension TodayWidgetPresetDetails on TodayWidgetPreset {
           showStatus: true,
           showDate: true,
           showMore: true,
-          rowLimit: 3,
+          rowLimit: 6,
         ),
         TodayWidgetPreset.timeline => current.copyWith(
           style: TodayWidgetStyle.timeline,
@@ -549,7 +551,7 @@ extension TodayWidgetPresetDetails on TodayWidgetPreset {
           showStatus: true,
           showDate: true,
           showMore: true,
-          rowLimit: 4,
+          rowLimit: 8,
         ),
         TodayWidgetPreset.compact => current.copyWith(
           style: TodayWidgetStyle.minimal,
@@ -567,7 +569,7 @@ extension TodayWidgetPresetDetails on TodayWidgetPreset {
           showStatus: true,
           showDate: false,
           showMore: true,
-          rowLimit: 5,
+          rowLimit: 12,
         ),
         TodayWidgetPreset.darkForest => current.copyWith(
           style: TodayWidgetStyle.indexCard,
@@ -585,7 +587,7 @@ extension TodayWidgetPresetDetails on TodayWidgetPreset {
           showStatus: true,
           showDate: true,
           showMore: true,
-          rowLimit: 3,
+          rowLimit: 6,
         ),
       };
 }

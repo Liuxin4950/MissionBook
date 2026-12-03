@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  选择器小号预览（2×2）：暖白纸页、森林绿书脊、字号收紧。
+  选择器小号预览（2×2，纸页默认样式）：暖白纸页 + 两条任务信息，无书脊。
   用色块表示 12sp 标题 / 11sp 辅助信息，不是运行时截图。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -9,7 +9,6 @@
     android:viewportWidth="109"
     android:viewportHeight="109">
 
-    <!-- 卡片：圆角 16dp + 细线 -->
     <path
         android:fillColor="@color/today_widget_content"
         android:pathData="M17,1H92A16,16 0,0 1,108,17V92A16,16 0,0 1,92,108H17A16,16 0,0 1,1,92V17A16,16 0,0 1,17,1Z"
@@ -20,11 +19,8 @@
     <path android:fillColor="@color/today_widget_primary" android:pathData="M13,14H34V20H13Z" />
     <path android:fillColor="@color/today_widget_secondary" android:pathData="M80,15H96V19H80Z" />
 
-    <!-- 焦点行：左侧 3dp 书脊，任务名两行，辅助信息一行 -->
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,32H16V64H13Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M22,34H84V40H22ZM22,45H62V51H22Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M22,56H55V60H22Z" />
+    <!-- 焦点行：任务名两行 + 时间/阶段一行 -->
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,34H96V40H13ZM13,45H72V51H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,56H65V60H13Z" />
 
-    <!-- 尾部（另有 N 项）用品牌绿提示可点 -->
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M60,87H92V91H60Z" />
 </vector>

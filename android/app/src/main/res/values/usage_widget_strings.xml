@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 使用统计小组件文案；中文界面统一走资源，不把文案写在 Kotlin 里。 -->
+<resources>
+    <string name="usage_widget_title">屏幕使用</string>
+    <string name="usage_widget_picker_bar">使用统计 · 2×1</string>
+    <string name="usage_widget_picker_small">使用统计 · 2×2</string>
+    <string name="usage_widget_picker_medium">使用统计 · 4×2</string>
+    <string name="usage_widget_picker_large">使用统计 · 4×4</string>
+    <string name="usage_widget_description_bar">2×1 摘要条：今日总时长与最常用应用。</string>
+    <string name="usage_widget_description_small">2×2 固定小卡：今日总时长与最常用应用。</string>
+    <string name="usage_widget_description_medium">4×2 横向卡：总时长、亮屏与 Top 应用，可调整宽度。</string>
+    <string name="usage_widget_description_large">4×4 大卡：左总时长与 24 小时分布，右 Top 应用；可连续缩放。</string>
+    <string name="usage_widget_permission">开启使用情况访问权限</string>
+    <string name="usage_widget_permission_hint">点按授权后查看今日屏幕使用</string>
+    <string name="usage_widget_disabled">应用感知未开启</string>
+    <string name="usage_widget_disabled_hint">点按前往开启</string>
+    <string name="usage_widget_waiting">等待刷新</string>
+    <string name="usage_widget_waiting_hint">点按查看使用详情</string>
+    <string name="usage_widget_empty">今天还没有使用记录</string>
+    <string name="usage_widget_empty_hint">点按查看使用详情</string>
+    <string name="usage_widget_screen_on">亮屏 %1$s</string>
+    <string name="usage_widget_footer">点按查看详情 ›</string>
+    <string name="usage_widget_top_apps">Top 应用</string>
+
+    <!-- 设置内预览与 API 31+ previewLayout 的固定示例；Flutter 必须标注「示例数据」。 -->
+    <string-array name="usage_widget_sample_apps">
+        <item>微信</item>
+        <item>浏览器</item>
+        <item>小红书</item>
+        <item>哔哩哔哩</item>
+        <item>备忘录</item>
+    </string-array>
+    <string name="usage_widget_preview_total">4 小时 32 分钟</string>
+    <string name="usage_widget_preview_screen_on">亮屏 6 小时 12 分钟</string>
+    <string name="usage_widget_preview_app_1">微信</string>
+    <string name="usage_widget_preview_app_2">浏览器</string>
+    <string name="usage_widget_preview_app_3">小红书</string>
+    <string name="usage_widget_preview_app_4">哔哩哔哩</string>
+    <string name="usage_widget_preview_app_5">备忘录</string>
+    <string name="usage_widget_preview_duration_1">45 分钟</string>
+    <string name="usage_widget_preview_duration_2">29 分钟</string>
+    <string name="usage_widget_preview_duration_3">21 分钟</string>
+    <string name="usage_widget_preview_duration_4">15 分钟</string>
+    <string name="usage_widget_preview_duration_5">10 分钟</string>
+    <string name="usage_widget_preview_share_1">35%</string>
+    <string name="usage_widget_preview_share_2">23%</string>
+    <string name="usage_widget_preview_share_3">17%</string>
+    <string name="usage_widget_preview_share_4">12%</string>
+    <string name="usage_widget_preview_share_5">8%</string>
+</resources>

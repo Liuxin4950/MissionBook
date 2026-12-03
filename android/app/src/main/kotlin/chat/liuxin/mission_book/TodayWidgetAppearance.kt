@@ -111,7 +111,7 @@ internal data class TodayWidgetAppearance(
         val ROW_PADDING_RANGE = 3..9
         val ROW_GAP_RANGE = 0..8
         val RADIUS_OPTIONS = linkedSetOf(8, 12, 16)
-        val ROW_LIMIT_RANGE = 1..5
+        val ROW_LIMIT_RANGE = 1..20
 
         const val DEFAULT_HEADER_SP = 12
         const val DEFAULT_TASK_SP = 12
@@ -121,7 +121,7 @@ internal data class TodayWidgetAppearance(
         const val DEFAULT_ROW_PADDING_DP = 4
         const val DEFAULT_ROW_GAP_DP = 4
         const val DEFAULT_RADIUS_DP = 16
-        const val DEFAULT_ROW_LIMIT = 5
+        const val DEFAULT_ROW_LIMIT = 10
 
         /** 只读默认值；与 [TodayWidgetAppearance] 全默认构造等价。 */
         val defaults: TodayWidgetAppearance get() = TodayWidgetAppearance()

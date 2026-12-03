@@ -44,17 +44,36 @@
                 android:textColor="@color/today_widget_primary"
                 android:textSize="12sp" />
 
-            <TextView
-                android:id="@+id/today_widget_count"
+            <FrameLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/today_widget_accent"
-                android:textSize="11sp"
-                android:visibility="gone" />
+                android:layout_marginStart="6dp">
+
+                <!-- 柑橘强调面只在这里使用，文字固定 onAccent，保证深浅主题都可读。 -->
+                <ImageView
+                    android:id="@+id/today_widget_count_surface"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/today_widget_count_chip_light"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/today_widget_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/today_widget_on_accent"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/today_widget_date"
@@ -72,6 +91,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/today_widget_tomorrow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:minHeight="18dp"
+            android:textColor="@color/today_widget_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/today_widget_empty"

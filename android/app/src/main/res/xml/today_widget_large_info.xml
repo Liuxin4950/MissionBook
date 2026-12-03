@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  4×4 大卡：默认 4 格宽、4 格高；最小可缩到 2×2，因此同一个 receiver 可覆盖
+  2×2 / 2×4 / 4×2 / 4×4 等连续组合，不需要为每个组合再注册一个 provider。
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/today_widget_description"
+    android:description="@string/today_widget_description_large"
     android:initialLayout="@layout/today_widget"
     android:minWidth="220dp"
     android:minHeight="220dp"
-    android:minResizeWidth="220dp"
-    android:minResizeHeight="220dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="109dp"
     android:previewImage="@drawable/today_widget_preview_large"
+    android:previewLayout="@layout/today_widget_preview_layout_large"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="4"

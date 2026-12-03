@@ -1,22 +1,26 @@
 # Android 桌面任务小组件
 
-> Android Launcher 只展示由 MissionBook 真实排期事实派生的只读快照，不在原生层复制任务状态机。2026-11-23 起外观升级为设备级 v2 配置，桌面渲染与设置内预览共用同一份原生布局计划。
+> Android Launcher 只展示由 MissionBook 真实排期事实派生的只读快照，不在原生层复制任务状态机。2026-11-23 起外观升级为设备级 v2 配置，桌面渲染与设置内预览共用同一份原生布局计划；2026-12-03 起另有独立的「使用统计」组件，见[使用统计小组件契约 v1](../../../设计/使用统计小组件契约v1.md)。
 
 ## 尺寸与视觉
 
 | 入口 | 参考尺寸 | 内容 |
 | --- | --- | --- |
-| 小 | 109×109dp | 日期、一个焦点任务（进行中/待确认优先） |
-| 中 | 220×109dp | 日期、按容量与 `rowLimit` 显示任务，宽槽用时间—任务—状态三槽 |
-| 大 | 220×220dp | 同上，行数更多；放不下时尾部「另有 N 项」或题头 `+N` |
+| 条 | 2×1（110×40dp，固定） | 日期 / 下一任务 / 剩余数，一行完成 |
+| 小 | 2×2（109×109dp，固定） | 平板高度足够时按列表显示 2–3 行；实际 ≤160dp 时一条焦点任务、标题两行 |
+| 中 | 4×2（220×109dp，最小 2×2） | 宽行时间—标题+地点—状态，行高按剩余空间摊开，尾部「明日 · N 项」或「另有 N 项」 |
+| 大 | 4×4（220×220dp，最小 2×2） | 平板级尺寸两栏：左今日任务、右明日预览 + 今日完成统计；窄尺寸降为单栏；可缩成 2×4 / 4×2 |
 
-- 暖白纸页与森林绿：外底 `#F7F8F5`、正文面 `#FFFFFF`、浅绿 `#EEF2EC`、森林绿 `#244D3D`、主/次文字 `#282E2A/#626A64`、细线 `#E0E5DD`；组件深色独立为 `#1B251F/#202C24/#26382E/#EEF2EC/#B8C9BE/#A7C9B3/#E7C48B`，不引入 App 全局暗色主题。
+- 实际尺寸来自实例的 `OPTION_APPWIDGET_MIN_WIDTH/HEIGHT`（缺失时用 MAX，最后用 provider 声明尺寸），`OPTION_APPWIDGET_SIZES` 只作为可调整范围兜底；不再把尺寸列表第一项当作当前尺寸。
+- 信息密度：快照每日最多 20 条并带 `completed` 计数；内容全部展示且有余量时先补「明日 · N 项」，再把行高摊开到 72dp（两栏右栏 120dp）；有隐藏任务时保持紧凑行。
+
+- 色板与 App 同源：浅色外底 `#F7F8F5`、正文面 `#FFFFFF`、行底 `#F0F2EE`、森林绿 `#244D3D`、主/次文字 `#282E2A/#626A64`、细线 `#E0E5DD`；深色外底 `#121513`、正文面 `#1B211D`、行底 `#252B26`、主/次文字 `#E7EBE6/#A2AAA3`、品牌绿 `#A8CFB8`、细线 `#333A34`。柑橘强调面 `#D9F28B` 只用于题头 `+N` chip，文字固定 `onAccent`（浅色 `#282E2A` / 深色 `#12231A`）。阶段语义色：进行中用文字强调色、暂停/待确认/待补材料用 `warn`、已结束/已取消用次文字色。
 - 四种样式：**纸页清单**（默认，开放任务行 + 两侧缩进的细分隔线）、**课程卡片**（接近纸白的浅底 + 左侧 3dp 书脊 + 行角 8dp）、**极简**（无行底色条，仅文字与缩进分隔）和 **任务时间轴**（细轨、圆节点、当前时段强调面）。设置页预览图由同一份 `RemoteViews` 生成，避免 Flutter 与桌面各自绘制造成样式漂移。分隔线不贯穿卡片边缘；行底色收至弱对比，避免多块实色造成视觉割裂。平板橱窗门闲置时为低对比发丝线，悬停/聚焦/拖动才加强品牌色，折叠把手改为窄圆角矩形以降低突兀感。样式不重置用户已调数值与信息开关。
 - 详细规范、字段取值域与通道回执见[小组件外观契约 v2](../../../设计/小组件外观契约v2.md)。
 
 ## 外观配置
 
-设置入口在「我的 → 设置 → 界面 → 桌面小组件」，原位展开编辑器，没有必经新路由：预览（小/中/大 + 浅深示例）→ 样式与颜色 → 字号（`headerSp` 11–17 / `taskSp` 11–20 / `metaSp` 10–16）→ 间距（外边距、行内、行间隔）→ 显示内容（详细信息、时间模式、阶段、日期、更多、行数上限）→ 恢复默认/保存。
+设置入口在「我的 → 设置 → 界面 → 今日任务小组件」，推入独立编辑页：宽屏左预览固定（尺寸 2×1/2×2/4×2/4×4 + 明暗/预设快捷项）、右表单独立滚动；窄屏预览置顶可折叠。顶部返回/恢复默认/保存固定。行间隔在 API 31+ 用真实外边距、旧版本并入行内上留白；预览尺寸取该档已有实例的当前尺寸，没有实例才用参考值。
 
 - 一份配置作用于这台设备上的所有实例，按实例真实尺寸适配；不逐实例配置、不做主题下载、任意透明背景或新后台服务。
 - 数值与开关只改草稿并刷新预览（`previewAppearance`，合并刷新 + latest-wins），**保存**才写一次偏好；无改动禁用保存，保存成功就地反馈，`partialFailure`/`failed` 显示「已保存，桌面暂未更新」并提供只用缓存重绘。
@@ -33,9 +37,9 @@
     → TodayWidgetPreviewPayload（设置内预览的同一份回执）
 ```
 
-- 容量从实际高宽扣外侧留白、按字体度量的题头（下限 24dp）与尾部（下限 20dp）、行高与行间隔；逐个尝试 `n` 取最多可显示行。行触控下限 32dp，只有不减少行数且不隐藏尾部时才补到 48dp。
-- 尾部「另有 N 项」按总数计算；尾部会挤掉一行而题头装得下时改用题头 `+N`；`n=0` 只保留可点的题头入口。小号最多一行，中/大取 `min(rowLimit, 容量, 快照条数)`。
-- 宽槽（可用宽 ≥220dp 且按字体度量能给标题约 160dp）用时间—任务—状态三槽，否则标题 + 辅助行的上下布局；`timeMode=range` 放不下先降级为开始时间，再不足优先保留阶段；`showDetails=false` 只留任务名；自选任务不填假时间；不按墙钟重算阶段。
+- 容量从实际高宽扣外侧留白、按字体度量的题头（下限 24dp，含 `+N` chip 的 4dp 上下内边距）与尾部（下限 20dp）、行高与行间隔；逐个尝试 `n` 取最多可显示行。行触控下限 32dp，只有不减少行数且不隐藏尾部时才补到 48dp。
+- 尾部「另有 N 项」按总数计算；尾部会挤掉一行而题头装得下时改用题头 `+N`（chip 宽度含 12dp 内边距）；`n=0` 只保留可点的题头入口。小号或宽高均 ≤160dp 的实例最多一行，中/大取 `min(rowLimit, 容量, 快照条数)`。
+- 宽槽（可用宽 ≥220dp 且按字体度量能给标题约 160dp）用时间—任务—状态三槽，否则标题 + 时间/阶段分离的辅助行；`timeMode=range` 放不下先降级为开始时间，再不足优先保留阶段；`showDetails=false` 只留任务名；自选任务不填假时间；不按墙钟重算阶段。分隔线只画在行与行之间，最后一行不再多一条底线。
 - 「没有当日快照」（等待同步）与「有快照且零项」（今日暂无任务）是不同空态；空间不够不冒充空日。
 
 ## 数据流
@@ -62,7 +66,7 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 
 ## 刷新与失败
 
-- 前台任务提交通过 `MissionService.changes` 合并刷新；恢复前台也刷新一次；组件尺寸变化（API 31+ `OPTION_APPWIDGET_SIZES`，过滤非法值、去重、最多 16 个）与既有尺寸回调都会按新尺寸重新规划。
+- 前台任务提交通过 `MissionService.changes` 合并刷新；恢复前台也刷新一次；组件尺寸变化回调按新尺寸重新规划。
 - 首次添加某尺寸、缺少今日或明日快照时，由 `JobScheduler` 安排有限时的无界面读取；小组件失败不回滚已提交的任务事务。
 - 原生缓存写入受 128 KiB 限制并使用 `AtomicFile`；读取失败显示「等待同步，点按打开」，不把旧日期冒充今天。
 - 上海次日零点使用不精确 `AlarmManager`，并响应开机、应用更新、时间/时区变化；不承诺毫秒级刷新。
@@ -78,15 +82,18 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 | [today_widget_preview.dart](../../../../lib/presentation/me/today_widget_preview.dart) | 展示原生同 renderer 生成的小/中/大预览图与来源信息 |
 | [TodayWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetProvider.kt) | 三种 `AppWidgetProvider`、RemoteViews 渲染、尺寸解析、原子缓存、日期轮换、通道处理 |
 | [TodayWidgetAppearance.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetAppearance.kt) | v2 外观模型、校验、AtomicFile 持久化、v1 迁移与恢复 |
-| [TodayWidgetLayoutPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetLayoutPlanner.kt) | 纯布局规划器与预览回执组装 |
+| [TodayWidgetLayoutPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetLayoutPlanner.kt) | 纯布局规划器与预览回执组装（含紧凑尺寸与语义色角色） |
 | [MainActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/MainActivity.kt) | 小组件点按意图交给 Flutter 今天页/任务详情 |
 | [today_widget.xml](../../../../android/app/src/main/res/layout/today_widget.xml) | 共享卡片容器（题头/行容器/尾部/空态） |
-| [today_widget_row.xml](../../../../android/app/src/main/res/layout/today_widget_row.xml) | 小号纵向任务行 |
+| [today_widget_row.xml](../../../../android/app/src/main/res/layout/today_widget_row.xml) | 上下布局任务行（标题/地点/时间+阶段） |
 | [today_widget_row_compact.xml](../../../../android/app/src/main/res/layout/today_widget_row_compact.xml) | 中号、大号三槽任务行 |
+| [usage_widget_bridge.dart](../../../../lib/data/notifications/usage_widget_bridge.dart) | 使用统计组件的通道与快照发布 |
+| [UsageWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetProvider.kt) | 使用统计三档 provider、缓存、预览与 JobScheduler 刷新 |
+| [UsageWidgetPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetPlanner.kt) | 使用统计纯排版规划器 |
 
 ## 自动化与验收边界
 
-- JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（规划器 27 项 + 外观 19 项，覆盖容量、条数夹取、字段开关、时间降级、字号 1.0/1.3/2.0、三槽与上下切换、迁移与非法拒绝）。
+- JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（规划器 36 项 + 外观 19 项，覆盖 2×1 摘要、容量与行高摊开、明日补位、两栏组合、宽行地点、语义色、迁移与非法拒绝）。
 - Flutter：`flutter test test/presentation/today_widget_appearance_test.dart test/data/today_widget_bridge_test.dart`（模型/回执/预览/守卫/非 Android 入口）。
 - 未验收：真实 Launcher 的选择器预览、三种尺寸与缩放的视觉、深色/大字、冷启动点按、日期跨夜、组件移除与重加、HyperOS 平板上的实际表现。APK 构建成功不能替代这些验证；Flutter 的通道替身也不代表真实桌面已绘制。
 

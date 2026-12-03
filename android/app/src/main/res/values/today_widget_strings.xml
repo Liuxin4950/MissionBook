@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="today_widget_picker_small">今日任务 · 小</string>
-    <string name="today_widget_picker_medium">今日任务 · 中</string>
-    <string name="today_widget_picker_large">今日任务 · 大</string>
+    <string name="today_widget_picker_bar">今日任务 · 2×1</string>
+    <string name="today_widget_picker_small">今日任务 · 2×2</string>
+    <string name="today_widget_picker_medium">今日任务 · 4×2</string>
+    <string name="today_widget_picker_large">今日任务 · 4×4</string>
     <string name="today_widget_description">在桌面查看 Mission Book 的当天任务。</string>
+    <string name="today_widget_description_bar">2×1 摘要条：日期、下一任务与剩余数。</string>
+    <string name="today_widget_description_small">2×2 固定小卡：显示当前或最近一条任务。</string>
+    <string name="today_widget_description_medium">4×2 横向卡：显示今日任务清单，可横向或纵向调整。</string>
+    <string name="today_widget_description_large">4×4 大卡：左今日任务、右明日预览与完成统计；可缩成 2×4。</string>
     <string name="today_widget_title">今日任务</string>
     <string name="today_widget_title_small">今日</string>
     <string name="today_widget_date_short">%1$d/%2$d</string>
@@ -17,6 +22,7 @@
     <string name="today_widget_flexible">自选时间</string>
     <string name="today_widget_time_range">%1$s–%2$s</string>
     <string name="today_widget_row_subtitle">%1$s · %2$s</string>
+    <string name="today_widget_location_line">地点 · %1$s</string>
     <string name="today_widget_phase_not_started">待开始</string>
     <string name="today_widget_phase_running">进行中</string>
     <string name="today_widget_phase_paused">已暂停</string>
@@ -36,4 +42,31 @@
         <item>整理本周笔记</item>
     </string-array>
     <string name="today_widget_sample_location">二教 A203</string>
+
+    <!-- API 31+ previewLayout 的静态示例（系统选择器直接渲染真实布局）。 -->
+    <string name="today_widget_preview_title">今日任务</string>
+    <string name="today_widget_preview_date">12月3日</string>
+    <string name="today_widget_preview_task_1">品牌与营销管理实务</string>
+    <string name="today_widget_preview_task_2">Python程序设计基础</string>
+    <string name="today_widget_preview_task_3">数据结构与算法</string>
+    <string name="today_widget_preview_task_4">英语听说训练</string>
+    <string name="today_widget_preview_more">另有 5 项 ›</string>
+    <string name="today_widget_preview_bar_count">+5</string>
+    <string name="today_widget_preview_time_1">08:00–09:40</string>
+    <string name="today_widget_preview_status_1">进行中</string>
+    <string name="today_widget_preview_time_2">10:00–11:40</string>
+    <string name="today_widget_preview_status_2">待开始</string>
+    <string name="today_widget_preview_time_3">14:00–15:40</string>
+    <string name="today_widget_preview_status_3">待开始</string>
+    <string name="today_widget_preview_time_4">16:00–16:50</string>
+    <string name="today_widget_preview_status_4">待开始</string>
+    <string name="today_widget_tomorrow">明日 · %1$d 项</string>
+    <string name="today_widget_tomorrow_title">明日</string>
+    <string name="today_widget_tomorrow_empty">明日暂无任务</string>
+    <string name="today_widget_tomorrow_waiting">等待同步</string>
+    <string name="today_widget_stats">今日已完成 %1$d / %2$d</string>
+    <string name="today_widget_preview_stats">今日已完成 2 / 6</string>
+    <string name="today_widget_preview_tomorrow">明日</string>
+    <string name="today_widget_preview_tomorrow_date">12月4日</string>
+    <string name="today_widget_preview_location">地点 · 行者楼 401</string>
 </resources>

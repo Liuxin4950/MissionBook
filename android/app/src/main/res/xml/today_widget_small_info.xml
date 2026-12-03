@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  2×2 固定小卡：只显示一条焦点任务，不参与缩放，避免在小尺寸上裁切。
+  previewLayout 由 API 31+ 选择器直接渲染真实布局；previewImage 是低版本回退。
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/today_widget_description"
+    android:description="@string/today_widget_description_small"
     android:initialLayout="@layout/today_widget"
     android:minWidth="109dp"
     android:minHeight="109dp"
     android:minResizeWidth="109dp"
     android:minResizeHeight="109dp"
     android:previewImage="@drawable/today_widget_preview_small"
+    android:previewLayout="@layout/today_widget_preview_layout_small"
     android:resizeMode="none"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

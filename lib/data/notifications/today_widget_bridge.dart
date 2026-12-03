@@ -12,6 +12,8 @@ import '../../domain/entities/scheduled_mission.dart';
 import '../../domain/rules/scheduled_execution_rules.dart';
 
 /// A bounded, read-only projection for Android's launcher, not a task store.
+const int _maxWidgetRows = 20;
+
 Future<String> buildTodayWidgetSnapshot({
   required DateTime now,
   required Future<List<ScheduledMission>> Function(String date) query,
@@ -33,7 +35,11 @@ Future<String> buildTodayWidgetSnapshot({
     days.add({
       'date': date,
       'total': missions.length,
-      'rows': [for (final item in missions.take(5)) _widgetRow(item)],
+      // 桌面卡可随高度展示更多行；20 条已覆盖平板一屏，仍是有界只读投影。
+      'rows': [for (final item in missions.take(_maxWidgetRows)) _widgetRow(item)],
+      'completed': missions
+          .where((item) => item.phase == MissionPhase.closed)
+          .length,
       if (_featured(missions, now) case final item?)
         'featured': _widgetRow(item),
     });

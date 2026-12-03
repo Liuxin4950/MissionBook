@@ -14,21 +14,17 @@ class TodayWidgetPreviewPane extends StatelessWidget {
     super.key,
     required this.preview,
     required this.sizeClass,
-    required this.exampleTheme,
     required this.loading,
     required this.error,
     required this.onSizeClassChanged,
-    required this.onExampleThemeChanged,
     required this.onRetry,
   });
 
   final TodayWidgetPreview? preview;
   final TodayWidgetSizeClass sizeClass;
-  final TodayWidgetTheme exampleTheme;
   final bool loading;
   final String? error;
   final ValueChanged<TodayWidgetSizeClass> onSizeClassChanged;
-  final ValueChanged<TodayWidgetTheme> onExampleThemeChanged;
   final VoidCallback onRetry;
 
   @override
@@ -40,25 +36,15 @@ class TodayWidgetPreviewPane extends StatelessWidget {
       children: [
         AppSegmentedControl<TodayWidgetSizeClass>(
           options: const {
-            TodayWidgetSizeClass.small: '小方形',
-            TodayWidgetSizeClass.medium: '横向宽卡',
-            TodayWidgetSizeClass.large: '大方形',
+            TodayWidgetSizeClass.bar: '2×1',
+            TodayWidgetSizeClass.small: '2×2',
+            TodayWidgetSizeClass.medium: '4×2',
+            TodayWidgetSizeClass.large: '4×4',
           },
           selected: sizeClass,
           onSelected: onSizeClassChanged,
           optionKey: (value) =>
               ValueKey('today-widget-preview-size-${value.name}'),
-        ),
-        const SizedBox(height: AppMetrics.spaceSm),
-        AppSegmentedControl<TodayWidgetTheme>(
-          options: const {
-            TodayWidgetTheme.light: '浅色示例',
-            TodayWidgetTheme.dark: '深色示例',
-          },
-          selected: exampleTheme,
-          onSelected: onExampleThemeChanged,
-          optionKey: (value) =>
-              ValueKey('today-widget-preview-theme-${value.name}'),
         ),
         const SizedBox(height: AppMetrics.spaceSm),
         Container(
@@ -239,9 +225,10 @@ extension TodayWidgetTimeModeLabel on TodayWidgetTimeMode {
 
 extension TodayWidgetSizeClassLabel on TodayWidgetSizeClass {
   String get label => switch (this) {
-    TodayWidgetSizeClass.small => '小方形',
-    TodayWidgetSizeClass.medium => '横向宽卡',
-    TodayWidgetSizeClass.large => '大方形',
+    TodayWidgetSizeClass.bar => '2×1 摘要条',
+    TodayWidgetSizeClass.small => '2×2 小方形',
+    TodayWidgetSizeClass.medium => '4×2 横向宽卡',
+    TodayWidgetSizeClass.large => '4×4 大方形',
   };
 }
 

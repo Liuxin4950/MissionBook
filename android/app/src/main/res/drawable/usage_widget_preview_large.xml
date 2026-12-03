@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选择器 4×4 预览：总时长 + 亮屏 + 三个 Top 应用 + 24 小时分布。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp"
+    android:height="220dp"
+    android:viewportWidth="220"
+    android:viewportHeight="220">
+    <path
+        android:fillColor="@color/today_widget_content"
+        android:pathData="M17,1H203A16,16 0,0 1,219,17V203A16,16 0,0 1,203,219H17A16,16 0,0 1,1,203V17A16,16 0,0 1,17,1Z"
+        android:strokeColor="@color/today_widget_hairline"
+        android:strokeWidth="1" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,14H46V20H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M180,15H207V19H180Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,30H86V39H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M96,32H160V36H96Z" />
+
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,52H43V58H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M150,53H174V57H150Z" />
+    <path android:fillColor="@color/today_widget_accent" android:pathData="M180,53H207V57H180Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,61H72V64H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M72,61H207V64H72Z" />
+
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,74H52V80H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M150,75H174V79H150Z" />
+    <path android:fillColor="@color/today_widget_accent" android:pathData="M180,75H207V79H180Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,83H52V86H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M52,83H207V86H52Z" />
+
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,96H43V102H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M150,97H174V101H150Z" />
+    <path android:fillColor="@color/today_widget_accent" android:pathData="M180,97H207V101H180Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,105H40V108H13Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M40,105H207V108H40Z" />
+
+    <!-- 24 小时分布：柱高不等，用同一强调色 -->
+    <path android:fillColor="@color/today_widget_spine"
+        android:pathData="M13,180H17V196H13ZM20,172H24V196H20ZM27,166H31V196H27ZM34,160H38V196H34ZM41,168H45V196H41ZM48,174H52V196H48ZM55,150H59V196H55ZM62,136H66V196H62ZM69,142H73V196H69ZM76,130H80V196H76ZM83,148H87V196H83ZM90,158H94V196H90ZM97,152H101V196H97ZM104,140H108V196H104ZM111,132H115V196H111ZM118,146H122V196H118ZM125,154H129V196H125ZM132,160H136V196H132ZM139,138H143V196H139ZM146,128H150V196H146ZM153,136H157V196H153ZM160,158H164V196H160ZM167,176H171V196H167ZM174,188H178V196H174Z" />
+    <path android:fillColor="@color/today_widget_accent" android:pathData="M160,204H207V208H160Z" />
+</vector>

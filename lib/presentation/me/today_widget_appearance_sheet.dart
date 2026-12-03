@@ -30,7 +30,7 @@ class TodayWidgetAppearanceEditorState
     extends State<TodayWidgetAppearanceEditor>
     with AutomaticKeepAliveClientMixin {
   static const _previewDebounceDelay = Duration(milliseconds: 120);
-  static const _twoColumnMinWidth = 800.0;
+  static const _twoColumnMinWidth = 840.0;
 
   TodayWidgetAppearance? _saved;
   TodayWidgetAppearance? _draft;
@@ -49,7 +49,7 @@ class TodayWidgetAppearanceEditorState
   bool _previewLoading = false;
   String? _previewError;
   TodayWidgetSizeClass _previewSize = TodayWidgetSizeClass.medium;
-  TodayWidgetTheme _previewTheme = TodayWidgetTheme.light;
+  bool _previewCollapsed = false;
   Timer? _previewDebounce;
   int _previewGeneration = 0;
 
@@ -233,16 +233,17 @@ class TodayWidgetAppearanceEditorState
     final draft = _draft;
     if (draft == null) return;
     final sizeClass = _previewSize;
-    final theme = _previewTheme;
     setState(() {
       _previewLoading = _preview == null;
       _previewError = null;
     });
     try {
+      // 预览必须跟随当前草稿的“色彩”设置（system 由原生解析），
+      // 不再维护第二套临时主题，否则草稿是深色时预览仍可能显示浅色。
       final preview = await TodayWidgetAppearance.preview(
         appearance: draft,
         sizeClass: sizeClass,
-        theme: theme,
+        theme: draft.theme,
       );
       if (!mounted || generation != _previewGeneration) return;
       setState(() {
@@ -262,12 +263,6 @@ class TodayWidgetAppearanceEditorState
   void _changePreviewSize(TodayWidgetSizeClass value) {
     if (_previewSize == value) return;
     setState(() => _previewSize = value);
-    _schedulePreview(immediate: true);
-  }
-
-  void _changePreviewTheme(TodayWidgetTheme value) {
-    if (_previewTheme == value) return;
-    setState(() => _previewTheme = value);
     _schedulePreview(immediate: true);
   }
 
@@ -320,49 +315,104 @@ class TodayWidgetAppearanceEditorState
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_handlePageBack());
       },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppMetrics.spaceXl,
-          0,
-          AppMetrics.spaceXl,
-          AppMetrics.spaceLg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Expanded(child: AppSectionHeader('外观设置', subtle: true)),
-                IconButton(
-                  key: const Key('today-widget-close'),
-                  tooltip: '收起小组件设置',
-                  onPressed: _saving ? null : () => unawaited(requestClose()),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('今日任务小组件'),
+          leading: IconButton(
+            key: const Key('today-widget-close'),
+            tooltip: '返回',
+            onPressed: _saving ? null : () => unawaited(_handlePageBack()),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          actions: [
+            IconButton(
+              key: const Key('today-widget-reset-top'),
+              tooltip: '恢复默认外观',
+              onPressed: _canEdit ? _resetToDefaults : null,
+              icon: const Icon(Icons.restart_alt_rounded),
             ),
-            Text(
-              '只影响这台安卓设备的桌面，已添加的小组件无需重新添加。',
-              style: Theme.of(context).textTheme.bodyMedium,
+            IconButton(
+              key: const Key('today-widget-save-top'),
+              tooltip: '保存外观',
+              onPressed: _canEdit && _dirty ? _save : null,
+              icon: const Icon(Icons.check_rounded),
             ),
-            const SizedBox(height: AppMetrics.spaceMd),
-            if (_loadError case final error?) ...[
-              _loadErrorView(error),
-            ] else if (draft == null) ...[
-              const LinearProgressIndicator(
-                key: Key('today-widget-loading'),
-                semanticsLabel: '正在读取小组件外观',
-              ),
-            ] else ...[
-              if (_loadNotice() case final notice?) ...[
-                _Notice(text: notice),
-                const SizedBox(height: AppMetrics.spaceMd),
-              ],
-              _editorBody(context, draft),
-            ],
           ],
         ),
+        body: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppMetrics.spaceXl,
+              AppMetrics.spaceSm,
+              AppMetrics.spaceXl,
+              AppMetrics.spaceLg,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '左侧预览固定；右侧选项独立滚动。只影响这台安卓设备的桌面。',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: context.appColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppMetrics.spaceSm),
+                if (_loadError case final error?)
+                  Expanded(child: SingleChildScrollView(child: _loadErrorView(error)))
+                else if (draft == null)
+                  const Expanded(
+                    child: Center(
+                      child: LinearProgressIndicator(
+                        key: Key('today-widget-loading'),
+                        semanticsLabel: '正在读取小组件外观',
+                      ),
+                    ),
+                  )
+                else ...[
+                  if (_loadNotice() case final notice?) ...[
+                    _Notice(text: notice),
+                    const SizedBox(height: AppMetrics.spaceSm),
+                  ],
+                  _fixedStatus(context),
+                  const SizedBox(height: AppMetrics.spaceXs),
+                  Expanded(child: _editorBody(context, draft)),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _fixedStatus(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _statusText,
+              key: const Key('today-widget-status-top'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _saveError != null
+                    ? context.appColors.error
+                    : context.appColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        if (_widgetsWarning)
+          TextButton(
+            key: const Key('today-widget-redraw-top'),
+            onPressed: _redrawing || _saving ? null : _redraw,
+            child: Text(_redrawing ? '正在重绘…' : '重新绘制'),
+          ),
+      ],
     );
   }
 
@@ -376,7 +426,9 @@ class TodayWidgetAppearanceEditorState
           child: Text(
             error,
             key: const Key('today-widget-load-error'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.error),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: context.appColors.error,
+            ),
           ),
         ),
         Align(
@@ -413,11 +465,34 @@ class TodayWidgetAppearanceEditorState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppSectionHeader('预览', subtle: true),
-              const SizedBox(height: AppMetrics.spaceSm),
-              preview,
-              const SizedBox(height: AppMetrics.spaceXl),
-              form,
+              Row(
+                children: [
+                  const Expanded(child: AppSectionHeader('预览', subtle: true)),
+                  IconButton(
+                    key: const Key('today-widget-preview-toggle'),
+                    tooltip: _previewCollapsed ? '展开预览' : '收起预览',
+                    onPressed: () => setState(
+                      () => _previewCollapsed = !_previewCollapsed,
+                    ),
+                    icon: Icon(
+                      _previewCollapsed
+                          ? Icons.expand_more_rounded
+                          : Icons.expand_less_rounded,
+                    ),
+                  ),
+                ],
+              ),
+              if (!_previewCollapsed) ...[
+                preview,
+                _previewQuickControls(context, draft),
+                const SizedBox(height: AppMetrics.spaceSm),
+              ],
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: AppMetrics.spaceXl),
+                  child: form,
+                ),
+              ),
             ],
           );
         }
@@ -426,31 +501,78 @@ class TodayWidgetAppearanceEditorState
           children: [
             Expanded(
               flex: 5,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const AppSectionHeader('预览', subtle: true),
-                  const SizedBox(height: AppMetrics.spaceSm),
-                  preview,
-                ],
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: AppMetrics.spaceLg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const AppSectionHeader('预览', subtle: true),
+                    const SizedBox(height: AppMetrics.spaceSm),
+                    preview,
+                    _previewQuickControls(context, draft),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: AppMetrics.spaceLg),
-            Expanded(flex: 6, child: form),
+            Expanded(
+              flex: 6,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: AppMetrics.spaceXl),
+                child: form,
+              ),
+            ),
           ],
         );
       },
     );
   }
 
+  /// 预览栏的快捷项：尺寸、明暗和预设；不替代右侧完整表单。
+  Widget _previewQuickControls(BuildContext context, TodayWidgetAppearance draft) {
+    final selectedPreset = draft.matchingPreset;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppMetrics.spaceSm),
+        AppSegmentedControl<TodayWidgetTheme>(
+          options: const {
+            TodayWidgetTheme.system: '跟随系统',
+            TodayWidgetTheme.light: '浅色',
+            TodayWidgetTheme.dark: '深色',
+          },
+          selected: draft.theme,
+          onSelected: (value) =>
+              _apply((current) => current.copyWith(theme: value)),
+          optionKey: (value) =>
+              ValueKey('today-widget-quick-theme-${value.name}'),
+        ),
+        const SizedBox(height: AppMetrics.spaceSm),
+        Wrap(
+          spacing: AppMetrics.spaceXs,
+          runSpacing: AppMetrics.spaceXs,
+          children: [
+            for (final preset in TodayWidgetPreset.values)
+              FilterChip(
+                key: ValueKey('today-widget-quick-preset-${preset.name}'),
+                label: Text(preset.label),
+                selected: selectedPreset == preset,
+                onSelected: _canEdit
+                    ? (_) => _apply((current) => preset.applyTo(current))
+                    : null,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _previewPane() => TodayWidgetPreviewPane(
     preview: _preview,
     sizeClass: _previewSize,
-    exampleTheme: _previewTheme,
     loading: _previewLoading && _preview == null,
     error: _previewError,
     onSizeClassChanged: _changePreviewSize,
-    onExampleThemeChanged: _changePreviewTheme,
     onRetry: () => _schedulePreview(immediate: true),
   );
 
@@ -468,9 +590,9 @@ class TodayWidgetAppearanceEditorState
             _fieldLabel('风格预设'),
             Text(
               '预设会一次调整版式、颜色、字号和间距；应用后仍可继续细调。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.appColors.textSecondary,
+              ),
             ),
             const SizedBox(height: AppMetrics.spaceSm),
             _presetPicker(context, draft),
@@ -623,20 +745,19 @@ class TodayWidgetAppearanceEditorState
                   _apply((current) => current.copyWith(showMore: value)),
             ),
             const SizedBox(height: AppMetrics.spaceMd),
-            _fieldLabel('中、大号最多显示'),
-            AppSegmentedControl<int>(
-              options: {
-                for (
-                  var value = TodayWidgetAppearanceLimits.rowLimitMin;
-                  value <= TodayWidgetAppearanceLimits.rowLimitMax;
-                  value++
-                )
-                  value: '$value 项',
-              },
-              selected: draft.rowLimit,
-              onSelected: (value) =>
-                  _apply((current) => current.copyWith(rowLimit: value)),
-              optionKey: (value) => ValueKey('today-widget-row-limit-$value'),
+            _numberRow(
+              label: '任务行数上限',
+              keyPrefix: 'rowLimit',
+              value: draft.rowLimit,
+              min: TodayWidgetAppearanceLimits.rowLimitMin,
+              max: TodayWidgetAppearanceLimits.rowLimitMax,
+              unit: ' 项',
+            ),
+            Text(
+              '只限制最多显示多少行；实际行数由组件高度和任务数量决定。',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
             ),
             const SizedBox(height: AppMetrics.spaceXl),
             _saveFooter(context),
@@ -791,6 +912,7 @@ class TodayWidgetAppearanceEditorState
         'verticalPaddingDp' => appearance.verticalPaddingDp,
         'rowPaddingDp' => appearance.rowPaddingDp,
         'rowGapDp' => appearance.rowGapDp,
+        'rowLimit' => appearance.rowLimit,
         _ => throw ArgumentError.value(key, 'key', '未知的小组件数值'),
       };
 
@@ -802,6 +924,7 @@ class TodayWidgetAppearanceEditorState
     'verticalPaddingDp' => TodayWidgetAppearanceLimits.verticalPaddingDpMin,
     'rowPaddingDp' => TodayWidgetAppearanceLimits.rowPaddingDpMin,
     'rowGapDp' => TodayWidgetAppearanceLimits.rowGapDpMin,
+    'rowLimit' => TodayWidgetAppearanceLimits.rowLimitMin,
     _ => throw ArgumentError.value(key, 'key', '未知的小组件数值'),
   };
 
@@ -813,6 +936,7 @@ class TodayWidgetAppearanceEditorState
     'verticalPaddingDp' => TodayWidgetAppearanceLimits.verticalPaddingDpMax,
     'rowPaddingDp' => TodayWidgetAppearanceLimits.rowPaddingDpMax,
     'rowGapDp' => TodayWidgetAppearanceLimits.rowGapDpMax,
+    'rowLimit' => TodayWidgetAppearanceLimits.rowLimitMax,
     _ => throw ArgumentError.value(key, 'key', '未知的小组件数值'),
   };
 
@@ -828,6 +952,7 @@ class TodayWidgetAppearanceEditorState
     'verticalPaddingDp' => appearance.copyWith(verticalPaddingDp: value),
     'rowPaddingDp' => appearance.copyWith(rowPaddingDp: value),
     'rowGapDp' => appearance.copyWith(rowGapDp: value),
+    'rowLimit' => appearance.copyWith(rowLimit: value),
     _ => throw ArgumentError.value(key, 'key', '未知的小组件数值'),
   };
 
@@ -1033,4 +1158,14 @@ class _Notice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 设置页推入的独立编辑页；关闭时走同一份未保存确认。
+class TodayWidgetSettingsPage extends StatelessWidget {
+  const TodayWidgetSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => TodayWidgetAppearanceEditor(
+    onClose: () => Navigator.of(context).pop(),
+  );
 }

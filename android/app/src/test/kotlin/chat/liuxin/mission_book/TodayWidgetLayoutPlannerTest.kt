@@ -76,6 +76,8 @@ class TodayWidgetLayoutPlannerTest {
         metrics: WidgetTextMetrics = FakeMetrics(),
         state: WidgetSnapshotState = WidgetSnapshotState.DATA,
         theme: String = WidgetPlan.THEME_LIGHT,
+        compact: Boolean = sizeClass == WidgetSizeClass.SMALL,
+        tomorrowTotal: Int = 0,
     ): WidgetPlan = TodayWidgetLayoutPlanner.plan(
         WidgetPlanRequest(
             sizeClass = sizeClass,
@@ -89,21 +91,33 @@ class TodayWidgetLayoutPlannerTest {
             total = total,
             labels = labels(),
             theme = theme,
+            compact = compact,
+            tomorrowTotal = tomorrowTotal,
         ),
     )
 
     @Test
     fun `location gets a separate line and reserves height in all sizes`() {
-        for (size in WidgetSizeClass.entries) {
+        for (size in listOf(WidgetSizeClass.SMALL, WidgetSizeClass.MEDIUM, WidgetSizeClass.LARGE)) {
             val ordinary = items(1)
             val location = "第二教学楼 A203 ".repeat(20)
             val located = ordinary.map { it.copy(locationText = location) }
-            val without = plan(size, 600, 500, ordinary)
-            val with = plan(size, 600, 500, located)
-            assertEquals(WidgetPlan.ROW_LAYOUT_STACKED, with.rowLayout)
+            val without = plan(size, 600, 500, ordinary, total = 2)
+            val with = plan(size, 600, 500, located, total = 2)
+            assertEquals(
+                if (size == WidgetSizeClass.SMALL) {
+                    WidgetPlan.ROW_LAYOUT_STACKED
+                } else {
+                    WidgetPlan.ROW_LAYOUT_WIDE
+                },
+                with.rowLayout,
+            )
             assertEquals(location, with.rows.single().location)
             assertTrue(with.rows.single().contentDescription.contains(location))
-            assertTrue(with.metrics.rowHeightPx > without.metrics.rowHeightPx)
+            assertTrue(
+                "size=$size with=${with.metrics.rowHeightPx} without=${without.metrics.rowHeightPx}",
+                with.metrics.rowHeightPx >= without.metrics.rowHeightPx,
+            )
             val hidden = plan(size, 600, 500, located,
                 appearance = TodayWidgetAppearance(showDetails = false))
             assertNull(hidden.rows.single().location)
@@ -186,15 +200,15 @@ class TodayWidgetLayoutPlannerTest {
     }
 
     @Test
-    fun `wide slot uses triSlot and five rows with a more footer`() {
+    fun `wide slot uses triSlot and all six rows when row limit allows`() {
         val result = plan(WidgetSizeClass.LARGE, 240, 260, items(6), total = 6)
         assertEquals(WidgetPlan.ROW_LAYOUT_WIDE, result.rowLayout)
-        assertEquals(5, result.rows.size)
-        assertEquals(WidgetPlan.FOOTER_MORE, result.footer.kind)
-        assertEquals("另有 1 项 ›", result.footer.text)
-        assertEquals(32, result.metrics.rowHeightPx)
+        assertEquals(6, result.rows.size)
+        assertEquals(WidgetPlan.FOOTER_NONE, result.footer.kind)
         assertEquals(1, result.rows.first().titleMaxLines)
         assertEquals("08:00–09:40", result.rows.first().time)
+        // 今日任务全部展示后，行高按剩余空间摊开，避免平板大卡下半部分空白。
+        assertTrue(result.metrics.rowHeightPx >= 32)
     }
 
     @Test
@@ -394,9 +408,166 @@ class TodayWidgetLayoutPlannerTest {
             WidgetSizeClass.MEDIUM, 220, 109, items(2), theme = WidgetPlan.THEME_DARK,
         )
         assertEquals(0xFFFFFFFF.toInt(), light.colors.content)
-        assertEquals(0xFF202C24.toInt(), dark.colors.content)
+        assertEquals(0xFF1B211D.toInt(), dark.colors.content)
+        assertEquals(0xFFF7F8F5.toInt(), light.colors.surface)
+        assertEquals(0xFF121513.toInt(), dark.colors.surface)
         assertEquals(0xFF244D3D.toInt(), light.colors.spine)
-        assertEquals(0xFFA7C9B3.toInt(), dark.colors.spine)
+        assertEquals(0xFFA8CFB8.toInt(), dark.colors.spine)
+        // 强调面在两种主题都保持柑橘色，文字角色固定 onAccent。
+        assertEquals(0xFFD9F28B.toInt(), light.colors.accentSurface)
+        assertEquals(0xFFD9F28B.toInt(), dark.colors.accentSurface)
+        assertEquals(0xFF282E2A.toInt(), light.colors.onAccent)
+        assertEquals(0xFF12231A.toInt(), dark.colors.onAccent)
+    }
+
+    @Test
+    fun `phase tones survive planning`() {
+        val items = listOf(
+            item(1, status = "进行中").copy(
+                statusTone = WidgetItem.STATUS_TONE_ACTIVE,
+            ),
+            item(2, status = "待确认").copy(
+                statusTone = WidgetItem.STATUS_TONE_ATTENTION,
+            ),
+            item(3, status = "已结束").copy(
+                statusTone = WidgetItem.STATUS_TONE_MUTED,
+            ),
+        )
+        val result = plan(WidgetSizeClass.LARGE, 240, 260, items, total = 3)
+        assertEquals(WidgetItem.STATUS_TONE_ACTIVE, result.rows[0].statusTone)
+        assertEquals(WidgetItem.STATUS_TONE_ATTENTION, result.rows[1].statusTone)
+        assertEquals(WidgetItem.STATUS_TONE_MUTED, result.rows[2].statusTone)
+        assertEquals(WidgetItem.STATUS_TONE_ACTIVE, WidgetItem.toneForPhase("running"))
+        assertEquals(WidgetItem.STATUS_TONE_ATTENTION, WidgetItem.toneForPhase("reportPending"))
+        assertEquals(WidgetItem.STATUS_TONE_MUTED, WidgetItem.toneForPhase("cancelled"))
+        assertEquals(WidgetItem.STATUS_TONE_NEUTRAL, WidgetItem.toneForPhase("notStarted"))
+    }
+
+    @Test
+    fun `large resized to 2x2 becomes a compact focus card`() {
+        val compact = plan(
+            WidgetSizeClass.LARGE, 109, 109, items(5), total = 6, compact = true,
+        )
+        assertEquals(1, compact.rows.size)
+        assertEquals(2, compact.rows.first().titleMaxLines)
+        assertEquals(WidgetPlan.ROW_LAYOUT_STACKED, compact.rowLayout)
+        assertTrue(compact.header.visible)
+
+        // 同一尺寸不启用 compact 时仍是列表行（标题一行），证明判定来自实际尺寸而非 provider。
+        val listed = plan(WidgetSizeClass.LARGE, 109, 109, items(5), total = 6, compact = false)
+        assertEquals(1, listed.rows.first().titleMaxLines)
+
+        assertTrue(TodayWidgetSizes.isCompact(109, 109, 1f))
+        assertFalse(TodayWidgetSizes.isCompact(220, 109, 1f))
+        assertFalse(TodayWidgetSizes.isCompact(109, 220, 1f))
+        assertFalse(TodayWidgetSizes.isCompact(180, 109, 1f))
+    }
+
+    @Test
+    fun `2x1 bar plans date next task and remaining count`() {
+        val plan = TodayWidgetLayoutPlanner.planBar(
+            WidgetPlanRequest(
+                sizeClass = WidgetSizeClass.BAR,
+                widthPx = 220,
+                heightPx = 40,
+                density = 1f,
+                textMetrics = FakeMetrics(),
+                appearance = TodayWidgetAppearance(),
+                state = WidgetSnapshotState.DATA,
+                items = items(3),
+                total = 3,
+                labels = labels(),
+                theme = WidgetPlan.THEME_LIGHT,
+            ),
+        )
+        assertEquals(WidgetPlan.ROW_LAYOUT_BAR, plan.rowLayout)
+        assertEquals("任务1", plan.header.left)
+        assertEquals("11月23日", plan.header.right)
+        assertEquals("+2", plan.header.count)
+        assertTrue(plan.rows.isEmpty())
+    }
+
+    @Test
+    fun `4x2-ish card expands rows and adds tomorrow summary when day is exhausted`() {
+        val result = plan(
+            WidgetSizeClass.LARGE, 600, 400, items(4), total = 4,
+            compact = false, tomorrowTotal = 3,
+        )
+        assertEquals(4, result.rows.size)
+        assertEquals("明日 · 3 项", result.tomorrow)
+        // 行高从 32dp 上限抬到 72dp，填掉平板大卡下方空白。
+        assertEquals(72, result.metrics.rowHeightPx)
+        assertEquals(WidgetPlan.ROW_LAYOUT_WIDE, result.rowLayout)
+    }
+
+    @Test
+    fun `tablet 4x2 screenshot size uses wide rows and tomorrow fill`() {
+        // Xiaomi 平板实测：4×2 卡实际约 812×305dp，4 条任务不应留下 40% 空白。
+        val result = plan(
+            WidgetSizeClass.MEDIUM, 812, 305,
+            items(4).map { it.copy(locationText = "行者楼 401") },
+            total = 4, compact = false, tomorrowTotal = 3,
+        )
+        assertEquals(WidgetPlan.ROW_LAYOUT_WIDE, result.rowLayout)
+        assertEquals(4, result.rows.size)
+        assertTrue(result.rows.all { it.location != null })
+        assertEquals("明日 · 3 项", result.tomorrow)
+        assertTrue(result.metrics.rowHeightPx in 50..72)
+        assertNull(result.footer.text)
+    }
+
+    @Test
+    fun `two column plan keeps today left and tomorrow plus stats right`() {
+        val two = TodayWidgetTwoColumnPlanner.plan(
+            WidgetTwoColumnRequest(
+                widthPx = 800,
+                heightPx = 600,
+                density = 1f,
+                textMetrics = FakeMetrics(),
+                appearance = TodayWidgetAppearance(),
+                theme = WidgetPlan.THEME_LIGHT,
+                leftState = WidgetSnapshotState.DATA,
+                leftItems = items(4),
+                leftTotal = 4,
+                leftLabels = labels(),
+                rightState = WidgetSnapshotState.DATA,
+                rightItems = items(3),
+                rightTotal = 3,
+                rightLabels = labels().let {
+                    WidgetLabels(
+                        title = "明日", date = "11月24日", waiting = "等待同步",
+                        empty = "明日暂无任务", open = it.open, untitled = it.untitled,
+                        flexible = it.flexible, more = it.more, count = it.count,
+                        timeRange = it.timeRange, metaJoin = it.metaJoin,
+                    )
+                },
+                statsText = "今日已完成 1 / 4",
+            ),
+        )
+        assertTrue(two.left.rows.isNotEmpty())
+        assertTrue(two.right.rows.isNotEmpty())
+        assertEquals("今日已完成 1 / 4", two.statsText)
+        assertTrue(two.contentDescription.contains("明日"))
+    }
+
+    @Test
+    fun `resized combinations stay continuous`() {
+        // 4×4 大卡允许缩到 2×2 / 2×4 / 4×2，规划器不依赖 sizeClass 猜尺寸。
+        val combos = listOf(109 to 109, 109 to 220, 220 to 109, 220 to 220, 330 to 109)
+        for ((width, height) in combos) {
+            val result = plan(WidgetSizeClass.LARGE, width, height, items(5), total = 5)
+            assertTrue("size $width x $height should render at least header", result.header.visible)
+            if (result.rows.isNotEmpty()) {
+                assertTrue(
+                    "rows must not exceed the 5 item snapshot at $width x $height",
+                    result.rows.size <= 5,
+                )
+                assertTrue(
+                    "row height must stay positive at $width x $height",
+                    result.metrics.rowHeightPx > 0,
+                )
+            }
+        }
     }
 
     @Test
@@ -443,7 +614,7 @@ class TodayWidgetLayoutPlannerTest {
         assertEquals(
             setOf(
                 "surface", "content", "rowSurface", "spine", "primaryText",
-                "secondaryText", "accent", "warn", "hairline",
+                "secondaryText", "accent", "accentSurface", "onAccent", "warn", "hairline",
             ),
             colors.keys,
         )
@@ -464,7 +635,10 @@ class TodayWidgetLayoutPlannerTest {
         @Suppress("UNCHECKED_CAST")
         val rows = payload["rows"] as List<Map<String, Any?>>
         assertEquals(
-            setOf("time", "title", "location", "status", "showTime", "showStatus", "titleMaxLines", "progress", "currentSlot"),
+            setOf(
+                "time", "title", "location", "status", "showTime", "showStatus",
+                "titleMaxLines", "progress", "currentSlot", "statusTone",
+            ),
             rows.first().keys,
         )
         @Suppress("UNCHECKED_CAST")

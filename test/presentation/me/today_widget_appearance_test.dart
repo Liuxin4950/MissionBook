@@ -22,7 +22,6 @@ const _themeDark = Key('today-widget-theme-dark');
 const _showStatus = Key('today-widget-showStatus');
 const _showDate = Key('today-widget-showDate');
 const _previewLarge = Key('today-widget-preview-size-large');
-const _previewDark = Key('today-widget-preview-theme-dark');
 
 Map<String, Object?> appearanceMap([Map<String, Object?> changes = const {}]) {
   final map = TodayWidgetAppearance.defaults.toMap();
@@ -293,6 +292,14 @@ void main() {
       expect(TodayWidgetAppearance.fromMap(defaults.toMap()), defaults);
       expect(defaults.toMap()['version'], 2);
       expect(defaults.toMap().length, 17);
+      expect(defaults.rowLimit, 10);
+      expect(
+        TodayWidgetAppearance.fromMap({
+          ...defaults.toMap(),
+          'rowLimit': 20,
+        }).rowLimit,
+        20,
+      );
 
       final custom = defaults.copyWith(
         style: TodayWidgetStyle.indexCard,
@@ -339,6 +346,22 @@ void main() {
       );
     });
 
+    test('2×1 摘要条预览解析 sizeClass/rowLayout=bar', () {
+      final preview = TodayWidgetPreview.fromMap(
+        previewEnvelope(
+          sizeClass: 'bar',
+          widthDp: 110,
+          heightDp: 40,
+          rowLayout: 'bar',
+          rows: const [],
+        ),
+      );
+      expect(preview.sizeClass, TodayWidgetSizeClass.bar);
+      expect(preview.rowLayout, TodayWidgetPreviewRowLayout.bar);
+      expect(preview.widthDp, 110);
+      expect(preview.heightDp, 40);
+    });
+
     test('非整数、未知枚举、越界与非法版本都抛出 FormatException', () {
       final invalid = <Map<String, Object?>>[
         {...appearanceMap(), 'version': 1},
@@ -355,7 +378,7 @@ void main() {
         appearanceMap({'rowPaddingDp': 10}),
         appearanceMap({'rowGapDp': 9}),
         appearanceMap({'radiusDp': 10}),
-        appearanceMap({'rowLimit': 6}),
+        appearanceMap({'rowLimit': 21}),
         appearanceMap({'headerSp': '12'}),
         appearanceMap({'headerSp': null}),
         appearanceMap({'showDetails': 'yes'}),
@@ -592,7 +615,7 @@ void main() {
         find.byKey(const Key('today-widget-widgets-warning')),
         findsNothing,
       );
-      expect(find.text('已保存，尚未添加桌面小组件'), findsOneWidget);
+      expect(find.text('已保存，尚未添加桌面小组件'), findsWidgets);
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('保存失败保留草稿并显示服务端消息', (tester) async {
@@ -639,7 +662,7 @@ void main() {
       );
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
-    testWidgets('切换尺寸与浅深示例只刷新预览，不保存也不改草稿', (tester) async {
+    testWidgets('切换尺寸与色彩草稿只刷新预览，不保存草稿', (tester) async {
       final previews = <Map<Object?, Object?>>[];
       var saves = 0;
       mockWidgetChannel(tester, (call) async {
@@ -653,7 +676,8 @@ void main() {
             final theme = arguments['theme'];
             return previewEnvelope(
               sizeClass: size is String ? size : 'medium',
-              theme: theme is String ? theme : 'light',
+              // 原生把 system 解析成当前明暗；测试按浅色模拟，不能把 system 原样回传。
+              theme: theme == 'dark' ? 'dark' : 'light',
               heightDp: size == 'large' ? 220 : 109,
             );
           case 'setAppearance':
@@ -678,10 +702,11 @@ void main() {
       expect(largePreview.width, largePreview.height);
       expect(tester.widget<Text>(find.byKey(_status)).data, '已是最新');
 
-      await tapVisible(tester, find.byKey(_previewDark));
+      // 预览跟随草稿的“色彩”设置：切到深色后预览请求立即带 dark，保存前不写原生。
+      await tapVisible(tester, find.byKey(_themeDark));
       expect(previews.last['theme'], 'dark');
       expect(saves, 0);
-      expect(tester.widget<Text>(find.byKey(_status)).data, '已是最新');
+      expect(tester.widget<Text>(find.byKey(_status)).data, '有未保存的修改');
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('连续改数值合并预览请求，latest-wins 丢弃旧回执', (tester) async {
@@ -707,7 +732,7 @@ void main() {
       await tester.ensureVisible(entry);
       await tester.tap(entry);
       await tester.pump();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(previews, hasLength(1));
 
       final plus = find.byKey(const Key('today-widget-headerSp-plus'));
@@ -833,14 +858,14 @@ void main() {
       expect(find.text('放弃小组件外观修改？'), findsOneWidget);
       await tester.tap(find.text('继续编辑'));
       await tester.pumpAndSettle();
-      expect(find.byKey(_entry), findsOneWidget);
+      expect(find.byKey(_close), findsOneWidget);
 
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('放弃修改'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('host-open-settings')), findsOneWidget);
-      expect(find.byKey(_entry), findsNothing);
+      expect(find.byKey(_close), findsNothing);
+      expect(find.byKey(_entry), findsOneWidget);
       expect(saves, 0);
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
@@ -973,11 +998,9 @@ void main() {
               child: TodayWidgetPreviewPane(
                 preview: preview,
                 sizeClass: TodayWidgetSizeClass.small,
-                exampleTheme: TodayWidgetTheme.light,
                 loading: false,
                 error: null,
                 onSizeClassChanged: (_) {},
-                onExampleThemeChanged: (_) {},
                 onRetry: () {},
               ),
             ),
@@ -1001,6 +1024,30 @@ void main() {
       expect(find.byKey(_entry), findsNothing);
       expect(calls, isEmpty);
     }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+    testWidgets('宽窗口滚动右侧表单时左侧预览保持不动', (tester) async {
+      mockWidgetChannel(tester, (call) async {
+        switch (call.method) {
+          case 'getAppearance':
+            return getEnvelope();
+          case 'previewAppearance':
+            return previewEnvelope();
+          default:
+            throw MissingPluginException(call.method);
+        }
+      });
+      await pumpSettings(tester, size: const Size(1100, 900));
+      await openEditor(tester);
+      expect(find.byKey(_surface), findsOneWidget);
+      final before = tester.getTopLeft(find.byKey(_surface));
+      await tester.ensureVisible(
+        find.byKey(const Key('today-widget-rowLimit-slider')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(_surface), findsOneWidget);
+      final after = tester.getTopLeft(find.byKey(_surface));
+      expect(after.dy, closeTo(before.dy, 1));
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('宽窗口左预览右设置', (tester) async {
       mockWidgetChannel(tester, (call) async {

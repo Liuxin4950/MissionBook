@@ -35,6 +35,14 @@ internal class AssistantUsageAccessActivity : Activity() {
         if (!settingsOpened || !leftForSettings) return
         AssistantUsageMonitorService.resumeIfAuthorized(this)
         AssistantOverlayService.refreshPermissionState()
+        // 授权返回后立即刷新使用统计组件：缓存可能还是「未授权」时的旧值。
+        runCatching { UsageWidgetProvider.updateAll(this) }
+        runCatching {
+            UsageWidgetRefreshJob.schedulePeriodic(
+                this, UsageWidgetAppearanceStore.read(this).refreshMinutes,
+            )
+            UsageWidgetRefreshJob.request(this, 1_000)
+        }
         finish()
     }
 }

@@ -41,7 +41,7 @@ class TodayWidgetAppearanceTest {
         assertTrue(defaults.showStatus)
         assertTrue(defaults.showDate)
         assertTrue(defaults.showMore)
-        assertEquals(5, defaults.rowLimit)
+        assertEquals(10, defaults.rowLimit)
         assertEquals(17, defaults.toMap().size)
         assertEquals(2, defaults.toMap()["version"])
     }
@@ -52,7 +52,7 @@ class TodayWidgetAppearanceTest {
         assertEquals("dark", appearance.theme)
         assertEquals("paper", appearance.style)
         assertEquals(12, appearance.headerSp)
-        assertEquals(5, appearance.rowLimit)
+        assertEquals(10, appearance.rowLimit)
     }
 
     @Test
@@ -103,7 +103,8 @@ class TodayWidgetAppearanceTest {
         assertInvalid { TodayWidgetAppearance.fromMap(mapOf("version" to 2, "rowPaddingDp" to 2)) }
         assertInvalid { TodayWidgetAppearance.fromMap(mapOf("version" to 2, "rowGapDp" to 9)) }
         assertInvalid { TodayWidgetAppearance.fromMap(mapOf("version" to 2, "rowLimit" to 0)) }
-        assertInvalid { TodayWidgetAppearance.fromMap(mapOf("version" to 2, "rowLimit" to 6)) }
+        assertInvalid { TodayWidgetAppearance.fromMap(mapOf("version" to 2, "rowLimit" to 21)) }
+        assertEquals(6, TodayWidgetAppearance.fromMap(mapOf("version" to 2, "rowLimit" to 6)).rowLimit)
         assertInvalid { TodayWidgetAppearance.fromMap(mapOf("version" to 2, "radiusDp" to 10)) }
         // 积分值仍然接受（JSON 数字可能被解成 Long），小数与字符串一律拒绝。
         assertEquals(13, TodayWidgetAppearance.fromMap(mapOf("version" to 2, "headerSp" to 13L)).headerSp)
