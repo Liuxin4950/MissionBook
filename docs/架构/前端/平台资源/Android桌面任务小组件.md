@@ -9,12 +9,12 @@
 | 条 | 2×1（110×40dp，固定） | 日期 / 当前任务 / 剩余数，一行完成 |
 | 小 | 2×2（109×109dp，固定） | 焦点任务（阶段、标题、时间、可选进度）+ 底部「另有 N 项 / 查看」 |
 | 中 | 4×2（220×109dp，最小 2×2） | 手机：焦点任务 +「接下来」双栏；平板：两列网格行，行内为时间—标题+地点—状态 |
-| 大 | 4×4（220×220dp，最小 2×2） | 宽≥420dp 且高≥280dp、比例≤2.35 时两栏：左今日任务时间线、右明日预览 + 今日完成统计；其余尺寸为手机单栏（焦点行 + 时间线） |
+| ~~大~~ | ~~4×4（220×220dp）~~ | **入口已移除**：HyperOS 平板选择器最大只到 4×2，添加 4×4 会直接落成 4×2；保留规划器与渲染器按实例真实尺寸自适应（宽≥420dp、高≥280dp、比例≤2.35 时两栏：左今日任务时间线、右明日预览 + 今日完成统计），在允许放大的 Launcher 上仍可由中号实例撑开使用 |
 
 - 实际尺寸来自实例的 `OPTION_APPWIDGET_MIN_WIDTH/HEIGHT`（缺失时用 MAX，最后用 provider 声明尺寸），`OPTION_APPWIDGET_SIZES` 只作为可调整范围兜底；不再把尺寸列表第一项当作当前尺寸。
-- 双栏阈值是 **420dp**：左栏要同时容纳时间列、标题与状态，低于 420dp 改用单栏，避免标题被挤成 0 宽。设置页在没有对应大号实例时用 `600×400dp` 参考尺寸渲染双栏预览。
+- 双栏阈值是 **420dp**：左栏要同时容纳时间列、标题与状态，低于 420dp 改用单栏，避免标题被挤成 0 宽。4×4 选择器入口移除后，双栏只由实例真实尺寸触发（中号实例被放大到阈值以上时）。
 - 行内时间列：手机/网格与窄栏 `76dp`，平板左栏足够宽（≥210dp）时 `100dp`；`timeMode=range` 按真实字体度量判断是否放得下，放不下自动降级为开始时间，保证不再出现 `10:05–11…`。
-- 地点第二行：列表行、焦点块与 4×4 手机焦点行在 `showDetails` 开启且该条有地点时显示次文字色、单行省略的地点；明日预览保持「时间 + 任务名」两列不带地点；2×2 焦点卡空间不足时可不显示地点。
+- 地点第二行：列表行、焦点块与放大后的单栏焦点行在 `showDetails` 开启且该条有地点时显示次文字色、单行省略的地点；明日预览保持「时间 + 任务名」两列不带地点；2×2 焦点卡空间不足时可不显示地点。
 - 已完成行只使用一条 `Spannable` 删除线（不再叠加 `setPaintFlags`，否则两条线叠出粗细不一），标题与状态用次文字色。
 - 行高：内容自然高度 + 有限拉伸（上下 padding 合计上限 `16dp`）。不再无限摊开到规划高度——Launcher 上报高度可能大于真实可用高度，过度拉伸会让最后一行被容器裁掉。行高由内容层 padding 真实撑高（MIUI/HyperOS 忽略 `setViewLayoutHeight`），不依赖固定行高接口。
 - 信息密度：快照每日最多 20 条并带 `completed` 计数；内容全部展示后优先保留紧凑行，不伪造空行；有隐藏任务时标记溢出。
@@ -26,7 +26,7 @@
 
 ## 外观配置
 
-设置入口在「我的 → 设置 → 界面 → 今日任务小组件」，经项目通用 `openDetailPane` 打开详情页（平板右侧分栏、手机全屏，与「关于」「助手设置」一致），页面壳复用 `AppTopBar`/`AppLayout`/`AppSectionCard`/`AppSettingsRow`。全屏详情栏（正文约 744dp）下左侧预览固定（尺寸 2×1/2×2/4×2/4×4 + 明暗/预设快捷项）、右侧表单独立滚动；项目通用普通详情栏（正文约 483–640dp）低于 700dp 阈值时预览置顶可折叠、表单独立滚动；顶栏返回/恢复默认/保存固定，并带详情栏还原按钮。行间隔在 API 31+ 用真实外边距、旧版本并入行内上留白；预览尺寸取该档已有实例的当前尺寸，没有实例才用参考值。
+设置入口在「我的 → 设置 → 界面 → 今日任务小组件」，经项目通用 `openDetailPane` 打开详情页（平板右侧分栏、手机全屏，与「关于」「助手设置」一致），页面壳复用 `AppTopBar`/`AppLayout`/`AppSectionCard`/`AppSettingsRow`。全屏详情栏（正文约 744dp）下左侧预览固定（尺寸 2×1/2×2/4×2 + 明暗/预设快捷项）、右侧表单独立滚动；项目通用普通详情栏（正文约 483–640dp）低于 700dp 阈值时预览置顶可折叠、表单独立滚动；顶栏返回/恢复默认/保存固定，并带详情栏还原按钮。行间隔在 API 31+ 用真实外边距、旧版本并入行内上留白；预览尺寸取该档已有实例的当前尺寸，没有实例才用参考值。
 
 - 一份配置作用于这台设备上的所有实例，按实例真实尺寸适配；不逐实例配置、不做主题下载、任意透明背景或新后台服务。
 - 数值与开关只改草稿并刷新预览（`previewAppearance`，合并刷新 + latest-wins），**保存**才写一次偏好；无改动禁用保存，保存成功就地反馈，`partialFailure`/`failed` 显示「已保存，桌面暂未更新」并提供只用缓存重绘。
@@ -59,7 +59,7 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
       → MethodChannel mission_book/today_widget
         → TodayWidgetProvider.publish
           → AtomicFile(noBackupFilesDir/today-widget-v1.json)
-          → 规划器 → RemoteViews 四种 provider（2×1 / 2×2 / 4×2 / 4×4）
+          → 规划器 → RemoteViews 三种 provider（2×1 / 2×2 / 4×2）
 ```
 
 `findScheduledOn` 仍是唯一排期查询入口；取消任务不进入列表，`closed`/`reportPending` 只作为派生显示文字。外观的读取/保存/预览都是独立通道方法，不触发任务查询、维护或写入。
@@ -85,8 +85,8 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 | [today_widget_bridge.dart](../../../../lib/data/notifications/today_widget_bridge.dart) | Dart 只读快照协议与外观通道转发 |
 | [today_widget_appearance.dart](../../../../lib/data/settings/today_widget_appearance.dart) | v2 外观模型、取值域、保存回执与预览 DTO |
 | [today_widget_appearance_sheet.dart](../../../../lib/presentation/me/today_widget_appearance_sheet.dart) | 经 `openDetailPane` 打开的通用组件编辑页（`AppTopBar`/`AppLayout`/`AppSectionCard`/`AppSettingsRow`；草稿、保存、重绘、离开守卫） |
-| [today_widget_preview.dart](../../../../lib/presentation/me/today_widget_preview.dart) | 展示原生同 renderer 生成的 2×1/2×2/4×2/4×4 预览图与来源信息 |
-| [TodayWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetProvider.kt) | 四种 `AppWidgetProvider`（Bar/Small/Medium/Large）、RemoteViews 渲染、尺寸解析、原子缓存、日期轮换、通道处理 |
+| [today_widget_preview.dart](../../../../lib/presentation/me/today_widget_preview.dart) | 展示原生同 renderer 生成的 2×1/2×2/4×2 预览图与来源信息 |
+| [TodayWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetProvider.kt) | 三种 `AppWidgetProvider`（Bar/Small/Medium）、RemoteViews 渲染（含放大实例的单栏/双栏版式）、尺寸解析、原子缓存、日期轮换、通道处理 |
 | [TodayWidgetAppearance.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetAppearance.kt) | v2 外观模型、校验、AtomicFile 持久化、v1 迁移与恢复 |
 | [TodayWidgetLayoutPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/TodayWidgetLayoutPlanner.kt) | 纯布局规划器与预览回执组装（含紧凑尺寸与语义色角色） |
 | [MainActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/MainActivity.kt) | 小组件点按意图交给 Flutter 今天页/任务详情 |
@@ -95,17 +95,17 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 | [today_widget_row_compact.xml](../../../../android/app/src/main/res/layout/today_widget_row_compact.xml) | 手机/网格任务行：76dp 时间列 + 标题/地点第二行 + 状态 |
 | [today_widget_row_wide.xml](../../../../android/app/src/main/res/layout/today_widget_row_wide.xml) | 平板左栏任务行：100dp 时间列 + 标题/地点第二行 + 状态 |
 | [today_widget_row_featured.xml](../../../../android/app/src/main/res/layout/today_widget_row_featured.xml) | 小/中卡焦点块：阶段、标题、时间、地点与进度位图 |
-| [today_widget_focus_row.xml](../../../../android/app/src/main/res/layout/today_widget_focus_row.xml) | 4×4 手机焦点行：柔和底色、状态、标题、时间、地点与「当前」薄荷片 |
+| [today_widget_focus_row.xml](../../../../android/app/src/main/res/layout/today_widget_focus_row.xml) | 放大后单栏版的焦点行：柔和底色、状态、标题、时间、地点与「当前」薄荷片 |
 | [today_widget_tomorrow_row.xml](../../../../android/app/src/main/res/layout/today_widget_tomorrow_row.xml) | 明日预览行：时间 + 任务名（不带地点） |
 | [today_widget_medium_tablet.xml](../../../../android/app/src/main/res/layout/today_widget_medium_tablet.xml) | 4×2 平板壳：两列网格 + 页面入口 |
-| [today_widget_large_phone.xml](../../../../android/app/src/main/res/layout/today_widget_large_phone.xml) | 4×4 手机壳：焦点行 + 时间线 + 页面入口 |
+| [today_widget_large_phone.xml](../../../../android/app/src/main/res/layout/today_widget_large_phone.xml) | 高瘦单栏壳（放大实例使用）：焦点行 + 时间线 + 页面入口 |
 | [today_widget_bar.xml](../../../../android/app/src/main/res/layout/today_widget_bar.xml) | 2×1 单行摘要（日期/当前任务/剩余数） |
 | [today_widget_two_column.xml](../../../../android/app/src/main/res/layout/today_widget_two_column.xml) | 平板两栏（左今日任务、右明日预览+完成统计；分隔线为 ImageView） |
 | [usage_widget.xml](../../../../android/app/src/main/res/layout/usage_widget.xml) | 使用统计单栏容器（亮屏/应用前台/关闭/图表/Top 应用） |
 | [usage_widget_app_row.xml](../../../../android/app/src/main/res/layout/usage_widget_app_row.xml) | 使用统计排行行：序号/应用名/时长 + 占比条，自然紧凑高度 |
 | [usage_widget_two_column.xml](../../../../android/app/src/main/res/layout/usage_widget_two_column.xml) | 使用统计两栏（左指标+Canvas 图表、右 Top 应用；分隔线为 ImageView） |
 | [usage_widget_bridge.dart](../../../../lib/data/notifications/usage_widget_bridge.dart) | 使用统计组件的通道与快照发布 |
-| [UsageWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetProvider.kt) | 使用统计四种 provider（Bar/Small/Medium/Large）、缓存、预览与 JobScheduler 刷新 |
+| [UsageWidgetProvider.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetProvider.kt) | 使用统计三种 provider（Bar/Small/Medium）、缓存、预览与 JobScheduler 刷新 |
 | [UsageChartRenderer.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageChartRenderer.kt) | 24 小时分布 Canvas 位图与柱形几何 |
 | [UsageWidgetPlanner.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/UsageWidgetPlanner.kt) | 使用统计纯排版规划器 |
 
@@ -113,12 +113,13 @@ MissionService.changes / App 恢复 / 组件首次添加或上海日期轮换
 
 - JVM 单测：`cd android && ./gradlew :app:testDebugUnitTest --offline --tests 'chat.liuxin.mission_book.TodayWidget*'`（当前 Today 规划器 22 项 + 外观 19 项，覆盖 2×1 摘要、容量与地点行、明日补位、两栏组合、宽/窄时间列与范围降级、语义色、迁移与非法拒绝）；使用统计另有规划器 15、外观 4、UsageEventRules 6。
 - Flutter：`flutter test test/presentation/today_widget_appearance_test.dart test/data/today_widget_bridge_test.dart`（模型/回执/预览/守卫/非 Android 入口）；设置页重构后定向页面/组件/分层/设计 token 112 项通过。
-- 已在 Xiaomi 25053RP5CC（Android 17 / density 400）安装实测：桌面今日任务 4 条全部显示（含地点第二行、完整时间段、单条删除线），使用统计排行 01–03 序号/名称/时长完整；设置页 4×2 与 4×4 预览同步地点行、双栏标题与排行。设置页在右侧详情栏与全屏详情栏下均可打开。
-- 未验收：2×1/4×4 新建实例与其它中间 resize 的真实桌面表现（HyperOS 选择器无法由 intent 自动添加）；深色/大字、冷启动点按、日期跨夜、组件移除与重加、选择器 `previewLayout` 的实际呈现。APK 构建成功与 JVM/Flutter 测试不能替代这些验证。
+- 已在 Xiaomi 25053RP5CC（Android 17 / density 400）安装实测：桌面今日任务 4 条全部显示（含地点第二行、完整时间段、单条删除线），使用统计排行 01–03 序号/名称/时长完整；设置页 4×2 预览同步地点行与排行。设置页在右侧详情栏与全屏详情栏下均可打开。
+- 已确认 HyperOS 平板选择器会把 4×4（220×220dp）换算成 4×2 并直接按 4×2 落地，故移除 4×4 入口；设置页尺寸切换同步去掉 4×4。
+- 未验收：2×1 新建实例与中号实例放大后的真实桌面表现（HyperOS 选择器无法由 intent 自动添加）；深色/大字、冷启动点按、日期跨夜、组件移除与重加、选择器 `previewLayout` 的实际呈现。APK 构建成功与 JVM/Flutter 测试不能替代这些验证。
 
 ## 地点展示
 
 Dart 快照的每个 row 可带 `location`。Android 解析为 `Row.location` 和 `WidgetItem.locationText`：
-- 列表行、小/中卡焦点块与 4×4 手机焦点行在 `showDetails` 开启且该条有地点时，在标题下方显示次文字色、单行省略的地点；无地点隐藏该行。
+- 列表行、小/中卡焦点块与放大后的单栏焦点行在 `showDetails` 开启且该条有地点时，在标题下方显示次文字色、单行省略的地点；无地点隐藏该行。
 - 明日预览行固定为「时间 + 任务名」，不带地点；2×2 焦点卡高度不足时可不显示地点。
 - 地点纳入无障碍摘要与预览 payload（`rows[].location`、`featured.location`），不写回任务库。

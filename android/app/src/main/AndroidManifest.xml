@@ -99,12 +99,6 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget_medium_info" />
         </receiver>
-        <receiver android:name=".TodayWidgetLarge" android:label="@string/today_widget_picker_large" android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget_large_info" />
-        </receiver>
         <receiver android:name=".UsageWidgetBar" android:label="@string/usage_widget_picker_bar" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -122,12 +116,6 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_medium_info" />
-        </receiver>
-        <receiver android:name=".UsageWidgetLarge" android:label="@string/usage_widget_picker_large" android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_large_info" />
         </receiver>
         <receiver android:name=".TodayWidgetDateReceiver" android:exported="false">
             <intent-filter>

@@ -50,6 +50,9 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Flutter 生成的 GeneratedPluginRegistrant 会注册 dev 依赖 integration_test；
+    // AGP 9 的 release 构建不把 dev 插件加入类路径，缺它时 compileReleaseJavaWithJavac 失败。
+    implementation(project(":integration_test"))
     // 纯 Kotlin 规划器与几何逻辑用 JVM 单测回归；不冒充 Android View / 设备验收。
     testImplementation("junit:junit:4.12")
 }

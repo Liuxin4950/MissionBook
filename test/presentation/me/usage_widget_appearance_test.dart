@@ -14,7 +14,7 @@ const _save = Key('usage-widget-save');
 const _reset = Key('usage-widget-reset');
 const _status = Key('usage-widget-status');
 const _surface = Key('usage-widget-preview-surface');
-const _previewLarge = Key('usage-widget-preview-size-large');
+const _previewSmall = Key('usage-widget-preview-size-small');
 const _themeDark = Key('usage-widget-theme-dark');
 const _showChart = Key('usage-widget-showChart');
 const _showScreenOn = Key('usage-widget-showScreenOn');
@@ -196,7 +196,7 @@ void main() {
           return usagePreviewEnvelope(
             sizeClass: args['sizeClass'] as String? ?? 'medium',
             theme: args['theme'] == 'dark' ? 'dark' : 'light',
-            heightDp: args['sizeClass'] == 'large' ? 220 : 109,
+            heightDp: 109,
           );
         case 'setAppearance':
           final args = call.arguments as Map<Object?, Object?>;
@@ -214,8 +214,8 @@ void main() {
     expect(previews.last['theme'], 'dark');
     expect(tester.widget<Text>(find.byKey(_status)).data, '有未保存的修改');
 
-    await tapVisible(tester, find.byKey(_previewLarge));
-    expect(previews.last['sizeClass'], 'large');
+    await tapVisible(tester, find.byKey(_previewSmall));
+    expect(previews.last['sizeClass'], 'small');
 
     await tapVisible(tester, find.byKey(_save));
     expect(written, isNotNull);

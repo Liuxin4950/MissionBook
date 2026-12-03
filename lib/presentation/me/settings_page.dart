@@ -338,7 +338,7 @@ class _SettingsPageState extends State<SettingsPage>
             key: const Key('settings-today-widget-entry'),
             icon: Icons.widgets_outlined,
             title: '今日任务小组件',
-            subtitle: '固定预览 + 独立设置页，支持 2×1 / 2×2 / 4×2 / 4×4',
+            subtitle: '固定预览 + 独立设置页，支持 2×1 / 2×2 / 4×2',
             trailing: Icon(
               Icons.chevron_right_rounded,
               size: AppMetrics.iconMd,

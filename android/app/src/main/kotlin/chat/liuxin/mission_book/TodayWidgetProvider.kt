@@ -31,11 +31,13 @@ import java.io.File
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** Three picker entries share one read-only snapshot, one appearance and one renderer. */
+/**
+ * Three picker entries share one read-only snapshot, one appearance and one renderer.
+ * 4×4 入口已移除：HyperOS 平板选择器最大 4×2，大尺寸版式改由中号实例放大后按真实尺寸触发。
+ */
 class TodayWidgetBar : TodayWidgetProvider(WidgetSizeClass.BAR, 110, 40)
 class TodayWidgetSmall : TodayWidgetProvider(WidgetSizeClass.SMALL, 109, 109)
 class TodayWidgetMedium : TodayWidgetProvider(WidgetSizeClass.MEDIUM, 220, 109)
-class TodayWidgetLarge : TodayWidgetProvider(WidgetSizeClass.LARGE, 220, 220)
 
 /**
  * 三个 provider 保持原有类名与缓存/深链入口：桌面既有实例原地升级。
@@ -44,7 +46,7 @@ class TodayWidgetLarge : TodayWidgetProvider(WidgetSizeClass.LARGE, 220, 220)
  * 外观保存/预览不触发任务查询，也不按墙钟重算阶段。
  *
  * 新视觉：题头右侧是日期与项数，当前任务用焦点块突出，4×2 显示「接下来」，
- * 4×4 手机显示时间线，4×4 平板显示今日时间线 + 明日预览与完成统计。
+ * 放大后的单栏实例显示时间线，放大到平板双栏阈值时显示今日时间线 + 明日预览与完成统计。
  */
 abstract class TodayWidgetProvider(
     internal val sizeClass: WidgetSizeClass,
@@ -118,7 +120,6 @@ abstract class TodayWidgetProvider(
             WidgetProviderSpec(TodayWidgetBar::class.java, WidgetSizeClass.BAR, 110, 40),
             WidgetProviderSpec(TodayWidgetSmall::class.java, WidgetSizeClass.SMALL, 109, 109),
             WidgetProviderSpec(TodayWidgetMedium::class.java, WidgetSizeClass.MEDIUM, 220, 109),
-            WidgetProviderSpec(TodayWidgetLarge::class.java, WidgetSizeClass.LARGE, 220, 220),
         )
 
         internal fun specFor(sizeClass: WidgetSizeClass): WidgetProviderSpec =
@@ -1962,20 +1963,22 @@ internal object TodayWidgetPreview {
     private data class PreviewSize(val widthDp: Int, val heightDp: Int, val source: String)
 
     private fun previewSize(context: Context, sizeClass: WidgetSizeClass): PreviewSize {
-        val spec = TodayWidgetProvider.specFor(sizeClass)
+        // 4×4 入口已移除：LARGE 只剩原生预览能力（HyperOS 平板选择器最大 4×2），无实例可取。
+        val spec = TodayWidgetProvider.specs.firstOrNull { it.sizeClass == sizeClass }
         val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, spec.provider))
-        for (id in ids) {
-            // 预览必须和桌面 render 一样读当前实例尺寸；尺寸列表只是可调整范围，
-            // 取第一个会把「放大后的实例」预览成最小尺寸。
-            val size = TodayWidgetSizes.current(
-                manager.getAppWidgetOptions(id), spec.defaultWidthDp, spec.defaultHeightDp,
-            )
-            return PreviewSize(
-                widthDp = Math.round(size.width).coerceAtLeast(1),
-                heightDp = Math.round(size.height).coerceAtLeast(1),
-                source = "widget",
-            )
+        if (spec != null) {
+            for (id in manager.getAppWidgetIds(ComponentName(context, spec.provider))) {
+                // 预览必须和桌面 render 一样读当前实例尺寸；尺寸列表只是可调整范围，
+                // 取第一个会把「放大后的实例」预览成最小尺寸。
+                val size = TodayWidgetSizes.current(
+                    manager.getAppWidgetOptions(id), spec.defaultWidthDp, spec.defaultHeightDp,
+                )
+                return PreviewSize(
+                    widthDp = Math.round(size.width).coerceAtLeast(1),
+                    heightDp = Math.round(size.height).coerceAtLeast(1),
+                    source = "widget",
+                )
+            }
         }
         return when (sizeClass) {
             WidgetSizeClass.BAR -> PreviewSize(

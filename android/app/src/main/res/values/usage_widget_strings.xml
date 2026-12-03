@@ -5,11 +5,9 @@
     <string name="usage_widget_picker_bar">屏幕使用 · 2×1</string>
     <string name="usage_widget_picker_small">屏幕使用 · 2×2</string>
     <string name="usage_widget_picker_medium">屏幕使用 · 4×2</string>
-    <string name="usage_widget_picker_large">屏幕使用 · 4×4</string>
     <string name="usage_widget_description_bar">2×1 摘要条：今日亮屏与熄屏时长。</string>
     <string name="usage_widget_description_small">2×2 固定小卡：亮屏时长、应用前台、屏幕关闭与 24 小时分布。</string>
     <string name="usage_widget_description_medium">4×2 横向卡：亮屏时长、应用前台、屏幕关闭与最常用应用。</string>
-    <string name="usage_widget_description_large">4×4 大卡：亮屏与 24 小时分布，附应用前台排行；可连续缩放。</string>
     <string name="usage_widget_permission">开启使用情况访问权限</string>
     <string name="usage_widget_permission_hint">点按授权后查看今日屏幕使用</string>
     <string name="usage_widget_disabled">应用感知未开启</string>

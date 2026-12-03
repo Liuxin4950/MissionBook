@@ -23,7 +23,7 @@ const _styleMinimal = Key('today-widget-style-minimal');
 const _themeDark = Key('today-widget-theme-dark');
 const _showStatus = Key('today-widget-showStatus');
 const _showDate = Key('today-widget-showDate');
-const _previewLarge = Key('today-widget-preview-size-large');
+const _previewSmall = Key('today-widget-preview-size-small');
 
 Map<String, Object?> appearanceMap([Map<String, Object?> changes = const {}]) {
   final map = TodayWidgetAppearance.defaults.toMap();
@@ -717,7 +717,7 @@ void main() {
               sizeClass: size is String ? size : 'medium',
               // 原生把 system 解析成当前明暗；测试按浅色模拟，不能把 system 原样回传。
               theme: theme == 'dark' ? 'dark' : 'light',
-              heightDp: size == 'large' ? 220 : 109,
+              widthDp: size == 'small' ? 109 : 220,
             );
           case 'setAppearance':
             saves++;
@@ -735,10 +735,10 @@ void main() {
         closeTo(220 / 109, .01),
       );
 
-      await tapVisible(tester, find.byKey(_previewLarge));
-      expect(previews.last['sizeClass'], 'large');
-      final largePreview = tester.widget<SizedBox>(find.byKey(_surface));
-      expect(largePreview.width, largePreview.height);
+      await tapVisible(tester, find.byKey(_previewSmall));
+      expect(previews.last['sizeClass'], 'small');
+      final smallPreview = tester.widget<SizedBox>(find.byKey(_surface));
+      expect(smallPreview.width, smallPreview.height);
       expect(tester.widget<Text>(find.byKey(_status)).data, '已是最新');
 
       // 预览跟随草稿的“色彩”设置：切到深色后预览请求立即带 dark，保存前不写原生。

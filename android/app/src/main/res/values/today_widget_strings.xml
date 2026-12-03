@@ -3,12 +3,10 @@
     <string name="today_widget_picker_bar">今日任务 · 2×1</string>
     <string name="today_widget_picker_small">今日任务 · 2×2</string>
     <string name="today_widget_picker_medium">今日任务 · 4×2</string>
-    <string name="today_widget_picker_large">今日任务 · 4×4</string>
     <string name="today_widget_description">在桌面查看 Mission Book 的当天任务。</string>
     <string name="today_widget_description_bar">2×1 摘要条：日期、当前任务与剩余数。</string>
     <string name="today_widget_description_small">2×2 固定小卡：当前任务与跳转入口。</string>
     <string name="today_widget_description_medium">4×2 横向卡：当前任务与接下来的安排，可调整尺寸。</string>
-    <string name="today_widget_description_large">4×4 大卡：今日任务时间线，平板显示明日预览与完成统计。</string>
     <string name="today_widget_title">今日任务</string>
     <string name="today_widget_title_small">今日</string>
     <string name="today_widget_date_short">%1$d/%2$d</string>
@@ -94,12 +92,6 @@
     <string name="today_widget_tomorrow_empty">明日暂无任务</string>
     <string name="today_widget_tomorrow_waiting">等待同步</string>
     <string name="today_widget_stats">今日已完成 %1$d / %2$d</string>
-    <string name="today_widget_preview_stats">今日已完成 1 / 7</string>
-    <string name="today_widget_preview_tomorrow">明日</string>
-    <string name="today_widget_preview_tomorrow_date">12月4日</string>
-    <string name="today_widget_preview_location">地点 · 行者楼 401</string>
     <string name="today_widget_preview_location_1">行者楼 401</string>
     <string name="today_widget_preview_location_2">二教 A203</string>
-    <string name="today_widget_preview_location_3">图书馆 302</string>
-    <string name="today_widget_preview_location_4">线上</string>
 </resources>

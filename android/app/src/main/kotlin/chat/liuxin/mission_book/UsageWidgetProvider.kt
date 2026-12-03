@@ -21,7 +21,6 @@ import java.io.File
 class UsageWidgetBar : UsageWidgetProvider(UsageWidgetSizeClass.BAR, 110, 40)
 class UsageWidgetSmall : UsageWidgetProvider(UsageWidgetSizeClass.SMALL, 109, 109)
 class UsageWidgetMedium : UsageWidgetProvider(UsageWidgetSizeClass.MEDIUM, 220, 109)
-class UsageWidgetLarge : UsageWidgetProvider(UsageWidgetSizeClass.LARGE, 220, 220)
 
 /**
  * 使用统计桌面小组件。
@@ -89,7 +88,6 @@ abstract class UsageWidgetProvider(
             UsageProviderSpec(UsageWidgetBar::class.java, UsageWidgetSizeClass.BAR, 110, 40),
             UsageProviderSpec(UsageWidgetSmall::class.java, UsageWidgetSizeClass.SMALL, 109, 109),
             UsageProviderSpec(UsageWidgetMedium::class.java, UsageWidgetSizeClass.MEDIUM, 220, 109),
-            UsageProviderSpec(UsageWidgetLarge::class.java, UsageWidgetSizeClass.LARGE, 220, 220),
         )
 
         internal fun specFor(sizeClass: UsageWidgetSizeClass): UsageProviderSpec =
@@ -1079,18 +1077,20 @@ internal object UsageWidgetPreview {
     private data class PreviewSize(val widthDp: Int, val heightDp: Int, val source: String)
 
     private fun previewSize(context: Context, sizeClass: UsageWidgetSizeClass): PreviewSize {
-        val spec = UsageWidgetProvider.specFor(sizeClass)
+        // 4×4 入口已移除：LARGE 只剩原生预览能力，无实例可取。
+        val spec = UsageWidgetProvider.specs.firstOrNull { it.sizeClass == sizeClass }
         val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, spec.provider))
-        for (id in ids) {
-            val size = TodayWidgetSizes.current(
-                manager.getAppWidgetOptions(id), spec.defaultWidthDp, spec.defaultHeightDp,
-            )
-            return PreviewSize(
-                widthDp = Math.round(size.width).coerceAtLeast(1),
-                heightDp = Math.round(size.height).coerceAtLeast(1),
-                source = "widget",
-            )
+        if (spec != null) {
+            for (id in manager.getAppWidgetIds(ComponentName(context, spec.provider))) {
+                val size = TodayWidgetSizes.current(
+                    manager.getAppWidgetOptions(id), spec.defaultWidthDp, spec.defaultHeightDp,
+                )
+                return PreviewSize(
+                    widthDp = Math.round(size.width).coerceAtLeast(1),
+                    heightDp = Math.round(size.height).coerceAtLeast(1),
+                    source = "widget",
+                )
+            }
         }
         return when (sizeClass) {
             UsageWidgetSizeClass.BAR -> PreviewSize(

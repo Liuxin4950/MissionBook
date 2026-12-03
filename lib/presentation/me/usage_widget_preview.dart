@@ -46,7 +46,6 @@ class UsageWidgetPreviewPane extends StatelessWidget {
             TodayWidgetSizeClass.bar: '2×1',
             TodayWidgetSizeClass.small: '2×2',
             TodayWidgetSizeClass.medium: '4×2',
-            TodayWidgetSizeClass.large: '4×4',
           },
           selected: sizeClass,
           onSelected: onSizeClassChanged,
