@@ -14,6 +14,7 @@ import '../widgets/app_segmented_control.dart';
 import '../widgets/app_settings_row.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/detail_pane.dart';
+import '../widgets/page_surface.dart';
 import 'today_widget_preview.dart';
 
 /// 「设置 → 界面 → 今日任务小组件」的详情页编辑器。
@@ -355,8 +356,8 @@ class TodayWidgetAppearanceEditorState
           top: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppLayout.maxPageWidth,
+              constraints: BoxConstraints(
+                maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
               ),
               child: Padding(
                 padding: AppLayout.pagePadding(context),

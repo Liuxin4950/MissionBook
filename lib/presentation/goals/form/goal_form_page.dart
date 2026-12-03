@@ -10,6 +10,7 @@ import '../../widgets/app_text_field.dart';
 import '../../widgets/app_top_bar.dart';
 import '../../widgets/app_section_card.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 import '../../widgets/detail_pane.dart';
 
 /// 收集一个目标的输入，保存成功后把真实编号交回列表页。
@@ -227,8 +228,8 @@ class _GoalFormPageState extends State<GoalFormPage> {
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppLayout.maxPageWidth,
+              constraints: BoxConstraints(
+                maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
               ),
               child: SingleChildScrollView(
                 padding: AppLayout.pagePadding(context),

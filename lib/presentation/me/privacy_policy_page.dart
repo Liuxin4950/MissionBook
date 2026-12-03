@@ -6,6 +6,7 @@ import '../../core/theme/colors.dart';
 import '../widgets/app_section_card.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/page_surface.dart';
 
 /// 以应用当前实际能力为准的隐私政策页面。
 class PrivacyPolicyPage extends StatelessWidget {
@@ -18,15 +19,17 @@ class PrivacyPolicyPage extends StatelessWidget {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: ListView(
             padding: AppLayout.pagePadding(context),
             children: [
               Text(
                 '最后更新：2026 年 12 月 1 日',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.appColors.textSecondary,
+                ),
               ),
               const SizedBox(height: AppMetrics.spaceSm),
               Text(

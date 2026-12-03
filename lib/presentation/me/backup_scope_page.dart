@@ -8,6 +8,7 @@ import '../widgets/app_section_card.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/page_footer_bar.dart';
+import '../widgets/page_surface.dart';
 
 /// 导出前选择要带走的本机资源。业务数据与材料原件是恢复必需的整体，
 /// 恢复器要求两者完全对应，因此不参与勾选。
@@ -35,8 +36,11 @@ class _BackupScopePageState extends State<BackupScopePage> {
             Expanded(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppLayout.maxPageWidth,
+                  constraints: BoxConstraints(
+                    maxWidth: pageContentMaxWidth(
+                      context,
+                      AppLayout.maxPageWidth,
+                    ),
                   ),
                   child: ListView(
                     padding: AppLayout.pagePadding(context),

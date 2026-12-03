@@ -10,6 +10,7 @@ import '../widgets/app_section_card.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/data_export_card.dart';
+import '../widgets/page_surface.dart';
 import 'backup_restore_card.dart';
 
 /// 软件设置与助手共用的完整备份页面。
@@ -30,7 +31,9 @@ class DataBackupPage extends StatelessWidget {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: ListView(
             padding: AppLayout.pagePadding(context),
             children: [

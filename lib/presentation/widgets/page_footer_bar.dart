@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
+import 'page_surface.dart';
 
 /// 主操作固定在滚动区外：统一左右边距、限宽居中、主按钮占满可用宽。
 /// 页面底部与宽屏右栏共用同一形态；键盘避让由调用方按所在容器处理
@@ -29,7 +30,9 @@ class PageFooterBar extends StatelessWidget {
       // 高度按内容收缩：footer 既可放在 Column 末尾，也可放进底部操作条。
       heightFactor: 1,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxContentWidth),
+        constraints: BoxConstraints(
+          maxWidth: pageContentMaxWidth(context, maxContentWidth),
+        ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             AppLayout.horizontalPadding(context),

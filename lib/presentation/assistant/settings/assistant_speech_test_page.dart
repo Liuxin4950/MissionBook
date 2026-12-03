@@ -7,6 +7,7 @@ import '../../../core/layout/app_layout.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../widgets/app_section_card.dart';
 import '../../widgets/app_top_bar.dart';
+import '../../widgets/page_surface.dart';
 import '../shared/assistant_voice_status.dart';
 
 /// 独立录音试用，只展示识别结果；不修改聊天草稿，不创建会话。
@@ -50,7 +51,9 @@ class _AssistantSpeechTestPageState extends State<AssistantSpeechTestPage>
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: AnimatedBuilder(
             animation: _voice,
             builder: (context, _) => ListView(

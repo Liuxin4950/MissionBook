@@ -10,6 +10,7 @@ import '../../../domain/entities/execution_event.dart';
 import '../../../domain/entities/mission_detail.dart';
 import '../../../domain/entities/mission_phase.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 import 'mission_action_controller.dart';
 import 'mission_phase_display.dart';
 
@@ -93,9 +94,9 @@ class MissionHeading extends StatelessWidget {
         Text(
           detail.ownershipInfo!.label,
           key: const Key('mission-ownership-path'),
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: context.appColors.textSecondary,
+          ),
         ),
         const SizedBox(height: AppMetrics.spaceSm),
         heading,
@@ -124,7 +125,9 @@ class MissionPageBody extends StatelessWidget {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: LayoutBuilder(
             builder: (context, available) => Column(
               children: [

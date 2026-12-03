@@ -17,6 +17,7 @@ import 'assistant_model_picker.dart';
 import 'assistant_provider_edit_page.dart';
 import 'assistant_settings_form.dart';
 import '../../widgets/detail_pane.dart';
+import '../../widgets/page_surface.dart';
 
 /// 服务目录总览：默认/摘要/当前会话模型与服务列表。
 ///
@@ -109,7 +110,9 @@ class _ModelOverviewState extends State<_ModelOverview> {
         top: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: AppLayout.formMaxWidth),
+            constraints: BoxConstraints(
+              maxWidth: pageContentMaxWidth(context, AppLayout.formMaxWidth),
+            ),
             child: ListView(
               padding: AppLayout.pagePadding(context),
               children: [

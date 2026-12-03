@@ -10,6 +10,7 @@ import '../../../core/theme/colors.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_top_bar.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 
 /// 等设置加载后再建立表单，避免默认值覆盖设备已保存配置。
 class AssistantSettingsLoader extends StatefulWidget {
@@ -146,7 +147,12 @@ class _AssistantSettingsFormState extends State<AssistantSettingsForm> {
             top: false,
             child: Center(
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: widget.maxContentWidth),
+                constraints: BoxConstraints(
+                  maxWidth: pageContentMaxWidth(
+                    context,
+                    widget.maxContentWidth,
+                  ),
+                ),
                 child: ListView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,

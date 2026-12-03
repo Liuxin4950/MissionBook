@@ -10,6 +10,7 @@ import '../../core/theme/app_metrics.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/colors.dart';
 import '../motion/motion_settings_scope.dart';
+import 'page_surface.dart';
 
 /// 稳定标记：只有助手会话路由允许使用可调分屏，普通详情保持既有布局。
 const assistantConversationPaneIdentity = 'assistant-conversation';
@@ -541,14 +542,24 @@ class DetailPaneHost extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final pane = Offstage(
-          offstage: !controller.hasContent,
-          child: Navigator(
-            key: controller.navigatorKey,
-            observers: [controller.routeObserver],
-            // 空栈垫底的初始路由；清空返回链时保留它作为终点。
-            onGenerateRoute: (_) =>
-                MaterialPageRoute(builder: (_) => const SizedBox.shrink()),
+        // 全屏子页与窄窗接管都占满工作区，此时页面外壳使用工作区限宽；
+        // 只有并排右栏保留各页自己的阅读/表单限宽。
+        final fullWidth =
+            controller.isPaneFullScreen ||
+            !AppLayout.canShowSplitPaneForWindow(
+              MediaQuery.sizeOf(context).width,
+            );
+        final pane = PageSurfaceScope(
+          fullWidth: fullWidth,
+          child: Offstage(
+            offstage: !controller.hasContent,
+            child: Navigator(
+              key: controller.navigatorKey,
+              observers: [controller.routeObserver],
+              // 空栈垫底的初始路由；清空返回链时保留它作为终点。
+              onGenerateRoute: (_) =>
+                  MaterialPageRoute(builder: (_) => const SizedBox.shrink()),
+            ),
           ),
         );
         // 系统返回先走右栏返回链（表单的未保存确认在链里生效），
@@ -736,8 +747,12 @@ class _PaneSplitDoorState extends State<PaneSplitDoor> {
                               // 闲置时退成低对比发丝线，不再像一根绿色墙；
                               // 只有悬停、聚焦或拖动时才强调为森林绿门轨。
                               color: active
-                                  ? context.appColors.primary.withValues(alpha: .62)
-                                  : context.appColors.hairline.withValues(alpha: .72),
+                                  ? context.appColors.primary.withValues(
+                                      alpha: .62,
+                                    )
+                                  : context.appColors.hairline.withValues(
+                                      alpha: .72,
+                                    ),
                               borderRadius: BorderRadius.circular(
                                 AppMetrics.radiusXs,
                               ),

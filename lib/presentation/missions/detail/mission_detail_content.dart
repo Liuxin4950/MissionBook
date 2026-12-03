@@ -9,6 +9,7 @@ import '../../../domain/entities/mission_detail.dart';
 import '../shared/mission_execution_display.dart';
 import '../../widgets/app_expansion.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 import '../../../domain/entities/mission_schedule_revision.dart';
 
 /// 详情正文和底部操作布局；只展示页面传入的事实与操作反馈。
@@ -43,7 +44,9 @@ class MissionDetailContent extends StatelessWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+        constraints: BoxConstraints(
+          maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+        ),
         child: SelectionArea(
           child: LayoutBuilder(
             builder: (context, constraints) => Column(
@@ -374,7 +377,10 @@ class _MaterialRequirementsCard extends StatelessWidget {
                     deadline != null) ...[
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: AppMetrics.spaceMd),
-                    child: Divider(height: 1, color: context.appColors.hairline),
+                    child: Divider(
+                      height: 1,
+                      color: context.appColors.hairline,
+                    ),
                   ),
                   Wrap(
                     spacing: AppMetrics.spaceSm,

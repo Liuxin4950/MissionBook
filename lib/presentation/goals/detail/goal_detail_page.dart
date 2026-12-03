@@ -19,6 +19,7 @@ import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/colors.dart';
 import '../../../domain/entities/goal.dart';
 import '../../widgets/app_top_bar.dart';
+import '../../widgets/page_surface.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_empty_state.dart';
 import '../../widgets/app_expansion.dart';
@@ -147,7 +148,9 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: FutureBuilder<Goal?>(
             future: _goal, // FutureBuilder 接收查询结果，等待、失败和成功分别展示。
             builder: (context, snapshot) {

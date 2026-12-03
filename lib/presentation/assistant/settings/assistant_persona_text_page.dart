@@ -9,6 +9,7 @@ import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_section_card.dart';
 import '../../widgets/app_top_bar.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 
 enum AssistantPersonaTextKind { role, replyStyle }
 
@@ -190,7 +191,9 @@ class _AssistantPersonaTextPageState extends State<AssistantPersonaTextPage> {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: AppLayout.formMaxWidth),
+            constraints: BoxConstraints(
+              maxWidth: pageContentMaxWidth(context, AppLayout.formMaxWidth),
+            ),
             child: ListView(
               padding: AppLayout.pagePadding(context),
               children: [

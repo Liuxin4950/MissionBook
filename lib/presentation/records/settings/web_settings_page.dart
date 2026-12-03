@@ -11,6 +11,7 @@ import '../../widgets/app_top_bar.dart';
 import '../../widgets/app_info_sheet.dart';
 import '../shared/record_scope.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 
 /// 搜索凭据和本地额度沿既有 WebService 保存，页面管理加载、草稿和反馈。
 class WebSettingsPage extends StatefulWidget {
@@ -166,8 +167,8 @@ class _WebSettingsPageState extends State<WebSettingsPage> {
           top: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppLayout.maxPageWidth,
+              constraints: BoxConstraints(
+                maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
               ),
               child: Column(
                 children: [

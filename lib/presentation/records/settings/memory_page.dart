@@ -12,6 +12,7 @@ import '../../widgets/app_section_card.dart';
 import '../../widgets/app_settings_row.dart';
 import '../../widgets/app_top_bar.dart';
 import '../../widgets/app_info_sheet.dart';
+import '../../widgets/page_surface.dart';
 import '../shared/record_scope.dart';
 import 'package:uuid/uuid.dart';
 import '../../widgets/adaptive_sheet.dart';
@@ -287,7 +288,9 @@ class _MemoryPageState extends State<MemoryPage> {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: FutureBuilder<Map<String, Object?>>(
             future: _data,
             builder: (context, snapshot) {
@@ -884,7 +887,10 @@ class _MemoryEditorState extends State<_MemoryEditor> {
                   ],
                 ),
                 if (_error != null)
-                  Text(_error!, style: TextStyle(color: context.appColors.error)),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: context.appColors.error),
+                  ),
                 const SizedBox(height: AppMetrics.spaceLg),
                 FilledButton(
                   key: const Key('memory-save'),

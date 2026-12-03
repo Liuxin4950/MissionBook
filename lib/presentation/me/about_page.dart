@@ -10,6 +10,7 @@ import '../widgets/app_section_header.dart';
 import '../widgets/app_settings_row.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/detail_pane.dart';
+import '../widgets/page_surface.dart';
 import 'privacy_policy_page.dart';
 
 const _repositoryUrl = 'https://github.com/Liuxin4950/MissionBook';
@@ -29,7 +30,9 @@ class AboutPage extends StatelessWidget {
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: ListView(
             padding: AppLayout.pagePadding(context),
             children: [
@@ -117,9 +120,9 @@ class AboutPage extends StatelessWidget {
               const SizedBox(height: AppMetrics.spaceXl),
               Text(
                 '反馈内容会发布到公开的问题列表，请勿在其中填写密码、API Key 或个人敏感资料。',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: context.appColors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.appColors.textSecondary,
+                ),
               ),
             ],
           ),

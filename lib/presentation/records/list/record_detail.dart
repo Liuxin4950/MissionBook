@@ -151,7 +151,9 @@ class _RecordDetailState extends State<RecordDetail> {
         top: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+            constraints: BoxConstraints(
+              maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+            ),
             child: FutureBuilder<RecordPage>(
               future: _data,
               builder: (c, s) {

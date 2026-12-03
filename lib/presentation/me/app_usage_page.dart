@@ -13,6 +13,7 @@ import '../widgets/app_empty_state.dart';
 import '../widgets/app_section_card.dart';
 import '../widgets/app_segmented_control.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/page_surface.dart';
 
 /// 本机应用前台/亮屏：只读日/周/月聚合，不接触第三方应用内容。
 class AppUsagePage extends StatefulWidget {
@@ -230,7 +231,9 @@ class _AppUsagePageState extends State<AppUsagePage>
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppLayout.maxPageWidth),
+          constraints: BoxConstraints(
+            maxWidth: pageContentMaxWidth(context, AppLayout.maxPageWidth),
+          ),
           child: RefreshIndicator(
             onRefresh: _load,
             child: ListView(
@@ -515,11 +518,12 @@ class _AppUsagePageState extends State<AppUsagePage>
     ],
   );
 
-  String? _coverageNote(AppUsageResult? trend) => switch (trend?.screenCoverage) {
-    AppUsageScreenCoverage.missing => '没有亮屏记录，应用前台按原始采集，可能包含无法核实的时段',
-    AppUsageScreenCoverage.partial => '部分时段缺少亮屏记录；应用前台已在有记录区间与亮屏求交',
-    _ => null,
-  };
+  String? _coverageNote(AppUsageResult? trend) =>
+      switch (trend?.screenCoverage) {
+        AppUsageScreenCoverage.missing => '没有亮屏记录，应用前台按原始采集，可能包含无法核实的时段',
+        AppUsageScreenCoverage.partial => '部分时段缺少亮屏记录；应用前台已在有记录区间与亮屏求交',
+        _ => null,
+      };
 
   Widget _metric(
     BuildContext context,
@@ -573,10 +577,7 @@ class _AppUsagePageState extends State<AppUsagePage>
                             // 亮屏时间线：每小时按亮屏秒数占本小时比例铺浅色底纹。
                             Container(
                               height: hour < screenHours.length
-                                  ? math.max(
-                                      0,
-                                      screenHours[hour] / 3600 * 100,
-                                    )
+                                  ? math.max(0, screenHours[hour] / 3600 * 100)
                                   : 0,
                               decoration: BoxDecoration(
                                 color: theme.colorScheme.primary.withValues(
@@ -624,7 +625,11 @@ class _AppUsagePageState extends State<AppUsagePage>
             Wrap(
               spacing: AppMetrics.spaceMd,
               children: [
-                _legend(context, '亮屏底纹', theme.colorScheme.primary.withValues(alpha: .18)),
+                _legend(
+                  context,
+                  '亮屏底纹',
+                  theme.colorScheme.primary.withValues(alpha: .18),
+                ),
                 _legend(context, '应用前台', theme.colorScheme.primary),
               ],
             ),
@@ -696,7 +701,9 @@ class _AppUsagePageState extends State<AppUsagePage>
         children: [
           Row(
             children: [
-              Expanded(child: Text('应用前台排行', style: theme.textTheme.titleSmall)),
+              Expanded(
+                child: Text('应用前台排行', style: theme.textTheme.titleSmall),
+              ),
               if (apps?.truncated == true)
                 Text('仅显示前 10', style: theme.textTheme.bodySmall),
             ],

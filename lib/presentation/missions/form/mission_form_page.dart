@@ -12,6 +12,7 @@ import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_top_bar.dart';
 import '../../widgets/detail_pane.dart';
 import '../../widgets/page_footer_bar.dart';
+import '../../widgets/page_surface.dart';
 import '../../widgets/adaptive_columns.dart';
 import '../../widgets/app_section_card.dart';
 import 'mission_schedule_fields.dart';
@@ -707,8 +708,11 @@ class _MissionFormPageState extends State<MissionFormPage> {
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppLayout.formMaxWidth,
+                constraints: BoxConstraints(
+                  maxWidth: pageContentMaxWidth(
+                    context,
+                    AppLayout.formMaxWidth,
+                  ),
                 ),
                 // 本页只有少量固定输入区，整体滚动保留所有输入组件。
                 // 展开日历或滚到材料设置后，标题等离屏字段仍保持同一编辑状态。

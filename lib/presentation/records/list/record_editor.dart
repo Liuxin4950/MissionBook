@@ -348,7 +348,9 @@ class _RecordEditorState extends State<RecordEditor> {
                   ? '关联当前目标'
                   : '独立记录 · 可设置目标或节点');
     return Material(
-      color: enabled ? context.appColors.surfaceMuted : context.appColors.disabled,
+      color: enabled
+          ? context.appColors.surfaceMuted
+          : context.appColors.disabled,
       borderRadius: BorderRadius.circular(AppMetrics.radiusLg),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -464,8 +466,11 @@ class _RecordEditorState extends State<RecordEditor> {
                 padding: AppLayout.pagePadding(context),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppLayout.maxPageWidth,
+                    constraints: BoxConstraints(
+                      maxWidth: pageContentMaxWidth(
+                        context,
+                        AppLayout.maxPageWidth,
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

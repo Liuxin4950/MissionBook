@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout/app_layout.dart';
 import '../../core/theme/app_metrics.dart';
 import 'detail_pane.dart';
+import 'page_surface.dart';
 
 /// 二级页面共用的顶栏：浅绿圆形返回、森林绿箭头和靠左标题。
 ///
@@ -52,9 +53,10 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
 
     return LayoutBuilder(
       builder: (context, box) {
+        final contentWidth = pageContentMaxWidth(context, maxContentWidth);
         final inset =
             AppLayout.horizontalPadding(context) +
-            ((box.maxWidth - maxContentWidth) / 2).clamp(0.0, double.infinity);
+            ((box.maxWidth - contentWidth) / 2).clamp(0.0, double.infinity);
         return AppBar(
           toolbarHeight: preferredSize.height,
           centerTitle: false,
