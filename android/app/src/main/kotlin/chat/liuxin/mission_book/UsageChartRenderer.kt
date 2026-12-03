@@ -63,6 +63,78 @@ internal object UsageChartGeometry {
  * 不再依赖 ClipDrawable 的 level（MIUI/HyperOS 实测只显示轨背景、不显示裁剪柱）。
  * 位图背景透明，柱子使用主题的 `spine` 色；全 0 数据返回 null，由调用方隐藏图表。
  */
+/**
+ * 细长比例条（时长对比、应用占比、任务进度）都画成位图，避免 MIUI/HyperOS
+ * 忽略 ClipDrawable level 或 layout_weight 的问题；宽度按比例直接裁切。
+ */
+internal object UsageBarRenderer {
+    fun bar(
+        fraction: Float,
+        widthPx: Int,
+        heightPx: Int,
+        trackColor: Int,
+        fillColor: Int,
+    ): Bitmap? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            val radius = heightPx / 2f
+            canvas.drawRoundRect(
+                RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()),
+                radius, radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = trackColor },
+            )
+            val fillWidth = (widthPx * fraction.coerceIn(0f, 1f)).coerceAtLeast(0f)
+            if (fillWidth > 0.5f) {
+                canvas.drawRoundRect(
+                    RectF(0f, 0f, fillWidth, heightPx.toFloat()),
+                    radius, radius,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor },
+                )
+            }
+            return bitmap
+        } catch (error: Exception) {
+            bitmap.recycle()
+            throw error
+        }
+    }
+
+    /** 三层时长对比：轨道 = 已记录时间，亮屏段叠在其上，应用前台段再叠在亮屏段内。 */
+    fun compare(
+        widthPx: Int,
+        heightPx: Int,
+        trackColor: Int,
+        onColor: Int,
+        frontColor: Int,
+        onFraction: Float,
+        frontFraction: Float,
+    ): Bitmap? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            val radius = heightPx / 2f
+            fun draw(width: Float, color: Int) {
+                if (width <= 0.5f) return
+                canvas.drawRoundRect(
+                    RectF(0f, 0f, width, heightPx.toFloat()),
+                    radius, radius,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color },
+                )
+            }
+            draw(widthPx.toFloat(), trackColor)
+            val onWidth = widthPx * onFraction.coerceIn(0f, 1f)
+            draw(onWidth, onColor)
+            draw(onWidth * frontFraction.coerceIn(0f, 1f), frontColor)
+            return bitmap
+        } catch (error: Exception) {
+            bitmap.recycle()
+            throw error
+        }
+    }
+}
+
 internal object UsageChartRenderer {
     fun render(
         levels: List<Int>,

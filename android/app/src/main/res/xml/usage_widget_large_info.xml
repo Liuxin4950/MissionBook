@@ -2,7 +2,7 @@
 <!-- 4×4 大卡：默认 4×4，最小 2×2，覆盖 2×4 / 4×2 等连续组合。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/usage_widget_description_large"
-    android:initialLayout="@layout/usage_widget"
+    android:initialLayout="@layout/usage_widget_large"
     android:minWidth="220dp"
     android:minHeight="220dp"
     android:minResizeWidth="110dp"

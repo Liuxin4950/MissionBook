@@ -9,7 +9,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
-import android.os.Build
 import android.util.AtomicFile
 import android.util.TypedValue
 import android.view.View
@@ -29,8 +28,11 @@ class UsageWidgetLarge : UsageWidgetProvider(UsageWidgetSizeClass.LARGE, 220, 22
  *
  * 数据不由 RemoteViews 现查：无界面 Flutter 入口复用现有 `FileAppUsageRepository`
  * （只读 JSONL；系统聚合兜底保持关闭）生成当日按设备本地日的快照，经 `mission_book/usage_widget` 通道写入
- * 私有缓存；本类只读缓存并用纯规划器排版。刷新由 WorkManager 风格的 JobScheduler
- * 承担：添加/改样即时一次，周期按外观设置 15/30/60 分钟（至少 15 分钟）。
+ * 私有缓存；本类只读缓存并用纯规划器排版。刷新由 JobScheduler 承担：添加/改样即时一次，
+ * 周期按外观设置 15/30/60 分钟（至少 15 分钟）。
+ *
+ * 新视觉：亮屏为主值，应用前台/屏幕关闭为两个指标，底部时长对比条；
+ * 图表与比例条都画成位图，避免 MIUI/HyperOS 忽略 ClipDrawable level。
  */
 abstract class UsageWidgetProvider(
     internal val sizeClass: UsageWidgetSizeClass,
@@ -253,44 +255,25 @@ abstract class UsageWidgetProvider(
             val state = stateFor(status, snapshot)
             val widthPx = Math.round(size.width * density).coerceAtLeast(1)
             val heightPx = Math.round(size.height * density).coerceAtLeast(1)
-            val request = UsageWidgetPlanRequest(
-                sizeClass = spec.sizeClass,
-                widthPx = widthPx,
-                heightPx = heightPx,
-                density = density,
-                textMetrics = AndroidWidgetTextMetrics(context),
-                appearance = appearance,
-                state = state,
-                snapshot = snapshot,
-                labels = labels(context, date),
-                theme = theme,
+            val plan = UsageWidgetPlanner.plan(
+                UsageWidgetPlanRequest(
+                    sizeClass = spec.sizeClass,
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    textMetrics = AndroidWidgetTextMetrics(context),
+                    appearance = appearance,
+                    state = state,
+                    snapshot = snapshot,
+                    labels = labels(context, date),
+                    theme = theme,
+                ),
             )
-            val views = when {
-                spec.sizeClass == UsageWidgetSizeClass.BAR ->
-                    applyPlan(context, id, UsageWidgetPlanner.planBar(request))
-                state == UsageWidgetState.DATA &&
-                    appearance.showChart &&
-                    (snapshot?.hourly?.any { it > 0 } == true ||
-                        snapshot?.screenHourly?.any { it > 0 } == true) &&
-                    usesTwoColumns(spec, widthPx / density, heightPx / density) ->
-                    applyTwoColumn(context, id, UsageWidgetPlanner.planTwoColumn(request))
-                else -> applyPlan(context, id, UsageWidgetPlanner.plan(request))
-            }
-            manager.updateAppWidget(id, views)
+            manager.updateAppWidget(id, applyPlan(context, id, plan, widthPx, heightPx))
         }
 
         private fun readSnapshotFor(context: Context, date: String): UsageWidgetSnapshot? =
             readSnapshot(context)?.takeIf { it.date == date }
-
-        /** 4×2 / 4×4 横向组合：宽度足够且高度不低于 2 行。 */
-        internal fun usesTwoColumns(
-            spec: UsageProviderSpec,
-            widthDp: Float,
-            heightDp: Float,
-        ): Boolean {
-            if (spec.sizeClass == UsageWidgetSizeClass.BAR) return false
-            return widthDp >= 360f && heightDp >= 180f
-        }
 
         internal fun stateFor(
             status: Map<String, Any?>,
@@ -302,34 +285,6 @@ abstract class UsageWidgetProvider(
             snapshot == null -> UsageWidgetState.WAITING
             !snapshot.hasData -> UsageWidgetState.EMPTY
             else -> UsageWidgetState.DATA
-        }
-
-        internal fun planFor(
-            context: Context,
-            appearance: UsageWidgetAppearance,
-            theme: String,
-            date: String,
-            widthPx: Int,
-            heightPx: Int,
-            sizeClass: UsageWidgetSizeClass,
-            snapshot: UsageWidgetSnapshot?,
-            status: Map<String, Any?>,
-        ): UsageWidgetPlan {
-            val state = stateFor(status, snapshot)
-            return UsageWidgetPlanner.plan(
-                UsageWidgetPlanRequest(
-                    sizeClass = sizeClass,
-                    widthPx = widthPx,
-                    heightPx = heightPx,
-                    density = context.resources.displayMetrics.density,
-                    textMetrics = AndroidWidgetTextMetrics(context),
-                    appearance = appearance,
-                    state = state,
-                    snapshot = snapshot,
-                    labels = labels(context, date),
-                    theme = theme,
-                ),
-            )
         }
 
         internal fun labels(context: Context, date: String): UsageWidgetLabels {
@@ -346,195 +301,219 @@ abstract class UsageWidgetProvider(
                 waitingHint = context.getString(R.string.usage_widget_waiting_hint),
                 empty = context.getString(R.string.usage_widget_empty),
                 emptyHint = context.getString(R.string.usage_widget_empty_hint),
-                screenOn = { value -> context.getString(R.string.usage_widget_screen_on, value) },
-                appForeground = { value ->
-                    context.getString(R.string.usage_widget_app_foreground, value)
+                heroLabel = context.getString(R.string.usage_widget_hero_label),
+                metricApp = context.getString(R.string.usage_widget_metric_app),
+                metricOff = context.getString(R.string.usage_widget_metric_off),
+                metricScreenShort = context.getString(R.string.usage_widget_metric_screen_short),
+                metricOffShort = context.getString(R.string.usage_widget_metric_off_short),
+                rankHead = context.getString(R.string.usage_widget_rank_head),
+                rankTail = context.getString(R.string.usage_widget_rank_tail),
+                topAppMeta = { foreground, share ->
+                    context.getString(R.string.usage_widget_top_app_meta, foreground, share)
                 },
-                screenOff = { value -> context.getString(R.string.usage_widget_screen_off, value) },
                 partial = context.getString(R.string.usage_widget_partial),
                 footer = context.getString(R.string.usage_widget_footer),
                 topApps = context.getString(R.string.usage_widget_top_apps),
             )
         }
 
-        /** 4×2 / 4×4 组合渲染：左栏总时长+亮屏+图表，右栏 Top 应用。 */
-        internal fun applyTwoColumn(
-            context: Context,
-            widgetId: Int,
-            plan: UsageTwoColumnPlan,
-        ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.usage_widget_two_column)
-            val colors = plan.colors
-            val metrics = plan.metrics
-            views.setImageViewResource(
-                R.id.usage_widget_card_surface,
-                TodayWidgetProvider.surfaceDrawable(plan.theme, metrics.radiusDp),
-            )
-            views.setViewPadding(
-                R.id.usage_widget_content,
-                metrics.horizontalPaddingPx,
-                metrics.verticalPaddingPx,
-                metrics.horizontalPaddingPx,
-                metrics.verticalPaddingPx,
-            )
-            views.setTextViewText(R.id.usage_widget_title, plan.title)
-            views.setTextViewTextSize(
-                R.id.usage_widget_title, TypedValue.COMPLEX_UNIT_SP, metrics.headerSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_title, colors.primaryText)
-            views.setTextViewText(R.id.usage_widget_date, plan.date)
-            views.setTextViewTextSize(
-                R.id.usage_widget_date, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_date, colors.secondaryText)
-            views.setTextViewText(R.id.usage_widget_total, plan.screenOn.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_total, TypedValue.COMPLEX_UNIT_SP, metrics.totalSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_total, colors.primaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_total, if (plan.screenOn == null) View.GONE else View.VISIBLE,
-            )
-            views.setTextViewText(R.id.usage_widget_screen_on, plan.appForeground.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_screen_on, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_screen_on, colors.secondaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_screen_on,
-                if (plan.appForeground == null) View.GONE else View.VISIBLE,
-            )
-            views.setTextViewText(R.id.usage_widget_screen_off, plan.screenOff.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_screen_off, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_screen_off, colors.secondaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_screen_off,
-                if (plan.screenOff == null) View.GONE else View.VISIBLE,
-            )
-            val chartBitmap = if (plan.chart.visible) {
-                chartBitmap(
-                    context,
-                    plan.chart.levels,
-                    plan.chart.screenLevels,
-                    plan.metrics.chartWidthPx,
-                    plan.metrics.chartHeightPx,
-                    colors.spine,
-                )
-            } else {
-                null
+        internal fun surfaceDrawable(theme: String, radiusDp: Int): Int = when (theme) {
+            WidgetPlan.THEME_DARK -> when (radiusDp) {
+                8 -> R.drawable.usage_widget_background_dark_r8
+                12 -> R.drawable.usage_widget_background_dark_r12
+                else -> R.drawable.usage_widget_background_dark
             }
-            views.setViewVisibility(
-                R.id.usage_widget_chart,
-                if (chartBitmap == null) View.GONE else View.VISIBLE,
-            )
-            if (chartBitmap != null) {
-                views.setImageViewBitmap(R.id.usage_widget_chart, chartBitmap)
-                views.setContentDescription(R.id.usage_widget_chart, plan.chart.description)
+            else -> when (radiusDp) {
+                8 -> R.drawable.usage_widget_background_light_r8
+                12 -> R.drawable.usage_widget_background_light_r12
+                else -> R.drawable.usage_widget_background_light
             }
-            views.setTextViewText(R.id.usage_widget_footer, plan.footer.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_footer, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_footer, colors.accentText)
-            views.setViewVisibility(
-                R.id.usage_widget_footer, if (plan.footer == null) View.GONE else View.VISIBLE,
-            )
-            views.removeAllViews(R.id.usage_widget_apps)
-            for (row in plan.apps) {
-                views.addView(
-                    R.id.usage_widget_apps,
-                    buildAppRow(
-                        context = context,
-                        widgetId = widgetId,
-                        colors = plan.colors,
-                        theme = plan.theme,
-                        appSp = plan.metrics.appSp,
-                        metaSp = plan.metrics.metaSp,
-                        row = row,
-                        rowHeightPx = plan.metrics.appRowHeightPx,
-                        baseRowHeightPx = plan.metrics.appRowBaseHeightPx,
-                    ),
-                )
-            }
-            views.setViewVisibility(
-                R.id.usage_widget_apps,
-                if (plan.apps.isEmpty()) View.GONE else View.VISIBLE,
-            )
-            views.setContentDescription(R.id.usage_widget_root, plan.contentDescription)
-            views.setOnClickPendingIntent(
-                R.id.usage_widget_root, openUsageIntent(context, widgetId),
-            )
-            views.setOnClickPendingIntent(
-                R.id.usage_widget_header, openUsageIntent(context, widgetId),
-            )
-            return views
         }
 
-        /** 桌面与预览共用的 RemoteViews 应用器。 */
+        /** 桌面、预览共用的 RemoteViews 应用器；按规划器选出的版式分发。 */
         internal fun applyPlan(
             context: Context,
             widgetId: Int,
             plan: UsageWidgetPlan,
-        ): RemoteViews {
-            if (plan.layout == UsageWidgetPlan.LAYOUT_BAR) {
-                return applyBar(context, widgetId, plan)
-            }
-            val views = RemoteViews(context.packageName, R.layout.usage_widget)
-            val colors = plan.colors
-            val metrics = plan.metrics
+            widthPx: Int,
+            heightPx: Int,
+        ): RemoteViews = when (plan.layout) {
+            UsageWidgetLayout.BAR -> applyBar(context, widgetId, plan)
+            UsageWidgetLayout.SMALL -> applySmall(context, widgetId, plan)
+            UsageWidgetLayout.MEDIUM -> applyMedium(context, widgetId, plan)
+            UsageWidgetLayout.LARGE -> applyLarge(context, widgetId, plan)
+            UsageWidgetLayout.WIDE -> applyWide(context, widgetId, plan)
+        }
+
+        private fun applySurface(views: RemoteViews, plan: UsageWidgetPlan) {
             views.setImageViewResource(
                 R.id.usage_widget_card_surface,
-                TodayWidgetProvider.surfaceDrawable(plan.theme, metrics.radiusDp),
+                surfaceDrawable(plan.theme, plan.metrics.radiusDp),
             )
-            views.setViewPadding(
-                R.id.usage_widget_content,
-                metrics.horizontalPaddingPx,
-                metrics.verticalPaddingPx,
-                metrics.horizontalPaddingPx,
-                metrics.verticalPaddingPx,
-            )
+        }
+
+        private fun applyHeader(views: RemoteViews, plan: UsageWidgetPlan) {
             views.setTextViewText(R.id.usage_widget_title, plan.title)
             views.setTextViewTextSize(
-                R.id.usage_widget_title, TypedValue.COMPLEX_UNIT_SP, metrics.headerSp.toFloat(),
+                R.id.usage_widget_title, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.headerSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_title, colors.primaryText)
+            views.setTextColor(R.id.usage_widget_title, plan.colors.primaryText)
             views.setTextViewText(R.id.usage_widget_date, plan.date)
             views.setTextViewTextSize(
-                R.id.usage_widget_date, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+                R.id.usage_widget_date, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.metaSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_date, colors.secondaryText)
+            views.setTextColor(R.id.usage_widget_date, plan.colors.secondaryText)
+        }
 
-            views.setTextViewText(R.id.usage_widget_total, plan.screenOn.orEmpty())
+        private fun applyHero(views: RemoteViews, plan: UsageWidgetPlan) {
+            val hero = plan.hero
+            val hours = hero?.hours
+            views.setTextViewText(R.id.usage_widget_hero_hours, hours.orEmpty())
             views.setTextViewTextSize(
-                R.id.usage_widget_total, TypedValue.COMPLEX_UNIT_SP, metrics.totalSp.toFloat(),
+                R.id.usage_widget_hero_hours, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.heroSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_total, colors.primaryText)
+            views.setTextColor(R.id.usage_widget_hero_hours, plan.colors.spine)
             views.setViewVisibility(
-                R.id.usage_widget_total, if (plan.screenOn == null) View.GONE else View.VISIBLE,
+                R.id.usage_widget_hero_hours,
+                if (hours.isNullOrEmpty()) View.GONE else View.VISIBLE,
             )
-            views.setTextViewText(R.id.usage_widget_screen_on, plan.appForeground.orEmpty())
             views.setTextViewTextSize(
-                R.id.usage_widget_screen_on, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+                R.id.usage_widget_hero_hours_unit, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.heroUnitSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_screen_on, colors.secondaryText)
+            views.setTextColor(R.id.usage_widget_hero_hours_unit, plan.colors.spine)
             views.setViewVisibility(
-                R.id.usage_widget_screen_on,
-                if (plan.appForeground == null) View.GONE else View.VISIBLE,
+                R.id.usage_widget_hero_hours_unit,
+                if (hours.isNullOrEmpty()) View.GONE else View.VISIBLE,
             )
-            views.setTextViewText(R.id.usage_widget_screen_off, plan.screenOff.orEmpty())
+            views.setTextViewText(R.id.usage_widget_hero_minutes, hero?.minutes.orEmpty())
             views.setTextViewTextSize(
-                R.id.usage_widget_screen_off, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+                R.id.usage_widget_hero_minutes, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.heroSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_screen_off, colors.secondaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_screen_off,
-                if (plan.screenOff == null) View.GONE else View.VISIBLE,
+            views.setTextColor(R.id.usage_widget_hero_minutes, plan.colors.spine)
+            views.setTextViewTextSize(
+                R.id.usage_widget_hero_minutes_unit, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.heroUnitSp.toFloat(),
             )
+            views.setTextColor(R.id.usage_widget_hero_minutes_unit, plan.colors.spine)
+        }
 
+        private fun applyMetrics(views: RemoteViews, plan: UsageWidgetPlan) {
+            val app = plan.metricPairs.getOrNull(0)
+            val off = plan.metricPairs.getOrNull(1)
+            views.setViewVisibility(
+                R.id.usage_widget_metric_app_block,
+                if (app == null) View.GONE else View.VISIBLE,
+            )
+            if (app != null) {
+                views.setTextViewText(R.id.usage_widget_metric_app_label, app.label)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_app_label, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricLabelSp.toFloat(),
+                )
+                views.setTextColor(R.id.usage_widget_metric_app_label, plan.colors.secondaryText)
+                views.setTextViewText(R.id.usage_widget_metric_app_value, app.value)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_app_value, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricValueSp.toFloat(),
+                )
+                views.setTextColor(R.id.usage_widget_metric_app_value, plan.colors.primaryText)
+            }
+            views.setViewVisibility(
+                R.id.usage_widget_metric_off_block,
+                if (off == null) View.GONE else View.VISIBLE,
+            )
+            if (off != null) {
+                views.setTextViewText(R.id.usage_widget_metric_off_label, off.label)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_off_label, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricLabelSp.toFloat(),
+                )
+                views.setTextColor(R.id.usage_widget_metric_off_label, plan.colors.secondaryText)
+                views.setTextViewText(R.id.usage_widget_metric_off_value, off.value)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_off_value, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricValueSp.toFloat(),
+                )
+                views.setTextColor(R.id.usage_widget_metric_off_value, plan.colors.primaryText)
+            }
+        }
+
+        private fun applyCompare(
+            context: Context,
+            views: RemoteViews,
+            plan: UsageWidgetPlan,
+            widthPx: Int,
+        ) {
+            val compare = plan.compare
+            val bitmap = if (compare != null && widthPx > 0 && plan.metrics.compareHeightPx > 0) {
+                val (track, on, front) = compareColors(plan.theme)
+                UsageBarRenderer.compare(
+                    widthPx = widthPx,
+                    heightPx = plan.metrics.compareHeightPx,
+                    trackColor = track,
+                    onColor = on,
+                    frontColor = front,
+                    onFraction = compare.onFraction,
+                    frontFraction = compare.frontFraction,
+                )?.also { it.density = context.resources.displayMetrics.densityDpi }
+            } else {
+                null
+            }
+            views.setViewVisibility(
+                R.id.usage_widget_compare,
+                if (bitmap == null) View.GONE else View.VISIBLE,
+            )
+            if (bitmap != null) {
+                views.setImageViewBitmap(R.id.usage_widget_compare, bitmap)
+            }
+        }
+
+        private fun applyChart(
+            context: Context,
+            views: RemoteViews,
+            plan: UsageWidgetPlan,
+        ) {
+            val chart = plan.chart
+            val bitmap = if (chart.visible && plan.metrics.chartHeightPx > 0) {
+                chartBitmap(
+                    context,
+                    chart.levels,
+                    chart.screenLevels,
+                    plan.metrics.chartWidthPx,
+                    plan.metrics.chartHeightPx,
+                    plan.colors.spine,
+                )
+            } else {
+                null
+            }
+            views.setViewVisibility(
+                R.id.usage_widget_chart,
+                if (bitmap == null) View.GONE else View.VISIBLE,
+            )
+            views.setViewVisibility(
+                R.id.usage_widget_axis,
+                if (bitmap == null) View.GONE else View.VISIBLE,
+            )
+            if (bitmap != null) {
+                views.setImageViewBitmap(R.id.usage_widget_chart, bitmap)
+                views.setContentDescription(R.id.usage_widget_chart, chart.description)
+            }
+        }
+
+        private fun applyApps(
+            context: Context,
+            views: RemoteViews,
+            widgetId: Int,
+            plan: UsageWidgetPlan,
+            barWidthPx: Int,
+        ) {
             views.removeAllViews(R.id.usage_widget_apps)
-            for (row in plan.apps) {
+            for ((index, row) in plan.apps.withIndex()) {
                 views.addView(
                     R.id.usage_widget_apps,
                     buildAppRow(
@@ -545,8 +524,8 @@ abstract class UsageWidgetProvider(
                         appSp = plan.metrics.appSp,
                         metaSp = plan.metrics.metaSp,
                         row = row,
-                        rowHeightPx = plan.metrics.appRowHeightPx,
-                        baseRowHeightPx = plan.metrics.appRowBaseHeightPx,
+                        barWidthPx = barWidthPx,
+                        showDivider = index < plan.apps.lastIndex,
                     ),
                 )
             }
@@ -554,67 +533,332 @@ abstract class UsageWidgetProvider(
                 R.id.usage_widget_apps,
                 if (plan.apps.isEmpty()) View.GONE else View.VISIBLE,
             )
+        }
 
-            val chartBitmap = if (plan.chart.visible) {
-                chartBitmap(
-                    context,
-                    plan.chart.levels,
-                    plan.chart.screenLevels,
-                    plan.metrics.chartWidthPx,
-                    plan.metrics.chartHeightPx,
-                    colors.spine,
-                )
-            } else {
-                null
-            }
+        private fun setMessage(
+            views: RemoteViews,
+            plan: UsageWidgetPlan,
+            dataId: Int,
+        ) {
+            val hasData = plan.state == UsageWidgetState.DATA && plan.hero != null
+            views.setViewVisibility(dataId, if (hasData) View.VISIBLE else View.GONE)
             views.setViewVisibility(
-                R.id.usage_widget_chart,
-                if (chartBitmap == null) View.GONE else View.VISIBLE,
+                R.id.usage_widget_message_group,
+                if (hasData) View.GONE else View.VISIBLE,
             )
-            if (chartBitmap != null) {
-                views.setImageViewBitmap(R.id.usage_widget_chart, chartBitmap)
-                views.setContentDescription(R.id.usage_widget_chart, plan.chart.description)
-            }
-
             views.setTextViewText(R.id.usage_widget_message, plan.message.orEmpty())
             views.setTextViewTextSize(
                 R.id.usage_widget_message, TypedValue.COMPLEX_UNIT_SP, 14f,
             )
-            views.setTextColor(R.id.usage_widget_message, colors.primaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_message,
-                if (plan.message == null) View.GONE else View.VISIBLE,
-            )
+            views.setTextColor(R.id.usage_widget_message, plan.colors.primaryText)
             views.setTextViewText(R.id.usage_widget_hint, plan.hint.orEmpty())
             views.setTextViewTextSize(
-                R.id.usage_widget_hint, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+                R.id.usage_widget_hint, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.metaSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_hint, colors.secondaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_hint,
-                if (plan.hint == null) View.GONE else View.VISIBLE,
-            )
+            views.setTextColor(R.id.usage_widget_hint, plan.colors.secondaryText)
+        }
+
+        private fun setFooter(views: RemoteViews, plan: UsageWidgetPlan) {
             views.setTextViewText(R.id.usage_widget_footer, plan.footer.orEmpty())
             views.setTextViewTextSize(
-                R.id.usage_widget_footer, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
+                R.id.usage_widget_footer, TypedValue.COMPLEX_UNIT_SP,
+                plan.metrics.metaSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_footer, colors.accentText)
+            views.setTextColor(R.id.usage_widget_footer, plan.colors.secondaryText)
             views.setViewVisibility(
                 R.id.usage_widget_footer,
                 if (plan.footer == null) View.GONE else View.VISIBLE,
             )
+        }
 
-            val target = if (plan.state == UsageWidgetState.PERMISSION) {
-                usageAccessIntent(context, widgetId)
-            } else {
-                openUsageIntent(context, widgetId)
+        private fun applySmall(
+            context: Context,
+            widgetId: Int,
+            plan: UsageWidgetPlan,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.usage_widget)
+            applySurface(views, plan)
+            views.setViewPadding(
+                R.id.usage_widget_content,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+            )
+            applyHeader(views, plan)
+            applyHero(views, plan)
+            views.setTextViewText(R.id.usage_widget_hero_label, plan.heroLabel)
+            views.setTextColor(R.id.usage_widget_hero_label, plan.colors.secondaryText)
+            setMessage(views, plan, R.id.usage_widget_small_data)
+
+            val app = plan.metricPairs.getOrNull(0)
+            val off = plan.metricPairs.getOrNull(1)
+            views.setViewVisibility(
+                R.id.usage_widget_metric_chip_app,
+                if (app == null) View.GONE else View.VISIBLE,
+            )
+            if (app != null) {
+                views.setImageViewResource(
+                    R.id.usage_widget_metric_chip_app_surface,
+                    if (plan.theme == WidgetPlan.THEME_DARK) {
+                        R.drawable.usage_widget_metric_chip_dark
+                    } else {
+                        R.drawable.usage_widget_metric_chip_light
+                    },
+                )
+                views.setTextViewText(R.id.usage_widget_metric_app_label, app.label)
+                views.setTextColor(R.id.usage_widget_metric_app_label, plan.colors.secondaryText)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_app_label, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricLabelSp.toFloat(),
+                )
+                views.setTextViewText(R.id.usage_widget_metric_app_value, app.value)
+                views.setTextColor(R.id.usage_widget_metric_app_value, plan.colors.primaryText)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_app_value, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricValueSp.toFloat(),
+                )
             }
+            views.setViewVisibility(
+                R.id.usage_widget_metric_chip_off,
+                if (off == null) View.GONE else View.VISIBLE,
+            )
+            if (off != null) {
+                views.setImageViewResource(
+                    R.id.usage_widget_metric_chip_off_surface,
+                    if (plan.theme == WidgetPlan.THEME_DARK) {
+                        R.drawable.usage_widget_metric_chip_dark
+                    } else {
+                        R.drawable.usage_widget_metric_chip_light
+                    },
+                )
+                views.setTextViewText(R.id.usage_widget_metric_off_label, off.label)
+                views.setTextColor(R.id.usage_widget_metric_off_label, plan.colors.secondaryText)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_off_label, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricLabelSp.toFloat(),
+                )
+                views.setTextViewText(R.id.usage_widget_metric_off_value, off.value)
+                views.setTextColor(R.id.usage_widget_metric_off_value, plan.colors.primaryText)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_metric_off_value, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricValueSp.toFloat(),
+                )
+            }
+            applyCompare(context, views, plan, plan.metrics.chartWidthPx)
+            applyChart(context, views, plan)
+            setFooter(views, plan)
+            val target = targetIntent(context, widgetId, plan)
             views.setOnClickPendingIntent(R.id.usage_widget_root, target)
             views.setOnClickPendingIntent(R.id.usage_widget_header, target)
             views.setOnClickPendingIntent(R.id.usage_widget_message, target)
-            views.setOnClickPendingIntent(R.id.usage_widget_hint, target)
-            views.setOnClickPendingIntent(R.id.usage_widget_footer, target)
             views.setContentDescription(R.id.usage_widget_root, plan.contentDescription)
+            return views
+        }
+
+        private fun applyMedium(
+            context: Context,
+            widgetId: Int,
+            plan: UsageWidgetPlan,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.usage_widget_medium)
+            applySurface(views, plan)
+            views.setViewPadding(
+                R.id.usage_widget_content,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+            )
+            applyHeader(views, plan)
+            applyHero(views, plan)
+            views.setTextViewText(R.id.usage_widget_hero_label, plan.heroLabel)
+            views.setTextColor(R.id.usage_widget_hero_label, plan.colors.secondaryText)
+            applyMetrics(views, plan)
+            setMessage(views, plan, R.id.usage_widget_medium_data)
+            applyCompare(context, views, plan, plan.metrics.chartWidthPx)
+
+            val topApp = plan.topApp
+            views.setViewVisibility(
+                R.id.usage_widget_top_app,
+                if (topApp == null) View.GONE else View.VISIBLE,
+            )
+            if (topApp != null) {
+                views.setTextViewText(R.id.usage_widget_top_app_initial, topApp.initial)
+                views.setTextColor(
+                    R.id.usage_widget_top_app_initial,
+                    if (plan.theme == WidgetPlan.THEME_DARK) {
+                        plan.colors.onAccent
+                    } else {
+                        plan.colors.spine
+                    },
+                )
+                views.setTextViewTextSize(
+                    R.id.usage_widget_top_app_initial, TypedValue.COMPLEX_UNIT_SP, 10f,
+                )
+                views.setTextViewText(R.id.usage_widget_top_app_label, topApp.label)
+                views.setTextColor(R.id.usage_widget_top_app_label, plan.colors.primaryText)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_top_app_label, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.appSp.toFloat(),
+                )
+                views.setTextViewText(R.id.usage_widget_top_app_meta, topApp.meta)
+                views.setTextColor(R.id.usage_widget_top_app_meta, plan.colors.secondaryText)
+                views.setTextViewTextSize(
+                    R.id.usage_widget_top_app_meta, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metaSp.toFloat(),
+                )
+            }
+            setFooter(views, plan)
+            val target = targetIntent(context, widgetId, plan)
+            views.setOnClickPendingIntent(R.id.usage_widget_root, target)
+            views.setOnClickPendingIntent(R.id.usage_widget_header, target)
+            views.setOnClickPendingIntent(R.id.usage_widget_message, target)
+            views.setContentDescription(R.id.usage_widget_root, plan.contentDescription)
+            return views
+        }
+
+        private fun applyLarge(
+            context: Context,
+            widgetId: Int,
+            plan: UsageWidgetPlan,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.usage_widget_large)
+            applySurface(views, plan)
+            views.setViewPadding(
+                R.id.usage_widget_content,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+            )
+            applyHeader(views, plan)
+            applyHero(views, plan)
+            views.setTextViewText(R.id.usage_widget_hero_label, plan.heroLabel)
+            views.setTextColor(R.id.usage_widget_hero_label, plan.colors.secondaryText)
+            applyMetrics(views, plan)
+            setMessage(views, plan, R.id.usage_widget_large_data)
+            applyChart(context, views, plan)
+            views.setTextViewText(R.id.usage_widget_rank_head_label, plan.rankHead)
+            views.setTextColor(R.id.usage_widget_rank_head_label, plan.colors.primaryText)
+            views.setTextViewText(R.id.usage_widget_rank_head_tail, plan.rankTail)
+            views.setTextColor(R.id.usage_widget_rank_head_tail, plan.colors.secondaryText)
+            applyApps(context, views, widgetId, plan, plan.metrics.rankWidthPx)
+            setFooter(views, plan)
+            val target = targetIntent(context, widgetId, plan)
+            views.setOnClickPendingIntent(R.id.usage_widget_root, target)
+            views.setOnClickPendingIntent(R.id.usage_widget_header, target)
+            views.setOnClickPendingIntent(R.id.usage_widget_message, target)
+            views.setContentDescription(R.id.usage_widget_root, plan.contentDescription)
+            return views
+        }
+
+        private fun applyWide(
+            context: Context,
+            widgetId: Int,
+            plan: UsageWidgetPlan,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.usage_widget_two_column)
+            applySurface(views, plan)
+            views.setViewPadding(
+                R.id.usage_widget_content,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+            )
+            applyHeader(views, plan)
+            applyHero(views, plan)
+            applyMetrics(views, plan)
+            setMessage(views, plan, R.id.usage_widget_columns)
+            applyChart(context, views, plan)
+            views.setTextViewText(R.id.usage_widget_rank_head_label, plan.rankHead)
+            views.setTextColor(R.id.usage_widget_rank_head_label, plan.colors.primaryText)
+            views.setTextViewText(R.id.usage_widget_rank_head_tail, plan.rankTail)
+            views.setTextColor(R.id.usage_widget_rank_head_tail, plan.colors.secondaryText)
+            applyApps(context, views, widgetId, plan, plan.metrics.rankWidthPx)
+            setFooter(views, plan)
+            val target = targetIntent(context, widgetId, plan)
+            views.setOnClickPendingIntent(R.id.usage_widget_root, target)
+            views.setOnClickPendingIntent(R.id.usage_widget_header, target)
+            views.setOnClickPendingIntent(R.id.usage_widget_message, target)
+            views.setContentDescription(R.id.usage_widget_root, plan.contentDescription)
+            return views
+        }
+
+        private fun applyBar(
+            context: Context,
+            widgetId: Int,
+            plan: UsageWidgetPlan,
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.usage_widget_bar)
+            applySurface(views, plan)
+            views.setViewPadding(
+                R.id.usage_widget_bar_content,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+                plan.metrics.horizontalPaddingPx,
+                plan.metrics.verticalPaddingPx,
+            )
+            val hasData = plan.state == UsageWidgetState.DATA && plan.hero != null
+            views.setViewVisibility(
+                R.id.usage_widget_bar_data,
+                if (hasData) View.VISIBLE else View.GONE,
+            )
+            views.setTextViewText(R.id.usage_widget_bar_message, plan.message.orEmpty())
+            views.setTextViewTextSize(
+                R.id.usage_widget_bar_message, TypedValue.COMPLEX_UNIT_SP, 12f,
+            )
+            views.setTextColor(R.id.usage_widget_bar_message, plan.colors.primaryText)
+            views.setViewVisibility(
+                R.id.usage_widget_bar_message,
+                if (hasData) View.GONE else View.VISIBLE,
+            )
+            if (hasData) {
+                val on = plan.metricPairs.getOrNull(0)
+                val off = plan.metricPairs.getOrNull(1)
+                views.setTextViewText(R.id.usage_widget_bar_label_on, on?.label.orEmpty())
+                views.setTextColor(
+                    R.id.usage_widget_bar_label_on, plan.colors.secondaryText,
+                )
+                views.setTextViewTextSize(
+                    R.id.usage_widget_bar_label_on, TypedValue.COMPLEX_UNIT_SP, 9f,
+                )
+                views.setTextViewText(R.id.usage_widget_bar_total, on?.value.orEmpty())
+                views.setTextViewTextSize(
+                    R.id.usage_widget_bar_total, TypedValue.COMPLEX_UNIT_SP,
+                    plan.metrics.metricValueSp.toFloat(),
+                )
+                views.setTextColor(R.id.usage_widget_bar_total, plan.colors.spine)
+                views.setTextViewText(R.id.usage_widget_bar_label_off, off?.label.orEmpty())
+                views.setTextColor(
+                    R.id.usage_widget_bar_label_off, plan.colors.secondaryText,
+                )
+                views.setTextViewTextSize(
+                    R.id.usage_widget_bar_label_off, TypedValue.COMPLEX_UNIT_SP, 9f,
+                )
+                views.setTextViewText(R.id.usage_widget_bar_off, off?.value.orEmpty())
+                views.setTextViewTextSize(
+                    R.id.usage_widget_bar_off, TypedValue.COMPLEX_UNIT_SP, 14f,
+                )
+                views.setTextColor(R.id.usage_widget_bar_off, plan.colors.primaryText)
+                views.setImageViewResource(
+                    R.id.usage_widget_bar_divider,
+                    if (plan.theme == WidgetPlan.THEME_DARK) {
+                        R.drawable.today_widget_row_divider_dark
+                    } else {
+                        R.drawable.today_widget_row_divider_light
+                    },
+                )
+                applyCompare(context, views, plan, plan.metrics.chartWidthPx.coerceAtLeast(
+                    plan.metrics.metricValueSp,
+                ))
+            }
+            views.setOnClickPendingIntent(
+                R.id.usage_widget_bar_root, targetIntent(context, widgetId, plan),
+            )
+            views.setContentDescription(R.id.usage_widget_bar_root, plan.contentDescription)
             return views
         }
 
@@ -630,7 +874,7 @@ abstract class UsageWidgetProvider(
             widthPx: Int,
             heightPx: Int,
             barColor: Int,
-        ): android.graphics.Bitmap? {
+        ): Bitmap? {
             if (widthPx <= 0 || heightPx <= 0) return null
             // 高度必须是规划的全高，ImageView 才能以 wrap_content 撑满；只压缩宽度，
             // 把 ARGB 位图控制在约 600KB（RemoteViews/Binder 事务安全）。
@@ -649,77 +893,6 @@ abstract class UsageWidgetProvider(
             }
         }
 
-        /** 2×1 摘要条：总时长 / Top1 名称与时长 / 占比。 */
-        private fun applyBar(
-            context: Context,
-            widgetId: Int,
-            plan: UsageWidgetPlan,
-        ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.usage_widget_bar)
-            val colors = plan.colors
-            val metrics = plan.metrics
-            views.setImageViewResource(
-                R.id.usage_widget_card_surface,
-                TodayWidgetProvider.surfaceDrawable(plan.theme, metrics.radiusDp),
-            )
-            views.setViewPadding(
-                R.id.usage_widget_bar_content,
-                metrics.horizontalPaddingPx,
-                metrics.verticalPaddingPx,
-                metrics.horizontalPaddingPx,
-                metrics.verticalPaddingPx,
-            )
-            val top = plan.apps.firstOrNull()
-            val dataVisible = plan.message == null
-            views.setTextViewText(R.id.usage_widget_bar_total, plan.screenOn.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_bar_total, TypedValue.COMPLEX_UNIT_SP, metrics.totalSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_bar_total, colors.primaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_bar_total,
-                if (dataVisible && plan.screenOn != null) View.VISIBLE else View.GONE,
-            )
-            views.setTextViewText(
-                R.id.usage_widget_bar_top,
-                top?.let { "${it.label} · ${it.duration}" }.orEmpty(),
-            )
-            views.setTextViewTextSize(
-                R.id.usage_widget_bar_top, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_bar_top, colors.primaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_bar_top, if (dataVisible && top != null) View.VISIBLE else View.GONE,
-            )
-            views.setTextViewText(R.id.usage_widget_bar_share, top?.shareText.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_bar_share, TypedValue.COMPLEX_UNIT_SP, metrics.metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_bar_share, colors.accentText)
-            views.setViewVisibility(
-                R.id.usage_widget_bar_share,
-                if (dataVisible && top != null && plan.showShare) View.VISIBLE else View.GONE,
-            )
-            views.setTextViewText(R.id.usage_widget_bar_message, plan.message.orEmpty())
-            views.setTextViewTextSize(
-                R.id.usage_widget_bar_message, TypedValue.COMPLEX_UNIT_SP, 13f,
-            )
-            views.setTextColor(R.id.usage_widget_bar_message, colors.primaryText)
-            views.setViewVisibility(
-                R.id.usage_widget_bar_message, if (plan.message == null) View.GONE else View.VISIBLE,
-            )
-            views.setContentDescription(R.id.usage_widget_bar_root, plan.contentDescription)
-            views.setOnClickPendingIntent(
-                R.id.usage_widget_bar_root,
-                if (plan.state == UsageWidgetState.PERMISSION) {
-                    usageAccessIntent(context, widgetId)
-                } else {
-                    openUsageIntent(context, widgetId)
-                },
-            )
-            return views
-        }
-
         private fun buildAppRow(
             context: Context,
             widgetId: Int,
@@ -728,57 +901,67 @@ abstract class UsageWidgetProvider(
             appSp: Int,
             metaSp: Int,
             row: UsageAppRowPlan,
-            rowHeightPx: Int,
-            baseRowHeightPx: Int,
+            barWidthPx: Int,
+            showDivider: Boolean,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.usage_widget_app_row)
-            // MIUI/HyperOS 实测忽略 setViewLayoutHeight；用上下 padding 把行撑到规划高度。
             val density = context.resources.displayMetrics.density
-            val basePadding = Math.round(2f * density)
-            val extra = ((rowHeightPx - baseRowHeightPx) / 2f)
-                .toInt().coerceAtLeast(0)
+            // 行高保持内容自然高度并加一点余量：不再按规划高度拉伸，
+            // 避免 Launcher 分配的可用高度比规划小时把最后一行裁掉一半。
+            val extra = Math.round(3f * density)
             views.setViewPadding(
                 R.id.usage_widget_app_row,
                 0,
-                basePadding + extra,
+                extra,
                 0,
-                basePadding + extra,
+                extra,
             )
-            if (Build.VERSION.SDK_INT >= 31) {
-                views.setViewLayoutHeight(
-                    R.id.usage_widget_app_row,
-                    rowHeightPx.toFloat(),
-                    TypedValue.COMPLEX_UNIT_PX,
-                )
-            }
-            views.setTextViewText(R.id.usage_widget_app_label, row.label)
+            views.setTextViewText(R.id.usage_widget_app_rank, row.rank)
+            views.setTextColor(R.id.usage_widget_app_rank, colors.secondaryText)
             views.setTextViewTextSize(
-                R.id.usage_widget_app_label, TypedValue.COMPLEX_UNIT_SP,
-                appSp.toFloat(),
+                R.id.usage_widget_app_rank, TypedValue.COMPLEX_UNIT_SP, 9f,
             )
+            views.setTextViewText(R.id.usage_widget_app_label, row.label)
             views.setTextColor(R.id.usage_widget_app_label, colors.primaryText)
+            views.setTextViewTextSize(
+                R.id.usage_widget_app_label, TypedValue.COMPLEX_UNIT_SP, appSp.toFloat(),
+            )
             views.setTextViewText(R.id.usage_widget_app_duration, row.duration)
+            views.setTextColor(R.id.usage_widget_app_duration, colors.spine)
             views.setTextViewTextSize(
                 R.id.usage_widget_app_duration, TypedValue.COMPLEX_UNIT_SP,
                 metaSp.toFloat(),
             )
-            views.setTextColor(R.id.usage_widget_app_duration, colors.secondaryText)
-            views.setTextViewText(R.id.usage_widget_app_share, row.shareText)
-            views.setTextViewTextSize(
-                R.id.usage_widget_app_share, TypedValue.COMPLEX_UNIT_SP,
-                metaSp.toFloat(),
-            )
-            views.setTextColor(R.id.usage_widget_app_share, colors.accentText)
-            views.setImageViewResource(
+            val bar = if (barWidthPx > 0) {
+                UsageBarRenderer.bar(
+                    fraction = row.barFraction,
+                    widthPx = barWidthPx,
+                    heightPx = (3f * density).toInt().coerceAtLeast(1),
+                    trackColor = colors.hairline,
+                    fillColor = colors.spine,
+                )?.also { it.density = context.resources.displayMetrics.densityDpi }
+            } else {
+                null
+            }
+            views.setViewVisibility(
                 R.id.usage_widget_app_bar,
+                if (bar == null) View.GONE else View.VISIBLE,
+            )
+            if (bar != null) {
+                views.setImageViewBitmap(R.id.usage_widget_app_bar, bar)
+            }
+            views.setImageViewResource(
+                R.id.usage_widget_app_divider,
                 if (theme == WidgetPlan.THEME_DARK) {
-                    R.drawable.usage_widget_share_dark
+                    R.drawable.today_widget_row_divider_dark
                 } else {
-                    R.drawable.usage_widget_share_light
+                    R.drawable.today_widget_row_divider_light
                 },
             )
-            views.setInt(R.id.usage_widget_app_bar, "setBackgroundColor", colors.hairline)
-            views.setInt(R.id.usage_widget_app_bar, "setImageLevel", row.shareLevel)
+            views.setViewVisibility(
+                R.id.usage_widget_app_divider,
+                if (showDivider) View.VISIBLE else View.GONE,
+            )
             views.setContentDescription(
                 R.id.usage_widget_app_row,
                 "${row.label}，${row.duration}，占比 ${row.shareText}",
@@ -789,33 +972,29 @@ abstract class UsageWidgetProvider(
             return views
         }
 
+        private fun compareColors(theme: String): Triple<Int, Int, Int> =
+            if (theme == WidgetPlan.THEME_DARK) {
+                Triple(0xFF2A312B.toInt(), 0xFF3A4C3F.toInt(), 0xFFA8CFB8.toInt())
+            } else {
+                Triple(0xFFE6EBE5.toInt(), 0xFFB7CDB8.toInt(), 0xFF527B61.toInt())
+            }
+
+        private fun targetIntent(context: Context, widgetId: Int, plan: UsageWidgetPlan): PendingIntent =
+            if (plan.state == UsageWidgetState.PERMISSION) {
+                usageAccessIntent(context, widgetId)
+            } else {
+                openUsageIntent(context, widgetId)
+            }
+
         /** 设置内预览：同一规划器 + 固定示例快照 + 同一 RemoteViews 渲染器。 */
         internal fun renderPreviewPng(
             context: Context,
-            appearance: UsageWidgetAppearance,
             plan: UsageWidgetPlan,
             widthPx: Int,
             heightPx: Int,
         ): ByteArray {
-            val views = applyPlan(context, 0, plan)
-            val rendered = views.apply(context, null)
-            rendered.measure(
-                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
-            )
-            rendered.layout(0, 0, widthPx, heightPx)
-            val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-            try {
-                rendered.draw(Canvas(bitmap))
-                return java.io.ByteArrayOutputStream().use { output ->
-                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                        "使用统计预览位图编码失败"
-                    }
-                    output.toByteArray()
-                }
-            } finally {
-                bitmap.recycle()
-            }
+            val views = applyPlan(context, 0, plan, widthPx, heightPx)
+            return TodayWidgetProvider.renderRemoteViewsPng(context, views, widthPx, heightPx)
         }
 
         private fun openUsageIntent(context: Context, widgetId: Int): PendingIntent {
@@ -842,7 +1021,6 @@ abstract class UsageWidgetProvider(
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
-
     }
 }
 
@@ -870,51 +1048,20 @@ internal object UsageWidgetPreview {
         val widthPx = Math.round(size.widthDp * density).coerceAtLeast(1)
         val heightPx = Math.round(size.heightDp * density).coerceAtLeast(1)
         val sample = sampleSnapshot(context)
-        val request = UsageWidgetPlanRequest(
-            sizeClass = sizeClass,
-            widthPx = widthPx,
-            heightPx = heightPx,
-            density = density,
-            textMetrics = AndroidWidgetTextMetrics(context),
-            appearance = appearance,
-            state = UsageWidgetState.DATA,
-            snapshot = sample,
-            labels = UsageWidgetProvider.labels(context, todayDate()),
-            theme = theme,
-        )
-        if (sizeClass != UsageWidgetSizeClass.BAR &&
-            appearance.showChart &&
-            (sample.hourly.any { it > 0 } || sample.screenHourly.any { it > 0 }) &&
-            UsageWidgetProvider.usesTwoColumns(
-                UsageWidgetProvider.specFor(sizeClass),
-                size.widthDp.toFloat(),
-                size.heightDp.toFloat(),
-            )
-        ) {
-            val twoColumn = UsageWidgetPlanner.planTwoColumn(request)
-            return UsageWidgetPreviewPayload.build(
-                plan = twoColumn,
+        val plan = UsageWidgetPlanner.plan(
+            UsageWidgetPlanRequest(
                 sizeClass = sizeClass,
-                sizeSource = size.source,
-                widthDp = size.widthDp,
-                heightDp = size.heightDp,
-            ).toMutableMap().apply {
-                put(
-                    "renderedPng",
-                    TodayWidgetProvider.renderRemoteViewsPng(
-                        context,
-                        UsageWidgetProvider.applyTwoColumn(context, 0, twoColumn),
-                        widthPx,
-                        heightPx,
-                    ),
-                )
-            }
-        }
-        val plan = if (sizeClass == UsageWidgetSizeClass.BAR) {
-            UsageWidgetPlanner.planBar(request)
-        } else {
-            UsageWidgetPlanner.plan(request)
-        }
+                widthPx = widthPx,
+                heightPx = heightPx,
+                density = density,
+                textMetrics = AndroidWidgetTextMetrics(context),
+                appearance = appearance,
+                state = UsageWidgetState.DATA,
+                snapshot = sample,
+                labels = UsageWidgetProvider.labels(context, todayDate()),
+                theme = theme,
+            ),
+        )
         return UsageWidgetPreviewPayload.build(
             plan = plan,
             sizeClass = sizeClass,
@@ -924,7 +1071,7 @@ internal object UsageWidgetPreview {
         ).toMutableMap().apply {
             put(
                 "renderedPng",
-                UsageWidgetProvider.renderPreviewPng(context, appearance, plan, widthPx, heightPx),
+                UsageWidgetProvider.renderPreviewPng(context, plan, widthPx, heightPx),
             )
         }
     }
@@ -957,29 +1104,30 @@ internal object UsageWidgetPreview {
         }
     }
 
+    /** 与参考稿一致的示例：亮屏 3:12、前台 2:46、熄屏 11:18，五个应用。 */
     private fun sampleSnapshot(context: Context): UsageWidgetSnapshot {
         val labels = context.resources.getStringArray(R.array.usage_widget_sample_apps)
         val hourly = intArrayOf(
-            0, 0, 0, 0, 0, 0, 0, 1200, 3600, 3600, 3600, 3600,
-            3600, 3600, 3600, 3600, 3600, 3600, 3600, 3420, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 1440, 1260, 1800, 1620,
+            480, 2040, 1320, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         )
         val screenHourly = intArrayOf(
-            0, 0, 0, 0, 0, 0, 0, 1440, 3600, 3600, 3600, 3600,
-            3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 1800, 1440, 2160, 1800,
+            720, 2160, 1440, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         )
         val entries = listOf(
-            Triple(0, 15477, 0.35f),
-            Triple(1, 10171, 0.23f),
-            Triple(2, 7517, 0.17f),
-            Triple(3, 5306, 0.12f),
-            Triple(4, 3538, 0.08f),
+            Triple(0, 3840, 0.39f),
+            Triple(1, 2580, 0.26f),
+            Triple(2, 1560, 0.16f),
+            Triple(3, 1140, 0.11f),
+            Triple(4, 720, 0.07f),
         )
         return UsageWidgetSnapshot(
             date = todayDate(),
-            screenOnSeconds = 44640,
-            appSeconds = 44220,
-            screenOffSeconds = 20160,
-            elapsedSeconds = 64800,
+            screenOnSeconds = 11520,
+            appSeconds = 9960,
+            screenOffSeconds = 40680,
+            elapsedSeconds = 52200,
             screenCoverage = "full",
             hourly = hourly.toList(),
             screenHourly = screenHourly.toList(),
@@ -997,69 +1145,6 @@ internal object UsageWidgetPreview {
 /** 预览回执的纯组装，键名与 Dart 侧严格对齐。 */
 internal object UsageWidgetPreviewPayload {
     fun build(
-        plan: UsageTwoColumnPlan,
-        sizeClass: UsageWidgetSizeClass,
-        sizeSource: String,
-        widthDp: Int,
-        heightDp: Int,
-    ): Map<String, Any?> = linkedMapOf(
-        "version" to UsageWidgetAppearance.VERSION,
-        "sizeClass" to sizeClass.wire,
-        "sizeSource" to sizeSource,
-        "widthDp" to widthDp,
-        "heightDp" to heightDp,
-        "theme" to plan.theme,
-        "state" to "data",
-        "layout" to UsageWidgetPlan.LAYOUT_TWO_COLUMN,
-        "colors" to linkedMapOf(
-            "surface" to plan.colors.surface,
-            "content" to plan.colors.content,
-            "primaryText" to plan.colors.primaryText,
-            "secondaryText" to plan.colors.secondaryText,
-            "accent" to plan.colors.accentText,
-            "accentSurface" to plan.colors.accentSurface,
-            "onAccent" to plan.colors.onAccent,
-            "warn" to plan.colors.warn,
-            "hairline" to plan.colors.hairline,
-        ),
-        "metrics" to linkedMapOf(
-            "horizontalPadding" to plan.metrics.horizontalPaddingDp,
-            "verticalPadding" to plan.metrics.verticalPaddingDp,
-            "radius" to plan.metrics.radiusDp,
-            "headerSp" to plan.metrics.headerSp,
-            "totalSp" to plan.metrics.totalSp,
-            "metaSp" to plan.metrics.metaSp,
-            "appSp" to plan.metrics.appSp,
-            "headerHeight" to plan.metrics.headerHeightPx,
-            "totalHeight" to plan.metrics.totalHeightPx,
-            "appRowHeight" to plan.metrics.appRowHeightPx,
-            "chartHeight" to plan.metrics.chartHeightPx,
-        ),
-        "header" to linkedMapOf("title" to plan.title, "date" to plan.date),
-        "screenOn" to plan.screenOn,
-        "appForeground" to plan.appForeground,
-        "screenOff" to plan.screenOff,
-        "apps" to plan.apps.map {
-            linkedMapOf(
-                "label" to it.label,
-                "duration" to it.duration,
-                "shareText" to it.shareText,
-                "shareLevel" to it.shareLevel,
-            )
-        },
-        "chart" to linkedMapOf(
-            "visible" to plan.chart.visible,
-            "levels" to plan.chart.levels,
-            "screenLevels" to plan.chart.screenLevels,
-            "description" to plan.chart.description,
-        ),
-        "message" to null,
-        "hint" to null,
-        "footer" to plan.footer,
-        "sample" to true,
-    )
-
-    fun build(
         plan: UsageWidgetPlan,
         sizeClass: UsageWidgetSizeClass,
         sizeSource: String,
@@ -1073,6 +1158,7 @@ internal object UsageWidgetPreviewPayload {
         "heightDp" to heightDp,
         "theme" to plan.theme,
         "state" to plan.state.name.lowercase(),
+        "layout" to plan.layout.wire,
         "colors" to linkedMapOf(
             "surface" to plan.colors.surface,
             "content" to plan.colors.content,
@@ -1089,18 +1175,18 @@ internal object UsageWidgetPreviewPayload {
             "verticalPadding" to plan.metrics.verticalPaddingDp,
             "radius" to plan.metrics.radiusDp,
             "headerSp" to plan.metrics.headerSp,
-            "totalSp" to plan.metrics.totalSp,
+            "totalSp" to plan.metrics.heroSp,
             "metaSp" to plan.metrics.metaSp,
             "appSp" to plan.metrics.appSp,
             "headerHeight" to plan.metrics.headerHeightPx,
-            "totalHeight" to plan.metrics.totalHeightPx,
+            "totalHeight" to plan.metrics.heroHeightPx,
             "appRowHeight" to plan.metrics.appRowHeightPx,
             "chartHeight" to plan.metrics.chartHeightPx,
         ),
         "header" to linkedMapOf("title" to plan.title, "date" to plan.date),
-        "screenOn" to plan.screenOn,
-        "appForeground" to plan.appForeground,
-        "screenOff" to plan.screenOff,
+        "screenOn" to plan.heroText,
+        "appForeground" to plan.metricPairs.getOrNull(0)?.value,
+        "screenOff" to plan.metricPairs.getOrNull(1)?.value,
         "apps" to plan.apps.map {
             linkedMapOf(
                 "label" to it.label,

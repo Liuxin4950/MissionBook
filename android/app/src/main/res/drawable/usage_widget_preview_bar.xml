@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 选择器 2×1 使用统计预览：亮屏 + Top1 + 占比。 -->
+<!-- 选择器 2×1 使用统计预览（新版）：亮屏 / 熄屏 + 对比条。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="110dp"
     android:height="40dp"
@@ -10,7 +10,12 @@
         android:pathData="M17,1H93A16,16 0,0 1,109,17V23A16,16 0,0 1,93,39H17A16,16 0,0 1,1,23V17A16,16 0,0 1,17,1Z"
         android:strokeColor="@color/today_widget_hairline"
         android:strokeWidth="1" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M11,15H42V23H11Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M48,17H78V21H48Z" />
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M84,17H99V21H84Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M11,7H25V10H11Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M11,13H38V24H11Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M55,8H56V26H55Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M64,7H78V10H64Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M64,13H86V22H64Z" />
+    <path android:fillColor="@color/today_widget_track" android:pathData="M11,31H99V35H11Z" />
+    <path android:fillColor="@color/today_widget_on_track" android:pathData="M11,31H30V35H11Z" />
+    <path android:fillColor="@color/today_widget_green2" android:pathData="M11,31H27V35H11Z" />
 </vector>

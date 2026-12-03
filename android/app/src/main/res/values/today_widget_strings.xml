@@ -5,19 +5,22 @@
     <string name="today_widget_picker_medium">今日任务 · 4×2</string>
     <string name="today_widget_picker_large">今日任务 · 4×4</string>
     <string name="today_widget_description">在桌面查看 Mission Book 的当天任务。</string>
-    <string name="today_widget_description_bar">2×1 摘要条：日期、下一任务与剩余数。</string>
-    <string name="today_widget_description_small">2×2 固定小卡：显示当前或最近一条任务。</string>
-    <string name="today_widget_description_medium">4×2 横向卡：显示今日任务清单，可横向或纵向调整。</string>
-    <string name="today_widget_description_large">4×4 大卡：左今日任务、右明日预览与完成统计；可缩成 2×4。</string>
+    <string name="today_widget_description_bar">2×1 摘要条：日期、当前任务与剩余数。</string>
+    <string name="today_widget_description_small">2×2 固定小卡：当前任务与跳转入口。</string>
+    <string name="today_widget_description_medium">4×2 横向卡：当前任务与接下来的安排，可调整尺寸。</string>
+    <string name="today_widget_description_large">4×4 大卡：今日任务时间线，平板显示明日预览与完成统计。</string>
     <string name="today_widget_title">今日任务</string>
     <string name="today_widget_title_small">今日</string>
     <string name="today_widget_date_short">%1$d/%2$d</string>
-    <string name="today_widget_date_long">%1$d月%2$d日</string>
-    <string name="today_widget_empty">今日暂无任务</string>
+    <string name="today_widget_date_long">%1$02d月%2$02d日</string>
+    <string name="today_widget_empty">今天暂无安排</string>
+    <string name="today_widget_empty_hint">日程空下来，按自己的节奏来</string>
     <string name="today_widget_load">等待同步，点按打开</string>
+    <string name="today_widget_waiting_hint">正在读取今天的安排</string>
     <string name="today_widget_open">点按查看今日任务</string>
     <string name="today_widget_more">另有 %1$d 项 ›</string>
     <string name="today_widget_header_count">+%1$d</string>
+    <string name="today_widget_count_items">%1$d 项</string>
     <string name="today_widget_untitled">未命名任务</string>
     <string name="today_widget_flexible">自选时间</string>
     <string name="today_widget_time_range">%1$s–%2$s</string>
@@ -28,45 +31,75 @@
     <string name="today_widget_phase_paused">已暂停</string>
     <string name="today_widget_phase_report_pending">待确认</string>
     <string name="today_widget_phase_evidence_pending">待补材料</string>
-    <string name="today_widget_phase_closed">已结束</string>
+    <string name="today_widget_phase_closed">已完成</string>
     <string name="today_widget_phase_cancelled">已取消</string>
     <string name="today_widget_sample_progress">计划进度 62%</string>
+
+    <!-- 新视觉的页脚与焦点文案 -->
+    <string name="today_widget_next">接下来</string>
+    <string name="today_widget_next_empty">暂无下一项</string>
+    <string name="today_widget_follow_up">后续安排</string>
+    <string name="today_widget_now">当前</string>
+    <string name="today_widget_focus">今日焦点</string>
+    <string name="today_widget_view">查看 ›</string>
+    <string name="today_widget_view_all">查看全部 ›</string>
+    <string name="today_widget_view_today">查看今日安排 ›</string>
+    <string name="today_widget_arrange">今日安排</string>
+    <string name="today_widget_more_short">另有 %1$d 项</string>
+    <string name="today_widget_more_still">还有 %1$d 项</string>
+    <string name="today_widget_items_trailing">%1$d 项 ›</string>
+    <string name="today_widget_tomorrow_preview">明日预览</string>
+    <string name="today_widget_done_label">今日完成</string>
+    <string name="today_widget_unit_item">项</string>
 
     <!-- 设置内预览的固定示例；Flutter 必须同时标注「示例数据」。 -->
     <string-array name="today_widget_sample_titles">
         <item>品牌与营销管理实务</item>
-        <item>Python程序设计基础</item>
         <item>数据结构与算法</item>
         <item>英语听说训练</item>
         <item>市场调研方法</item>
+        <item>Python 程序设计基础</item>
         <item>整理本周笔记</item>
+        <item>复盘今日任务</item>
     </string-array>
     <string name="today_widget_sample_location">二教 A203</string>
+    <string name="today_widget_sample_location_2">行者楼 401</string>
+    <string name="today_widget_sample_location_3">图书馆 302</string>
+    <string name="today_widget_sample_location_4">线上</string>
 
     <!-- API 31+ previewLayout 的静态示例（系统选择器直接渲染真实布局）。 -->
     <string name="today_widget_preview_title">今日任务</string>
-    <string name="today_widget_preview_date">12月3日</string>
-    <string name="today_widget_preview_task_1">品牌与营销管理实务</string>
-    <string name="today_widget_preview_task_2">Python程序设计基础</string>
-    <string name="today_widget_preview_task_3">数据结构与算法</string>
-    <string name="today_widget_preview_task_4">英语听说训练</string>
-    <string name="today_widget_preview_more">另有 5 项 ›</string>
-    <string name="today_widget_preview_bar_count">+5</string>
-    <string name="today_widget_preview_time_1">08:00–09:40</string>
+    <string name="today_widget_preview_date">12月03日　7 项</string>
+    <string name="today_widget_preview_bar_date">12月03日</string>
+    <string name="today_widget_preview_focus_status">进行中</string>
+    <string name="today_widget_preview_next">接下来</string>
+    <string name="today_widget_preview_done_label">今日完成</string>
+    <string name="today_widget_preview_done_count">1</string>
+    <string name="today_widget_preview_task_1">数据结构与算法</string>
+    <string name="today_widget_preview_task_2">英语听说训练</string>
+    <string name="today_widget_preview_task_3">市场调研方法</string>
+    <string name="today_widget_preview_task_4">Python 程序设计基础</string>
+    <string name="today_widget_preview_more">另有 4 项</string>
+    <string name="today_widget_preview_bar_count">+6</string>
+    <string name="today_widget_preview_time_1">14:00–15:40</string>
     <string name="today_widget_preview_status_1">进行中</string>
-    <string name="today_widget_preview_time_2">10:00–11:40</string>
+    <string name="today_widget_preview_time_2">16:00–16:50</string>
     <string name="today_widget_preview_status_2">待开始</string>
-    <string name="today_widget_preview_time_3">14:00–15:40</string>
+    <string name="today_widget_preview_time_3">18:30–19:20</string>
     <string name="today_widget_preview_status_3">待开始</string>
-    <string name="today_widget_preview_time_4">16:00–16:50</string>
+    <string name="today_widget_preview_time_4">19:30–20:10</string>
     <string name="today_widget_preview_status_4">待开始</string>
     <string name="today_widget_tomorrow">明日 · %1$d 项</string>
     <string name="today_widget_tomorrow_title">明日</string>
     <string name="today_widget_tomorrow_empty">明日暂无任务</string>
     <string name="today_widget_tomorrow_waiting">等待同步</string>
     <string name="today_widget_stats">今日已完成 %1$d / %2$d</string>
-    <string name="today_widget_preview_stats">今日已完成 2 / 6</string>
+    <string name="today_widget_preview_stats">今日已完成 1 / 7</string>
     <string name="today_widget_preview_tomorrow">明日</string>
     <string name="today_widget_preview_tomorrow_date">12月4日</string>
     <string name="today_widget_preview_location">地点 · 行者楼 401</string>
+    <string name="today_widget_preview_location_1">行者楼 401</string>
+    <string name="today_widget_preview_location_2">二教 A203</string>
+    <string name="today_widget_preview_location_3">图书馆 302</string>
+    <string name="today_widget_preview_location_4">线上</string>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 选择器 2×2 预览：亮屏 + 应用前台 + 一个 Top 应用。 -->
+<!-- 选择器 2×2 预览（新版）：今日亮屏主值 + 两个指标 + 对比条 + 24 小时分布。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="109dp"
     android:height="109dp"
@@ -10,12 +10,26 @@
         android:pathData="M17,1H92A16,16 0,0 1,108,17V92A16,16 0,0 1,92,108H17A16,16 0,0 1,1,92V17A16,16 0,0 1,17,1Z"
         android:strokeColor="@color/today_widget_hairline"
         android:strokeWidth="1" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,14H46V20H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M80,15H96V19H80Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,32H62V40H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,44H58V48H13Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,62H34V68H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M78,63H96V67H78Z" />
-    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,72H96V75H13Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M46,72H96V75H46Z" />
+    <!-- 题头：今日亮屏 / 日期 -->
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M12,12H42V18H12Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M78,13H97V17H78Z" />
+    <!-- 主值：3时12分 -->
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M12,26H22V47H12Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M27,24H32V47H27Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M46,26H55V47H46Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M59,26H64V47H59Z" />
+    <!-- 两个指标片 -->
+    <path android:fillColor="@color/today_widget_track" android:pathData="M12,52H52V70H12Z" />
+    <path android:fillColor="@color/today_widget_track" android:pathData="M57,52H97V70H57Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M15,55H33V58H15Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M15,61H38V65H15Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M60,55H80V58H60Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M60,61H86V65H60Z" />
+    <!-- 对比条 -->
+    <path android:fillColor="@color/today_widget_track" android:pathData="M12,75H97V80H12Z" />
+    <path android:fillColor="@color/today_widget_on_track" android:pathData="M12,75H32V80H12Z" />
+    <path android:fillColor="@color/today_widget_green2" android:pathData="M12,75H29V80H12Z" />
+    <!-- 24 小时分布（近似柱） -->
+    <path android:fillColor="@color/today_widget_on_track" android:pathData="M14,96H17V101H14ZM20,92H23V101H20ZM26,88H29V101H26ZM32,90H35V101H32ZM38,86H41V101H38ZM44,91H47V101H44Z" />
+    <path android:fillColor="@color/today_widget_green2" android:pathData="M14,99H17V101H14ZM20,96H23V101H20ZM26,93H29V101H26ZM32,95H35V101H32ZM38,92H41V101H38ZM44,96H47V101H44Z" />
 </vector>

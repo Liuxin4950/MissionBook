@@ -2,7 +2,7 @@
 <!-- 4×2 横向：2 格高保持摘要密度，宽度可缩到 2 格或继续拉宽。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/usage_widget_description_medium"
-    android:initialLayout="@layout/usage_widget"
+    android:initialLayout="@layout/usage_widget_medium"
     android:minWidth="220dp"
     android:minHeight="109dp"
     android:minResizeWidth="110dp"

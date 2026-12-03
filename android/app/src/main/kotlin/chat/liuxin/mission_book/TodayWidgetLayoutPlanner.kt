@@ -1,5 +1,6 @@
 package chat.liuxin.mission_book
 
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -20,6 +21,16 @@ enum class WidgetSizeClass(val wire: String) {
 
 /** 快照状态：没有当日快照是「等待同步」，有快照但零项才是真空日。 */
 internal enum class WidgetSnapshotState { WAITING, EMPTY, DATA }
+
+/** 一档实际的桌面版式，由实例宽高决定。 */
+internal enum class TodayWidgetLayout(val wire: String) {
+    BAR("bar"),
+    SMALL("small"),
+    MEDIUM_PHONE("mediumPhone"),
+    MEDIUM_TABLET("mediumTablet"),
+    LARGE_PHONE("largePhone"),
+    LARGE_TABLET("largeTablet"),
+}
 
 /** 一条待显示任务；文字与阶段都由快照方提供，规划器不查库、不推算。 */
 internal data class WidgetItem(
@@ -101,6 +112,21 @@ internal class WidgetLabels(
     val metaJoin: (String, String) -> String,
     val tomorrow: (Int) -> String = { "明日 · $it 项" },
     val stats: (Int, Int) -> String = { done, total -> "今日已完成 $done / $total" },
+    val emptyHint: String = "日程空下来，按自己的节奏来",
+    val waitingHint: String = "正在读取今天的安排",
+    val nextLabel: String = "接下来",
+    val nextEmpty: String = "暂无下一项",
+    val followUp: String = "后续安排",
+    val now: String = "当前",
+    val focus: String = "今日焦点",
+    val view: String = "查看 ›",
+    val viewAll: String = "查看全部 ›",
+    val viewToday: String = "查看今日安排 ›",
+    val arrange: String = "今日安排",
+    val moreShort: (Int) -> String = { "另有 $it 项" },
+    val moreStill: (Int) -> String = { "还有 $it 项" },
+    val itemsTrailing: (Int) -> String = { "$it 项 ›" },
+    val countItems: (Int) -> String = { "$it 项" },
 )
 
 internal data class WidgetRowPlan(
@@ -116,14 +142,16 @@ internal data class WidgetRowPlan(
     val contentDescription: String,
     val location: String? = null,
     val statusTone: String = WidgetItem.STATUS_TONE_NEUTRAL,
+    /** 已完成：列表里显示删除线与弱化文字。 */
+    val done: Boolean = false,
 )
 
 internal data class WidgetHeaderPlan(
     val visible: Boolean,
     val left: String,
-    /** 关闭日期时为空串；渲染层据此隐藏日期槽。 */
+    /** 右侧日期与项数合并文案；关闭日期时只留项数。 */
     val right: String,
-    /** 只有「头部 +N」这一种计数会放在题头。 */
+    /** 只有 2×1 摘要条的「+N」计数会放在题头。 */
     val count: String?,
 )
 
@@ -157,6 +185,10 @@ internal data class WidgetPlanMetrics(
     val rowEndInsetPx: Int,
     /** 行内容需要额外增加的上下留白（px，单边），用于在宿主忽略固定行高时把行撑到规划高度。 */
     val rowExtraPaddingPx: Int = 0,
+    /** 行内时间列宽度（dp）：平板宽栏 100dp，窄栏/手机 76dp，Provider 据此选择行布局。 */
+    val timeColumnWidthDp: Int = 76,
+    /** 焦点块（当前任务）的规划高度；短信/中卡用于让容器撑满。 */
+    val featuredHeightPx: Int = 0,
 )
 
 internal data class WidgetPlan(
@@ -171,12 +203,21 @@ internal data class WidgetPlan(
     val footer: WidgetFooterPlan,
     val empty: String,
     val overflow: String,
-    /** `stack`（标题 + 辅助信息上下）或 `triSlot`（时间—任务—状态三槽）。 */
+    /** `stacked` / `wide` / `bar`：兼容旧回执。 */
     val rowLayout: String,
     val spineVisible: Boolean,
     val dividerVisible: Boolean,
     /** 今日任务已全部展示且有明日快照时的次级摘要；不占任务行。 */
     val tomorrow: String? = null,
+    val layout: TodayWidgetLayout = TodayWidgetLayout.MEDIUM_PHONE,
+    /** 小/中卡片的当前任务焦点块。 */
+    val featured: WidgetRowPlan? = null,
+    /** 4×2 手机卡右侧的「接下来」一条。 */
+    val next: WidgetRowPlan? = null,
+    val footerLeft: String? = null,
+    val footerRight: String? = null,
+    /** 平板大卡右栏「今日完成」计数。 */
+    val doneCount: String? = null,
 ) {
     val visibleRowCount: Int get() = rows.size
 
@@ -218,20 +259,21 @@ internal data class WidgetTwoColumnRequest(
     val rightTotal: Int,
     val rightLabels: WidgetLabels,
     val statsText: String,
+    val completedCount: Int = 0,
 )
 
 internal data class WidgetTwoColumnPlan(
     val left: WidgetPlan,
     val right: WidgetPlan,
     val statsText: String,
+    val doneCount: String?,
     val contentDescription: String,
 )
 
-/** 4×4 级别：左栏今日任务，右栏明日预览 + 今日完成统计。两栏都复用同一纯规划器。 */
+/** 4×4 平板：左栏今日任务时间线，右栏明日预览 + 今日完成统计。 */
 internal object TodayWidgetTwoColumnPlanner {
-    private const val LEFT_WEIGHT = 0.56f
-    private const val COLUMN_GAP_DP = 12f
-    private const val STATS_HEIGHT_DP = 20f
+    // 分隔线 1dp + 两侧 16dp 留白，与 today_widget_two_column.xml 一致。
+    private const val COLUMN_GAP_DP = 33f
 
     fun plan(request: WidgetTwoColumnRequest): WidgetTwoColumnPlan {
         val density = request.density
@@ -240,12 +282,11 @@ internal object TodayWidgetTwoColumnPlanner {
         val usableWidth = (request.widthPx - 2 * hPad).coerceAtLeast(1)
         val usableHeight = (request.heightPx - 2 * vPad).coerceAtLeast(1)
         val gap = Math.round(COLUMN_GAP_DP * density)
-        val leftWidth = ((usableWidth - gap) * LEFT_WEIGHT).toInt().coerceAtLeast(1)
+        val leftWidth = ((usableWidth - gap) * 0.55f).toInt().coerceAtLeast(1)
         val rightWidth = (usableWidth - gap - leftWidth).coerceAtLeast(1)
-        val statsHeight = Math.round(STATS_HEIGHT_DP * density)
-        val rightHeight = (usableHeight - statsHeight).coerceAtLeast(1)
-        // 规划器入参是“含外侧留白”的整卡尺寸，这里把两栏目标可用宽高加回留白。
-        val left = TodayWidgetLayoutPlanner.plan(
+        // 左栏够宽才用 100dp 时间列；窄栏退回 76dp，给标题留出空间。
+        val timeColumnWidthDp = if (leftWidth / density >= 210f) 100f else 76f
+        val left = TodayWidgetLayoutPlanner.planTabletTodayColumn(
             WidgetPlanRequest(
                 sizeClass = WidgetSizeClass.LARGE,
                 widthPx = leftWidth + 2 * hPad,
@@ -259,14 +300,14 @@ internal object TodayWidgetTwoColumnPlanner {
                 labels = request.leftLabels,
                 theme = request.theme,
                 compact = false,
-                maxRowHeightDp = 120f,
+                timeColumnWidthDp = timeColumnWidthDp,
             ),
         )
-        val right = TodayWidgetLayoutPlanner.plan(
+        val right = TodayWidgetLayoutPlanner.planTabletTomorrowColumn(
             WidgetPlanRequest(
                 sizeClass = WidgetSizeClass.LARGE,
                 widthPx = rightWidth + 2 * hPad,
-                heightPx = rightHeight + 2 * vPad,
+                heightPx = usableHeight + 2 * vPad,
                 density = density,
                 textMetrics = request.textMetrics,
                 appearance = request.appearance,
@@ -276,22 +317,19 @@ internal object TodayWidgetTwoColumnPlanner {
                 labels = request.rightLabels,
                 theme = request.theme,
                 compact = false,
-                maxRowHeightDp = 120f,
             ),
         )
+        val doneCount = if (request.completedCount > 0) request.completedCount.toString() else "0"
         val description = buildString {
-            append("今日任务；")
-            append(request.leftLabels.title)
+            append("今日任务；").append(request.leftLabels.title)
             append("，").append(left.rows.size).append(" 项可见")
             append("；").append(request.statsText)
             append("；").append(request.rightLabels.title)
             if (right.rows.isNotEmpty()) {
                 append("，").append(right.rows.take(3).joinToString("，") { it.title })
-            } else {
-                append("，").append(right.header.left)
             }
         }
-        return WidgetTwoColumnPlan(left, right, request.statsText, description)
+        return WidgetTwoColumnPlan(left, right, request.statsText, doneCount, description)
     }
 }
 
@@ -304,54 +342,43 @@ internal data class WidgetPlanRequest(
     val textMetrics: WidgetTextMetrics,
     val appearance: TodayWidgetAppearance,
     val state: WidgetSnapshotState,
-    /** 快照里的条目（已按展示顺序、最多五条）；小号由调用方换成焦点条目。 */
+    /** 快照里的条目（已按展示顺序）；焦点条目由 [featuredItem] 单独传入。 */
     val items: List<WidgetItem>,
     /** 当日任务总数，用来算「另有 N 项」与头部 +N，不把上限当总数。 */
     val total: Int,
     val labels: WidgetLabels,
     /** 已解析主题：`light` / `dark`。 */
     val theme: String,
-    /**
-     * 实际尺寸退化为 2×2 级别时为 true：只保留一条焦点任务、任务名最多两行。
-     * 由调用方按实例宽高判定，不再只按 provider 类型；大号缩到 2×2 时行为与小组件一致。
-     */
+    /** 兼容字段：布局由实际宽高决定，不再依赖 provider 类型。 */
     val compact: Boolean = sizeClass == WidgetSizeClass.SMALL,
-    /** 明日总项数；内容不足时用一行「明日 · N 项」补位。 */
+    /** 明日总项数；兼容旧布局。 */
     val tomorrowTotal: Int = 0,
     /** 内容耗尽后单行可伸展的上限；两栏右栏允许更舒展。 */
     val maxRowHeightDp: Float = 72f,
+    /** 小/中卡要突出显示的当前任务。 */
+    val featuredItem: WidgetItem? = null,
+    /** 行内时间列预算（dp）：范围放不下时退化为开始时间，避免省略号。 */
+    val timeColumnWidthDp: Float = 76f,
 )
 
 /**
- * 桌面小组件的纯布局规划器：**先算再建**。
+ * 桌面小组件的纯布局规划器（新视觉）：先算再建。
  *
- * 输入是尺寸（px）、密度、字体度量（由调用方按系统 `fontScale` 与非线性缩放构造）、外观、
- * 条目列表、快照状态与文案；输出一份 [WidgetPlan]。桌面 `RemoteViews` 与设置内预览共用这份计划，
- * 因此这里不引用任何 Android 类型，可以在 JVM 单测覆盖容量、样式、字段开关和条数。
- *
- * 契约见 `docs/设计/小组件外观契约v2.md` 2.4 与 `docs/设计/桌面小组件与平板工作区改版计划.md` 4.2。
- * 关键约定：
- * - 容量先扣外侧上下留白，题头 `24dp`、尾部 `20dp` 是测量下限，字体变大可增高；
- * - 行高按实际字体度量 + 行内上下留白，触控下限 `32dp`（不减少行数且不隐藏尾部时才补到 `48dp`）；
- * - 从大到小逐个尝试 `n`，同一 `n` 先试尾部「另有 N 项」，尾部会挤掉一行而题头装得下时改用头部「+N」；
- * - 小号始终最多一行；中/大取 `min(rowLimit, 容量, 快照条数)`；
- * - `timeMode=range` 放不下先降级为开始时间，再不足优先保留阶段；不改保存值；
- * - 自选任务不填假时间；不按墙钟重算阶段（阶段文字由快照方给出）。
+ * 版式按实例实际宽高连续选择：2×1 摘要条、2×2 焦点卡、4×2 手机卡、
+ * 4×2 平板网格、4×4 手机时间线、4×4 平板双栏；字号与间距仍尊重外观设置。
+ * 规划器不引用 Android 类型，RemoteViews 与设置预览共用同一份 [WidgetPlan]。
  */
 internal object TodayWidgetLayoutPlanner {
-    private const val HEADER_MIN_DP = 24f
-    private const val FOOTER_MIN_DP = 20f
-    private const val ROW_TOUCH_MIN_DP = 32f
-    private const val ROW_TOUCH_COMFORT_DP = 48f
-    private const val TRISLOT_MIN_WIDTH_DP = 220f
-    private const val TRISLOT_TITLE_DP = 160f
+    private const val HEADER_MIN_DP = 22f
+    private const val FOOTER_MIN_DP = 18f
+    private const val ROW_MIN_DP = 26f
+    private const val FEATURED_MIN_DP = 58f
+    private const val META_GAP_DP = 3f
+    private const val SECTION_GAP_DP = 5f
     private const val ROW_START_INSET_DP = 2f
     private const val ROW_END_INSET_DP = 2f
     private const val SPINE_WIDTH_DP = 3f
-    private const val SPINE_GAP_DP = 6f
-    private const val META_GAP_DP = 2f
-    private const val SLOT_GAP_DP = 6f
-    private const val HEADER_SLOT_GAP_DP = 6f
+    private const val SPINE_GAP_DP = 7f
 
     /**
      * 契约第 3 节的明亮/深色令牌，与 `lib/core/theme/colors.dart` 同源：
@@ -387,18 +414,52 @@ internal object TodayWidgetLayoutPlanner {
     fun colors(theme: String): WidgetColors =
         if (theme == WidgetPlan.THEME_DARK) darkColors else lightColors
 
-    /**
-     * 2×1 固定摘要条：日期 / 下一任务 / 剩余数，一行内完成。
-     * 仍返回同一 [WidgetPlan]，渲染层只按 [WidgetPlan.ROW_LAYOUT_BAR] 换布局。
-     */
+    /** 与桌面渲染、设置预览共用的版式判定。 */
+    fun chooseLayout(
+        sizeClass: WidgetSizeClass,
+        widthDp: Float,
+        heightDp: Float,
+    ): TodayWidgetLayout = when {
+        sizeClass == WidgetSizeClass.BAR -> TodayWidgetLayout.BAR
+        widthDp <= 160f && heightDp <= 160f -> TodayWidgetLayout.SMALL
+        // 双栏左栏要放下 100dp 时间列 + 标题 + 状态，窄于 420dp 时改用单栏，
+        // 否则标题会被时间列挤成 0 宽。
+        widthDp >= 420f && heightDp >= 280f && widthDp / heightDp <= 2.35f ->
+            TodayWidgetLayout.LARGE_TABLET
+        widthDp >= 350f && heightDp >= 140f -> TodayWidgetLayout.MEDIUM_TABLET
+        heightDp <= 200f -> TodayWidgetLayout.MEDIUM_PHONE
+        else -> TodayWidgetLayout.LARGE_PHONE
+    }
+
+    fun plan(request: WidgetPlanRequest): WidgetPlan {
+        val widthDp = request.widthPx / request.density
+        val heightDp = request.heightPx / request.density
+        return when (chooseLayout(request.sizeClass, widthDp, heightDp)) {
+            TodayWidgetLayout.BAR -> planBar(request)
+            TodayWidgetLayout.SMALL -> planSmall(request)
+            TodayWidgetLayout.MEDIUM_PHONE -> planMediumPhone(request)
+            TodayWidgetLayout.MEDIUM_TABLET -> planMediumTablet(request)
+            TodayWidgetLayout.LARGE_PHONE -> planLargePhone(request)
+            // 双栏由 provider 单独调用 TodayWidgetTwoColumnPlanner；
+            // 直接 preview 到 4×4 平板时按左栏规则给出一份可渲染计划。
+            TodayWidgetLayout.LARGE_TABLET -> planTabletTodayColumn(
+                request.copy(
+                    timeColumnWidthDp = if (widthDp >= 480f) 100f else 76f,
+                ),
+            )
+        }
+    }
+
+    /** 2×1 摘要条：日期 / 当前任务 / 剩余数。 */
     fun planBar(request: WidgetPlanRequest): WidgetPlan {
         val density = request.density
         val colors = colors(request.theme)
-        val hasData = request.state == WidgetSnapshotState.DATA && request.items.isNotEmpty()
+        val featured = request.featuredItem ?: request.items.firstOrNull()
+        val hasData = request.state == WidgetSnapshotState.DATA && featured != null
         val title = when {
             request.state == WidgetSnapshotState.WAITING -> request.labels.waiting
             request.state == WidgetSnapshotState.EMPTY || !hasData -> request.labels.empty
-            else -> request.items.first().title.ifBlank { request.labels.untitled }
+            else -> featured!!.title.ifBlank { request.labels.untitled }
         }
         val remaining = (request.total - 1).coerceAtLeast(0)
         val metrics = WidgetPlanMetrics(
@@ -409,7 +470,7 @@ internal object TodayWidgetLayoutPlanner {
             radiusDp = request.appearance.radiusDp,
             headerSp = 12,
             taskSp = 12,
-            metaSp = 11,
+            metaSp = 10,
             headerHeightDp = 0,
             footerHeightDp = 0,
             rowHeightDp = 0,
@@ -446,68 +507,392 @@ internal object TodayWidgetLayoutPlanner {
             rowLayout = WidgetPlan.ROW_LAYOUT_BAR,
             spineVisible = false,
             dividerVisible = false,
+            layout = TodayWidgetLayout.BAR,
         )
     }
 
-    fun plan(request: WidgetPlanRequest): WidgetPlan {
-        val appearance = request.appearance
-        val metrics = request.textMetrics
+    /** 2×2 焦点卡：当前任务块 + 底部入口。 */
+    private fun planSmall(request: WidgetPlanRequest): WidgetPlan {
         val density = request.density
-        val colors = colors(request.theme)
-        val horizontalPaddingPx = px(appearance.horizontalPaddingDp, density)
-        val verticalPaddingPx = px(appearance.verticalPaddingDp, density)
-        val rowPaddingPx = px(appearance.rowPaddingDp, density)
-        val rowGapPx = px(appearance.rowGapDp, density)
-        val usableWidth = (request.widthPx - 2 * horizontalPaddingPx).coerceAtLeast(1).toFloat()
-        val usableHeight = (request.heightPx - 2 * verticalPaddingPx).coerceAtLeast(1)
-        // 题头/尾部先按测量下限预留；系统字号变大时按真实字体度量增高，而不是压字。
-        val headerHeightPx = maxOf(
-            dp(HEADER_MIN_DP, density),
-            maxOf(
-                metrics.lineHeightPx(appearance.headerSp),
-                metrics.lineHeightPx(appearance.metaSp),
-                // 头部 +N 是带 2dp 上下内边距的柑橘 chip，字号大时要按 chip 高度预留。
-                metrics.lineHeightPx(appearance.metaSp) + dp(4f, density),
+        val appearance = request.appearance
+        val metrics = baseMetrics(request)
+        val usableH = (request.heightPx - 2 * metrics.verticalPaddingPx).toFloat().coerceAtLeast(1f)
+        val featuredSpace = (usableH - metrics.headerHeightPx - metrics.footerHeightPx -
+            dp(SECTION_GAP_DP, density) * 2).coerceAtLeast(1f)
+        val featured = request.featuredItem ?: request.items.firstOrNull()
+        val planMetrics = metrics.copy(
+            rowHeightPx = featuredSpace.toInt(),
+            featuredHeightPx = featuredSpace.toInt(),
+        )
+        if (request.state != WidgetSnapshotState.DATA || featured == null) {
+            return emptyPlan(request, TodayWidgetLayout.SMALL, planMetrics)
+        }
+        val titleLines = if (featuredSpace >= dp(64f, density)) 2 else 1
+        val row = featuredRow(
+            request = request,
+            item = featured,
+            timeMode = TodayWidgetAppearance.TIME_START,
+            titleMaxLines = titleLines,
+            currentLabel = null,
+            withLocation = featuredSpace >= dp(76f, density),
+        )
+        val remaining = (request.total - 1).coerceAtLeast(0)
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
+            metrics = planMetrics,
+            header = header(request, count = null),
+            rows = emptyList(),
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = WidgetPlan.EMPTY_NONE,
+            overflow = WidgetPlan.OVERFLOW_NONE,
+            rowLayout = WidgetPlan.ROW_LAYOUT_STACKED,
+            spineVisible = false,
+            dividerVisible = false,
+            layout = TodayWidgetLayout.SMALL,
+            featured = row,
+            footerLeft = if (remaining > 0) request.labels.moreShort(remaining) else request.labels.focus,
+            footerRight = request.labels.view,
+            doneCount = null,
+        )
+    }
+
+    /** 4×2 手机卡：当前任务 + 「接下来」双栏 + 底部计数。 */
+    private fun planMediumPhone(request: WidgetPlanRequest): WidgetPlan {
+        val density = request.density
+        val appearance = request.appearance
+        val metrics = baseMetrics(request)
+        val usableH = (request.heightPx - 2 * metrics.verticalPaddingPx).toFloat().coerceAtLeast(1f)
+        val duoH = (usableH - metrics.headerHeightPx - metrics.footerHeightPx -
+            dp(SECTION_GAP_DP, density) * 2).coerceAtLeast(1f)
+        val featured = request.featuredItem ?: request.items.firstOrNull()
+        val planMetrics = metrics.copy(
+            rowHeightPx = duoH.toInt(),
+            featuredHeightPx = duoH.toInt(),
+        )
+        if (request.state != WidgetSnapshotState.DATA || featured == null) {
+            return emptyPlan(request, TodayWidgetLayout.MEDIUM_PHONE, planMetrics)
+        }
+        val timeMode = request.appearance.timeMode
+        val next = request.items.firstOrNull { it.id != featured.id && it.statusTone != WidgetItem.STATUS_TONE_MUTED }
+        val remaining = (request.total - 2).coerceAtLeast(0)
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
+            metrics = planMetrics,
+            header = header(request, count = null),
+            rows = emptyList(),
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = WidgetPlan.EMPTY_NONE,
+            overflow = WidgetPlan.OVERFLOW_NONE,
+            rowLayout = WidgetPlan.ROW_LAYOUT_STACKED,
+            spineVisible = false,
+            dividerVisible = false,
+            layout = TodayWidgetLayout.MEDIUM_PHONE,
+            featured = featuredRow(
+                request = request,
+                item = featured,
+                timeMode = timeMode,
+                titleMaxLines = 2,
+                currentLabel = null,
             ),
+            next = next?.let {
+                listRow(
+                    request = request,
+                    item = it,
+                    timeMode = timeMode,
+                    titleMaxLines = 2,
+                )
+            },
+            footerLeft = if (remaining > 0) {
+                request.labels.moreStill(remaining)
+            } else {
+                request.labels.arrange
+            },
+            footerRight = request.labels.itemsTrailing(request.total),
+            doneCount = null,
         )
-        val footerHeightPx = maxOf(dp(FOOTER_MIN_DP, density), metrics.lineHeightPx(appearance.metaSp))
+    }
 
-        // 契约 2.4：index 使用左书脊，timeline 使用时间轨；两者都不用行分隔线。
-        // paper/minimal 不铺行底并保留缩进分隔线。
-        val spineVisible = appearance.style == TodayWidgetAppearance.STYLE_INDEX ||
-            appearance.style == TodayWidgetAppearance.STYLE_TIMELINE
-        val dividerVisible = appearance.style != TodayWidgetAppearance.STYLE_INDEX &&
-            appearance.style != TodayWidgetAppearance.STYLE_TIMELINE
-        val rowStartInsetPx = if (spineVisible) {
-            px(SPINE_WIDTH_DP.roundToInt() + SPINE_GAP_DP.roundToInt(), density)
-        } else {
-            px(ROW_START_INSET_DP.roundToInt(), density)
+    /** 4×2 平板网格：两列行，题头右侧日期 + 项数，底部入口。 */
+    private fun planMediumTablet(request: WidgetPlanRequest): WidgetPlan {
+        val density = request.density
+        val appearance = request.appearance
+        val metrics = baseMetrics(request)
+        val usableH = (request.heightPx - 2 * metrics.verticalPaddingPx).toFloat().coerceAtLeast(1f)
+        val rowsArea = (usableH - metrics.headerHeightPx - metrics.footerHeightPx -
+            dp(SECTION_GAP_DP, density)).coerceAtLeast(1f)
+        // 地点行会占第二行，容量按带地点估算，避免挤到尾部。
+        val locationLine = line(request, appearance.metaSp) + dp(2f, density)
+        val locationAware = appearance.showDetails &&
+            request.items.take(8).any { !it.locationText.isNullOrBlank() }
+        val rowMin = maxOf(
+            dp(ROW_MIN_DP, density),
+            line(request, appearance.taskSp) + dp(8f, density),
+        ) + if (locationAware) locationLine else 0f
+        val maxRows = ((rowsArea / rowMin).toInt().coerceAtLeast(1)) * 2
+        val visible = minOf(request.items.size, maxRows, 8)
+        if (request.state != WidgetSnapshotState.DATA || visible == 0) {
+            return emptyPlan(request, TodayWidgetLayout.MEDIUM_TABLET, metrics)
         }
-        val rowEndInsetPx = px(ROW_END_INSET_DP.roundToInt(), density)
-        val rowInnerWidth = (usableWidth - rowStartInsetPx - rowEndInsetPx).coerceAtLeast(1f)
+        val rowH = rowsArea / ceil(visible / 2f)
+        val rows = request.items.take(visible).map {
+            listRow(
+                request = request,
+                item = it,
+                timeMode = request.appearance.timeMode,
+                titleMaxLines = 1,
+            )
+        }
+        val remaining = (request.total - visible).coerceAtLeast(0)
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
+            metrics = metrics.copy(
+                rowHeightPx = rowH.toInt(),
+                rowExtraPaddingPx = 0,
+            ),
+            header = header(request, count = null),
+            rows = rows,
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = WidgetPlan.EMPTY_NONE,
+            overflow = if (remaining > 0) WidgetPlan.OVERFLOW_TIGHT else WidgetPlan.OVERFLOW_NONE,
+            rowLayout = WidgetPlan.ROW_LAYOUT_WIDE,
+            spineVisible = false,
+            dividerVisible = appearance.style == TodayWidgetAppearance.STYLE_PAPER,
+            layout = TodayWidgetLayout.MEDIUM_TABLET,
+            footerLeft = if (remaining > 0) {
+                "${request.labels.moreShort(remaining)} · ${request.labels.viewToday}"
+            } else {
+                request.labels.viewToday
+            },
+            doneCount = null,
+        )
+    }
 
-        // 2×2 电话尺寸同时有地点时只给标题一行，避免 24dp 题头 + 三行内容顶出卡片。
-        val titleMaxLines = if (request.compact) {
-            if (request.items.any { !it.locationText.isNullOrBlank() }) 1 else 2
-        } else {
-            1
+    /** 4×4 手机大卡：焦点行 + 时间线任务 + 底部入口。 */
+    private fun planLargePhone(request: WidgetPlanRequest): WidgetPlan {
+        val density = request.density
+        val appearance = request.appearance
+        val metrics = baseMetrics(request)
+        val usableH = (request.heightPx - 2 * metrics.verticalPaddingPx).toFloat().coerceAtLeast(1f)
+        val featured = request.featuredItem ?: request.items.firstOrNull()
+        val locationLine = line(request, appearance.metaSp) + dp(2f, density)
+        val featuredHasLocation = appearance.showDetails &&
+            !featured?.locationText.isNullOrBlank()
+        val naturalFocus = line(request, appearance.metaSp) * 2 +
+            line(request, appearance.taskSp) + dp(10f, density) + dp(24f, density) +
+            if (featuredHasLocation) locationLine else 0f
+        val focusH = minOf(
+            maxOf(dp(FEATURED_MIN_DP, density), naturalFocus),
+            usableH * 0.42f,
+        )
+        val rowsArea = (usableH - metrics.headerHeightPx - metrics.footerHeightPx -
+            dp(SECTION_GAP_DP, density) * 2 - focusH).coerceAtLeast(0f)
+        if (request.state != WidgetSnapshotState.DATA || featured == null) {
+            return emptyPlan(request, TodayWidgetLayout.LARGE_PHONE, metrics.copy(
+                featuredHeightPx = focusH.toInt(),
+            ))
         }
-        val slotChoice = chooseSlots(request, usableWidth, rowInnerWidth, titleMaxLines)
-        val timeMode = slotChoice.timeMode
-        val hasMetaLine = appearance.showDetails &&
-            (timeMode != TodayWidgetAppearance.TIME_NONE || appearance.showStatus)
-        val rowHeight = rowHeight(
-            layout = slotChoice.layout,
+        val rest = request.items.filter { it.id != featured.id }
+        val rowsLocationAware = appearance.showDetails &&
+            rest.any { !it.locationText.isNullOrBlank() }
+        val rowMin = maxOf(
+            dp(ROW_MIN_DP, density),
+            line(request, appearance.taskSp) + dp(8f, density),
+        ) + if (rowsLocationAware) locationLine else 0f
+        val visible = minOf(rest.size, (rowsArea / rowMin).toInt().coerceAtLeast(0))
+        val rowH = if (visible > 0) (rowsArea / visible).toInt() else rowMin.toInt()
+        val rows = rest.take(visible).map {
+            listRow(
+                request = request,
+                item = it,
+                timeMode = request.appearance.timeMode,
+                titleMaxLines = 1,
+            )
+        }
+        val remaining = (request.total - 1 - visible).coerceAtLeast(0)
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
+            metrics = metrics.copy(
+                rowHeightPx = rowH,
+                featuredHeightPx = focusH.toInt(),
+            ),
+            header = header(request, count = null),
+            rows = rows,
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = WidgetPlan.EMPTY_NONE,
+            overflow = if (remaining > 0) WidgetPlan.OVERFLOW_TIGHT else WidgetPlan.OVERFLOW_NONE,
+            rowLayout = WidgetPlan.ROW_LAYOUT_WIDE,
+            spineVisible = false,
+            dividerVisible = false,
+            layout = TodayWidgetLayout.LARGE_PHONE,
+            featured = featuredRow(
+                request = request,
+                item = featured,
+                timeMode = appearance.timeMode,
+                titleMaxLines = 1,
+                currentLabel = request.labels.now,
+            ),
+            footerLeft = if (remaining > 0) request.labels.moreShort(remaining) else request.labels.arrange,
+            footerRight = request.labels.viewAll,
+            doneCount = null,
+        )
+    }
+
+    /** 4×4 平板左栏：今日任务时间线（含当前行）+ 底部入口。 */
+    internal fun planTabletTodayColumn(request: WidgetPlanRequest): WidgetPlan {
+        val density = request.density
+        val appearance = request.appearance
+        val metrics = baseMetrics(request)
+        val usableH = (request.heightPx - 2 * metrics.verticalPaddingPx).toFloat().coerceAtLeast(1f)
+        val rowsArea = (usableH - metrics.headerHeightPx - metrics.footerHeightPx -
+            dp(SECTION_GAP_DP, density)).coerceAtLeast(1f)
+        val locationLine = line(request, appearance.metaSp) + dp(2f, density)
+        val locationAware = appearance.showDetails &&
+            request.items.any { !it.locationText.isNullOrBlank() }
+        val rowMin = maxOf(
+            40f * density,
+            line(request, appearance.taskSp) + dp(18f, density),
+        ) + if (locationAware) locationLine else 0f
+        if (request.state != WidgetSnapshotState.DATA || request.items.isEmpty()) {
+            return emptyPlan(request, TodayWidgetLayout.LARGE_TABLET, metrics)
+        }
+        val visible = minOf(request.items.size, (rowsArea / rowMin).toInt().coerceAtLeast(1))
+        val rowH = rowsArea / visible
+        val rows = request.items.take(visible).map {
+            listRow(
+                request = request,
+                item = it,
+                timeMode = request.appearance.timeMode,
+                titleMaxLines = 1,
+            )
+        }
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
+            metrics = metrics.copy(
+                rowHeightPx = rowH.toInt(),
+                timeColumnWidthDp = Math.round(request.timeColumnWidthDp),
+            ),
+            header = header(request, count = null),
+            rows = rows,
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = WidgetPlan.EMPTY_NONE,
+            overflow = if (visible < request.total) WidgetPlan.OVERFLOW_TIGHT else WidgetPlan.OVERFLOW_NONE,
+            rowLayout = WidgetPlan.ROW_LAYOUT_WIDE,
+            spineVisible = false,
+            dividerVisible = false,
+            layout = TodayWidgetLayout.LARGE_TABLET,
+            footerLeft = request.labels.viewToday,
+            doneCount = null,
+        )
+    }
+
+    /** 4×4 平板右栏：明日预览（时间 + 任务名）+ 今日完成统计。 */
+    internal fun planTabletTomorrowColumn(request: WidgetPlanRequest): WidgetPlan {
+        val density = request.density
+        val appearance = request.appearance
+        val metrics = baseMetrics(request)
+        val title = request.labels.title
+        val rows = if (request.state == WidgetSnapshotState.DATA) {
+            request.items.map {
+                listRow(
+                    request = request,
+                    item = it,
+                    timeMode = TodayWidgetAppearance.TIME_START,
+                    titleMaxLines = 1,
+                    // 明日预览保持「时间 + 任务名」两列，不带地点。
+                    withLocation = false,
+                )
+            }
+        } else {
+            emptyList()
+        }
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
+            metrics = metrics.copy(rowHeightPx = Math.round(34 * density)),
+            header = WidgetHeaderPlan(
+                visible = true,
+                left = title,
+                right = "",
+                count = null,
+            ),
+            rows = rows,
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = when {
+                request.state == WidgetSnapshotState.WAITING -> WidgetPlan.EMPTY_WAITING
+                request.items.isEmpty() -> WidgetPlan.EMPTY_EMPTY
+                else -> WidgetPlan.EMPTY_NONE
+            },
+            overflow = WidgetPlan.OVERFLOW_NONE,
+            rowLayout = WidgetPlan.ROW_LAYOUT_WIDE,
+            spineVisible = false,
+            dividerVisible = false,
+            layout = TodayWidgetLayout.LARGE_TABLET,
+            doneCount = null,
+        )
+    }
+
+    private fun emptyPlan(
+        request: WidgetPlanRequest,
+        layout: TodayWidgetLayout,
+        metrics: WidgetPlanMetrics,
+    ): WidgetPlan {
+        val empty = when (request.state) {
+            WidgetSnapshotState.WAITING -> WidgetPlan.EMPTY_WAITING
+            WidgetSnapshotState.EMPTY -> WidgetPlan.EMPTY_EMPTY
+            else -> WidgetPlan.EMPTY_EMPTY
+        }
+        return WidgetPlan(
+            sizeClass = request.sizeClass,
+            style = request.appearance.style,
+            theme = request.theme,
+            colors = colors(request.theme),
             metrics = metrics,
-            appearance = appearance,
-            titleMaxLines = titleMaxLines,
-            hasMetaLine = hasMetaLine,
-            hasLocationLine = appearance.showDetails && request.items.any { !it.locationText.isNullOrBlank() },
-            rowPaddingPx = rowPaddingPx,
-            density = density,
+            header = header(request, count = null),
+            rows = emptyList(),
+            footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
+            empty = empty,
+            overflow = WidgetPlan.OVERFLOW_NONE,
+            rowLayout = if (layout == TodayWidgetLayout.SMALL ||
+                layout == TodayWidgetLayout.MEDIUM_PHONE
+            ) {
+                WidgetPlan.ROW_LAYOUT_STACKED
+            } else {
+                WidgetPlan.ROW_LAYOUT_WIDE
+            },
+            spineVisible = false,
+            dividerVisible = false,
+            layout = layout,
         )
+    }
 
-        val metricsPlan = WidgetPlanMetrics(
+    private fun baseMetrics(request: WidgetPlanRequest): WidgetPlanMetrics {
+        val appearance = request.appearance
+        val density = request.density
+        val hPad = px(appearance.horizontalPaddingDp, density)
+        val vPad = px(appearance.verticalPaddingDp, density)
+        val headerH = maxOf(
+            dp(HEADER_MIN_DP, density),
+            maxOf(line(request, appearance.headerSp), line(request, appearance.metaSp)),
+        )
+        val footerH = maxOf(dp(FOOTER_MIN_DP, density), line(request, appearance.metaSp))
+        return WidgetPlanMetrics(
             horizontalPaddingDp = appearance.horizontalPaddingDp,
             verticalPaddingDp = appearance.verticalPaddingDp,
             rowPaddingDp = appearance.rowPaddingDp,
@@ -516,350 +901,111 @@ internal object TodayWidgetLayoutPlanner {
             headerSp = appearance.headerSp,
             taskSp = appearance.taskSp,
             metaSp = appearance.metaSp,
-            headerHeightDp = dpInt(headerHeightPx, density),
-            footerHeightDp = dpInt(footerHeightPx, density),
-            rowHeightDp = dpInt(rowHeight, density),
-            horizontalPaddingPx = horizontalPaddingPx,
-            verticalPaddingPx = verticalPaddingPx,
-            rowPaddingPx = rowPaddingPx,
-            rowGapPx = rowGapPx,
-            headerHeightPx = headerHeightPx.toInt(),
-            footerHeightPx = footerHeightPx.toInt(),
-            rowHeightPx = rowHeight.toInt(),
-            rowStartInsetPx = rowStartInsetPx,
-            rowEndInsetPx = rowEndInsetPx,
-        )
-
-        val headerWidths = HeaderWidths(
-            left = metrics.textWidthPx(request.labels.title, appearance.headerSp),
-            right = if (appearance.showDate) {
-                metrics.textWidthPx(request.labels.date, appearance.metaSp)
-            } else {
-                0f
-            },
-            gap = dp(HEADER_SLOT_GAP_DP, density),
-        )
-
-        if (request.state != WidgetSnapshotState.DATA || request.items.isEmpty()) {
-            val empty = if (request.state == WidgetSnapshotState.WAITING) {
-                WidgetPlan.EMPTY_WAITING
-            } else {
-                WidgetPlan.EMPTY_EMPTY
-            }
-            return WidgetPlan(
-                sizeClass = request.sizeClass,
-                style = appearance.style,
-                theme = request.theme,
-                colors = colors,
-                metrics = metricsPlan,
-                header = header(request, count = null),
-                rows = emptyList(),
-                footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
-                empty = empty,
-                overflow = WidgetPlan.OVERFLOW_NONE,
-                rowLayout = slotChoice.layout,
-                spineVisible = spineVisible,
-                dividerVisible = dividerVisible,
-            )
-        }
-
-        fun fits(rowCount: Int, withFooter: Boolean, height: Float = rowHeight): Boolean {
-            if (rowCount <= 0) return true
-            var required = headerHeightPx + rowCount * height + (rowCount - 1) * rowGapPx
-            if (withFooter) required += rowGapPx + footerHeightPx
-            return required <= usableHeight + 0.01f
-        }
-
-        fun headerFitsCount(countText: String): Boolean {
-            // chip 左右各 6dp 内边距要一起计入，否则窄卡会把日期挤出题头。
-            val countWidth = metrics.textWidthPx(countText, appearance.metaSp) +
-                dp(12f, density)
-            var required = headerWidths.left + headerWidths.gap + countWidth
-            if (headerWidths.right > 0f) required += headerWidths.right + headerWidths.gap
-            return required <= usableWidth + 0.01f
-        }
-
-        val rowCapacity = minOf(
-            appearance.rowLimit,
-            request.items.size,
-            if (request.compact) 1 else Int.MAX_VALUE,
-        )
-
-        var visibleRows = 0
-        var footerKind = WidgetPlan.FOOTER_NONE
-        var footerText: String? = null
-        for (candidate in rowCapacity downTo 1) {
-            val hidden = (request.total - candidate).coerceAtLeast(0)
-            val wantsCount = hidden > 0
-            if (wantsCount && appearance.showMore && fits(candidate, withFooter = true)) {
-                visibleRows = candidate
-                footerKind = WidgetPlan.FOOTER_MORE
-                footerText = request.labels.more(hidden)
-                break
-            }
-            if (fits(candidate, withFooter = false)) {
-                visibleRows = candidate
-                if (wantsCount && appearance.showMore) {
-                    // 尾部会挤掉一行，题头装得下就改成头部 +N；装不下则不显示计数。
-                    val countText = request.labels.count(hidden)
-                    if (headerFitsCount(countText)) {
-                        footerKind = WidgetPlan.FOOTER_HEADER_COUNT
-                        footerText = countText
-                    }
-                }
-                break
-            }
-        }
-        if (visibleRows <= 0) {
-            // 连一整行都放不下时只留可点题头入口，不硬塞行，也不假装是空日。
-            return WidgetPlan(
-                sizeClass = request.sizeClass,
-                style = appearance.style,
-                theme = request.theme,
-                colors = colors,
-                metrics = metricsPlan,
-                header = header(request, count = null),
-                rows = emptyList(),
-                footer = WidgetFooterPlan(false, WidgetPlan.FOOTER_NONE, null),
-                empty = WidgetPlan.EMPTY_NONE,
-                overflow = WidgetPlan.OVERFLOW_HEADER_ONLY,
-                rowLayout = slotChoice.layout,
-                spineVisible = spineVisible,
-                dividerVisible = dividerVisible,
-            )
-        }
-
-        // 内容已全部展示且仍有余量时，用「明日 · N 项」补一行次级信息，再按剩余高度
-        // 把行高摊开（上限 72dp），避免平板上大片空白。仍有隐藏任务时保持紧凑行。
-        val hiddenToday = (request.total - visibleRows).coerceAtLeast(0)
-        val contentExhausted = visibleRows >= request.items.size
-        var tomorrowText: String? = null
-        var tomorrowReserved = 0f
-        if (contentExhausted && hiddenToday == 0 && request.tomorrowTotal > 0 &&
-            footerKind != WidgetPlan.FOOTER_MORE
-        ) {
-            val tomorrowHeight = maxOf(dp(18f, density), metrics.lineHeightPx(appearance.metaSp))
-            val without = headerHeightPx + visibleRows * rowHeight + (visibleRows - 1) * rowGapPx
-            if (without + rowGapPx + tomorrowHeight <= usableHeight + 0.01f) {
-                tomorrowText = request.labels.tomorrow(request.tomorrowTotal)
-                tomorrowReserved = rowGapPx + tomorrowHeight
-            }
-        }
-        val comfortableRowHeight = maxOf(rowHeight, dp(ROW_TOUCH_COMFORT_DP, density))
-        val footerReserved = if (footerKind == WidgetPlan.FOOTER_MORE) {
-            rowGapPx + footerHeightPx
-        } else {
-            0f
-        }
-        val availableForRows = usableHeight - headerHeightPx - footerReserved - tomorrowReserved
-        val perRow = if (visibleRows > 0) {
-            (availableForRows - (visibleRows - 1) * rowGapPx) / visibleRows
-        } else {
-            rowHeight
-        }
-        val finalRowHeight = if (contentExhausted && hiddenToday == 0 && perRow > comfortableRowHeight) {
-            minOf(perRow, dp(request.maxRowHeightDp, density))
-        } else if (
-            comfortableRowHeight > rowHeight &&
-            fits(visibleRows, withFooter = footerKind == WidgetPlan.FOOTER_MORE, height = comfortableRowHeight)
-        ) {
-            comfortableRowHeight
-        } else {
-            rowHeight
-        }
-
-        val rows = request.items.take(visibleRows).map { item ->
-            row(
-                item = item,
-                appearance = appearance,
-                labels = request.labels,
-                layout = slotChoice.layout,
-                timeMode = timeMode,
-                titleMaxLines = if (slotChoice.layout == WidgetPlan.ROW_LAYOUT_WIDE) 1 else titleMaxLines,
-            )
-        }
-        val hidden = (request.total - visibleRows).coerceAtLeast(0)
-        val overflow = when {
-            footerKind == WidgetPlan.FOOTER_HEADER_COUNT -> WidgetPlan.OVERFLOW_TIGHT
-            hidden > 0 && footerKind == WidgetPlan.FOOTER_NONE -> WidgetPlan.OVERFLOW_TIGHT
-            visibleRows < rowCapacity -> WidgetPlan.OVERFLOW_TIGHT
-            else -> WidgetPlan.OVERFLOW_NONE
-        }
-        return WidgetPlan(
-            sizeClass = request.sizeClass,
-            style = appearance.style,
-            theme = request.theme,
-            colors = colors,
-            metrics = metricsPlan.copy(
-                rowHeightPx = finalRowHeight.toInt(),
-                rowHeightDp = dpInt(finalRowHeight, density),
-                rowExtraPaddingPx = ((finalRowHeight - rowHeight) / 2f)
-                    .roundToInt().coerceAtLeast(0),
-            ),
-            header = header(
-                request,
-                count = if (footerKind == WidgetPlan.FOOTER_HEADER_COUNT) footerText else null,
-            ),
-            rows = rows,
-            footer = WidgetFooterPlan(
-                visible = footerKind == WidgetPlan.FOOTER_MORE,
-                kind = footerKind,
-                text = if (footerKind == WidgetPlan.FOOTER_MORE) footerText else null,
-            ),
-            empty = WidgetPlan.EMPTY_NONE,
-            overflow = overflow,
-            rowLayout = slotChoice.layout,
-            spineVisible = spineVisible,
-            dividerVisible = dividerVisible,
-            tomorrow = tomorrowText,
+            headerHeightDp = Math.round(headerH / density),
+            footerHeightDp = Math.round(footerH / density),
+            rowHeightDp = 0,
+            horizontalPaddingPx = hPad,
+            verticalPaddingPx = vPad,
+            rowPaddingPx = px(appearance.rowPaddingDp, density),
+            rowGapPx = px(appearance.rowGapDp, density),
+            headerHeightPx = headerH.toInt(),
+            footerHeightPx = footerH.toInt(),
+            rowHeightPx = 0,
+            rowStartInsetPx = px(ROW_START_INSET_DP.roundToInt(), density),
+            rowEndInsetPx = px(ROW_END_INSET_DP.roundToInt(), density),
         )
     }
 
-    private data class HeaderWidths(val left: Float, val right: Float, val gap: Float)
+    private fun header(request: WidgetPlanRequest, count: String?): WidgetHeaderPlan {
+        val countText = if (request.total > 0 && request.state == WidgetSnapshotState.DATA) {
+            request.labels.countItems(request.total)
+        } else {
+            ""
+        }
+        val right = when {
+            request.appearance.showDate && countText.isNotEmpty() ->
+                "${request.labels.date}　$countText"
+            request.appearance.showDate -> request.labels.date
+            else -> countText
+        }
+        return WidgetHeaderPlan(
+            visible = true,
+            left = request.labels.title,
+            right = right,
+            count = count,
+        )
+    }
 
-    private data class SlotChoice(val layout: String, val timeMode: String)
-
-    /**
-     * 宽槽判定：可用宽 ≥ `220dp` **且** 时间/状态槽之外还能给任务名槽它需要的宽度
-     * （需要量按实际字体度量算，最多按 `160dp` 计）。任何一条不满足就回退上下布局。
-     *
-     * 时间文字按「开始–结束」先试；放不下先降级为开始时间；再不足优先保留阶段（隐藏时间）。
-     */
-    private fun chooseSlots(
+    private fun featuredRow(
         request: WidgetPlanRequest,
-        usableWidth: Float,
-        rowInnerWidth: Float,
-        titleMaxLines: Int,
-    ): SlotChoice {
-        val appearance = request.appearance
-        val labels = request.labels
-        if (!appearance.showDetails || request.items.isEmpty()) {
-            // 关闭详情时只显示任务名，三槽没有意义；空态也没有行可排。
-            return SlotChoice(WidgetPlan.ROW_LAYOUT_STACKED, TodayWidgetAppearance.TIME_NONE)
-        }
-        // 契约的「可用宽」指扣掉外侧左右留白后、行内边距之前的宽度。
-        val wideEnough = usableWidth >= dp(TRISLOT_MIN_WIDTH_DP, request.density)
-        if (!wideEnough || request.compact) {
-            return SlotChoice(WidgetPlan.ROW_LAYOUT_STACKED, stackedTimeMode(request, rowInnerWidth))
-        }
-        val titleNeed = minOf(
-            dp(TRISLOT_TITLE_DP, request.density),
-            request.items.maxOfOrNull {
-                request.textMetrics.textWidthPx(it.title.ifBlank { labels.untitled }, appearance.taskSp)
-            } ?: 0f,
-        )
-        val statusWidth = if (appearance.showStatus) {
-            request.items.maxOfOrNull {
-                request.textMetrics.textWidthPx(it.statusText.orEmpty(), appearance.metaSp)
-            } ?: 0f
-        } else {
-            0f
-        }
-        val slotGap = dp(SLOT_GAP_DP, request.density)
-        val timeModes = when (appearance.timeMode) {
-            TodayWidgetAppearance.TIME_RANGE -> listOf(
-                TodayWidgetAppearance.TIME_RANGE,
-                TodayWidgetAppearance.TIME_START,
-            )
-            TodayWidgetAppearance.TIME_START -> listOf(TodayWidgetAppearance.TIME_START)
-            else -> listOf(TodayWidgetAppearance.TIME_NONE)
-        }
-        for (mode in timeModes) {
-            val timeWidth = if (mode == TodayWidgetAppearance.TIME_NONE) {
-                0f
-            } else {
-                request.items.maxOfOrNull { item ->
-                    request.textMetrics.textWidthPx(
-                        timeText(item, mode, labels).orEmpty(), appearance.metaSp,
-                    )
-                } ?: 0f
-            }
-            val gaps = (if (timeWidth > 0f) slotGap else 0f) + (if (statusWidth > 0f) slotGap else 0f)
-            val titleWidth = rowInnerWidth - timeWidth - statusWidth - gaps
-            // 时间槽存在时，任务名槽至少要有它需要的宽度（不超过 160dp）才算宽槽成立。
-            if (titleWidth >= titleNeed && titleWidth > 0f) {
-                return SlotChoice(WidgetPlan.ROW_LAYOUT_WIDE, mode)
-            }
-        }
-        return SlotChoice(WidgetPlan.ROW_LAYOUT_STACKED, stackedTimeMode(request, rowInnerWidth))
-    }
-
-    /** 上下布局只有一行辅助信息：范围放不下先降级开始时间，再不足保留阶段。 */
-    private fun stackedTimeMode(request: WidgetPlanRequest, rowInnerWidth: Float): String {
-        val appearance = request.appearance
-        if (!appearance.showDetails || appearance.timeMode == TodayWidgetAppearance.TIME_NONE) {
-            return TodayWidgetAppearance.TIME_NONE
-        }
-        if (appearance.timeMode != TodayWidgetAppearance.TIME_RANGE) {
-            return TodayWidgetAppearance.TIME_START
-        }
-        fun tooWide(mode: String): Boolean = request.items.any { item ->
-            val time = timeText(item, mode, request.labels).orEmpty()
-            val status = if (appearance.showStatus) item.statusText.orEmpty() else ""
-            val text = when {
-                time.isNotEmpty() && status.isNotEmpty() -> request.labels.metaJoin(time, status)
-                else -> time + status
-            }
-            request.textMetrics.textWidthPx(text, appearance.metaSp) > rowInnerWidth
-        }
-        return when {
-            !tooWide(TodayWidgetAppearance.TIME_RANGE) -> TodayWidgetAppearance.TIME_RANGE
-            !tooWide(TodayWidgetAppearance.TIME_START) -> TodayWidgetAppearance.TIME_START
-            // 阶段已关闭时优先保留时间（宁可省略号），不把辅助信息整行清空。
-            appearance.showStatus -> TodayWidgetAppearance.TIME_NONE
-            else -> TodayWidgetAppearance.TIME_START
-        }
-    }
-
-    private fun rowHeight(
-        layout: String,
-        metrics: WidgetTextMetrics,
-        appearance: TodayWidgetAppearance,
-        titleMaxLines: Int,
-        hasMetaLine: Boolean,
-        hasLocationLine: Boolean,
-        rowPaddingPx: Int,
-        density: Float,
-    ): Float {
-        val verticalPadding = rowPaddingPx * 2f
-        val content = if (layout == WidgetPlan.ROW_LAYOUT_WIDE) {
-            // 宽行中间列是标题 + 地点两行；时间/状态在左右两侧垂直居中。
-            val titleAndLocation = metrics.lineHeightPx(appearance.taskSp) +
-                (if (hasLocationLine) {
-                    metrics.lineHeightPx(appearance.metaSp) + dp(META_GAP_DP, density)
-                } else {
-                    0f
-                })
-            maxOf(
-                titleAndLocation,
-                if (hasMetaLine) metrics.lineHeightPx(appearance.metaSp) else 0f,
-            ) + verticalPadding
-        } else {
-            titleMaxLines * metrics.lineHeightPx(appearance.taskSp) +
-                (if (hasMetaLine) metrics.lineHeightPx(appearance.metaSp) + dp(META_GAP_DP, density) else 0f) +
-                (if (hasLocationLine) metrics.lineHeightPx(appearance.metaSp) + dp(META_GAP_DP, density) else 0f) +
-                verticalPadding
-        }
-        return maxOf(content, dp(ROW_TOUCH_MIN_DP, density))
-    }
-
-    private fun row(
         item: WidgetItem,
-        appearance: TodayWidgetAppearance,
-        labels: WidgetLabels,
-        layout: String,
         timeMode: String,
         titleMaxLines: Int,
+        currentLabel: String?,
+        withLocation: Boolean = true,
+    ): WidgetRowPlan = buildRow(
+        request = request,
+        item = item,
+        timeMode = timeMode,
+        titleMaxLines = titleMaxLines,
+        progress = item.progressText,
+        currentLabel = currentLabel,
+        withLocation = withLocation,
+        // 焦点块的时间独占一行，按整行宽度判断是否放得下。
+        timeBudgetDp = request.widthPx / request.density,
+    )
+
+    private fun listRow(
+        request: WidgetPlanRequest,
+        item: WidgetItem,
+        timeMode: String,
+        titleMaxLines: Int,
+        withLocation: Boolean = true,
+    ): WidgetRowPlan = buildRow(
+        request = request,
+        item = item,
+        timeMode = timeMode,
+        titleMaxLines = titleMaxLines,
+        progress = null,
+        currentLabel = null,
+        withLocation = withLocation,
+        timeBudgetDp = request.timeColumnWidthDp,
+    )
+
+    private fun buildRow(
+        request: WidgetPlanRequest,
+        item: WidgetItem,
+        timeMode: String,
+        titleMaxLines: Int,
+        progress: String?,
+        currentLabel: String?,
+        withLocation: Boolean,
+        timeBudgetDp: Float,
     ): WidgetRowPlan {
+        val appearance = request.appearance
+        val labels = request.labels
         val title = item.title.ifBlank { labels.untitled }
-        val time = if (appearance.showDetails) timeText(item, timeMode, labels) else null
-        val status = if (appearance.showDetails && appearance.showStatus) item.statusText else null
-        val location = if (appearance.showDetails) item.locationText?.takeIf { it.isNotBlank() } else null
+        val time = if (appearance.showDetails) {
+            timeText(request, item, timeMode, labels, timeBudgetDp)
+        } else {
+            null
+        }
+        val status = if (appearance.showDetails && appearance.showStatus) {
+            item.statusText
+        } else {
+            null
+        }
+        val location = if (withLocation && appearance.showDetails) {
+            item.locationText?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         val description = buildList {
             add(title)
-            if (location != null) add(location)
             if (!time.isNullOrEmpty()) add(time)
+            if (!location.isNullOrEmpty()) add(location)
             if (!status.isNullOrEmpty()) add(status)
+            if (currentLabel != null) add(currentLabel)
         }.joinToString(", ")
         return WidgetRowPlan(
             id = item.id,
@@ -869,39 +1015,44 @@ internal object TodayWidgetLayoutPlanner {
             showTime = !time.isNullOrEmpty(),
             showStatus = !status.isNullOrEmpty(),
             titleMaxLines = titleMaxLines,
-            // 进度文案只给当前时段行，桌面 RemoteViews 不新增控件，预览按契约绘制。
-            progress = if (item.currentSlot) item.progressText else null,
+            progress = progress,
             currentSlot = item.currentSlot,
             contentDescription = description,
             location = location,
             statusTone = item.statusTone,
+            done = item.statusTone == WidgetItem.STATUS_TONE_MUTED,
         )
     }
 
-    /** 时间文案：`none` 不显示；自选/无开始时间显示「自选时间」，不填假时间。 */
-    private fun timeText(item: WidgetItem, mode: String, labels: WidgetLabels): String? {
+    /** 时间文案：`none` 不显示；范围超出所在时间列时退化为开始时间，避免省略号。 */
+    private fun timeText(
+        request: WidgetPlanRequest,
+        item: WidgetItem,
+        mode: String,
+        labels: WidgetLabels,
+        timeBudgetDp: Float,
+    ): String? {
         if (mode == TodayWidgetAppearance.TIME_NONE) return null
         val start = item.startText
         if (item.flexibleTime || start.isNullOrEmpty()) return labels.flexible
         val end = item.endText
         if (mode == TodayWidgetAppearance.TIME_RANGE && !end.isNullOrEmpty() && end != start) {
-            return labels.timeRange(start, end)
+            val budgetPx = (timeBudgetDp - 2f) * request.density
+            val range = labels.timeRange(start, end)
+            if (request.textMetrics.textWidthPx(range, request.appearance.metaSp) <= budgetPx) {
+                return range
+            }
+            return start
         }
         return start
     }
 
-    private fun header(request: WidgetPlanRequest, count: String?): WidgetHeaderPlan = WidgetHeaderPlan(
-        visible = true,
-        left = request.labels.title,
-        right = if (request.appearance.showDate) request.labels.date else "",
-        count = count,
-    )
+    private fun line(request: WidgetPlanRequest, sp: Int): Float =
+        request.textMetrics.lineHeightPx(sp)
 
     private fun px(dp: Int, density: Float): Int = Math.round(dp * density)
 
     private fun dp(value: Float, density: Float): Float = value * density
-
-    private fun dpInt(px: Float, density: Float): Int = Math.round(px / density)
 }
 
 /**
@@ -925,6 +1076,7 @@ internal object TodayWidgetPreviewPayload {
         "heightDp" to heightDp,
         "theme" to plan.theme,
         "style" to plan.style,
+        "layout" to plan.layout.wire,
         "colors" to linkedMapOf(
             "surface" to plan.colors.surface,
             "content" to plan.colors.content,
@@ -970,16 +1122,28 @@ internal object TodayWidgetPreviewPayload {
                 "progress" to row.progress,
                 "currentSlot" to row.currentSlot,
                 "statusTone" to row.statusTone,
+                "done" to row.done,
+            )
+        },
+        "featured" to plan.featured?.let { row ->
+            linkedMapOf(
+                "time" to row.time,
+                "title" to row.title,
+                "location" to row.location,
+                "status" to row.status,
+                "progress" to row.progress,
+                "currentSlot" to row.currentSlot,
+                "statusTone" to row.statusTone,
             )
         },
         "footer" to linkedMapOf(
-            "visible" to plan.footer.visible,
+            "visible" to (plan.footerLeft != null || plan.footerRight != null),
             "kind" to plan.footer.kind,
-            "text" to plan.footer.text,
+            "text" to plan.footerLeft,
+            "right" to plan.footerRight,
         ),
         "empty" to plan.empty,
         "overflow" to plan.overflow,
-        // 契约 2.4：行版式只有 wide / stacked 两种对外取值，书脊与分隔线由样式决定。
         "rowLayout" to plan.rowLayout,
         "spineVisible" to plan.spineVisible,
         "dividerVisible" to plan.dividerVisible,

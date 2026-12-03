@@ -13,4 +13,15 @@
     <color name="today_widget_on_accent">#282E2A</color>
     <color name="today_widget_warn">#805D28</color>
     <color name="today_widget_hairline">#E0E5DD</color>
+    <!-- 新视觉：绿色第二层、薄荷片与柔和底 -->
+    <color name="today_widget_green2">#527B61</color>
+    <color name="today_widget_mint">#EDF1E9</color>
+    <color name="today_widget_soft">#F3F6F1</color>
+    <color name="today_widget_track">#E6EBE5</color>
+    <color name="today_widget_on_track">#B7CDB8</color>
+    <color name="today_widget_progress">#729378</color>
+    <color name="today_widget_progress_track">#E3E9E1</color>
+    <color name="today_widget_dot_active">#6C9872</color>
+    <color name="today_widget_dot_idle">#C9D3C9</color>
+    <color name="usage_widget_card">#FBFCF9</color>
 </resources>

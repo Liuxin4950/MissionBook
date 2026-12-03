@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「今日完成」统计底：颜色取主题令牌，静态预览共用。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/today_widget_soft" />
+    <corners android:radius="9dp" />
+</shape>

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  宽槽三槽行：时间—任务—状态同一行。只有规划器判定可用宽足够时才使用；
-  时间/状态关闭时对应 TextView 由 RemoteViews 设为 GONE，任务名占满剩余宽度。
+  时间线/网格任务行：时间 | 任务名 | 状态，左侧可显示圆点与竖轨，
+  网格样式下可用左侧强调条标出进行中行。所有文字与颜色由 Provider 显式设置。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/today_widget_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="32dp">
+    android:minHeight="26dp">
 
     <ImageView
         android:id="@+id/today_widget_row_surface"
@@ -15,14 +15,36 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
-        android:src="@drawable/today_widget_row_index_light" />
+        android:src="@drawable/today_widget_row_index_light"
+        android:visibility="gone" />
 
     <ImageView
-        android:id="@+id/today_widget_row_spine"
-        android:layout_width="3dp"
+        android:id="@+id/today_widget_row_timeline_line"
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="3dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/today_widget_timeline_line_light"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/today_widget_row_dot"
+        android:layout_width="7dp"
+        android:layout_height="7dp"
+        android:layout_gravity="start|center_vertical"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/today_widget_status_dot"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/today_widget_row_active_bar"
+        android:layout_width="2dp"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
-        android:layout_gravity="start" />
+        android:scaleType="fitXY"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/today_widget_row_content"
@@ -30,22 +52,24 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp">
 
         <TextView
             android:id="@+id/today_widget_row_time"
-            android:layout_width="wrap_content"
+            android:layout_width="76dp"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/today_widget_secondary"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -58,18 +82,18 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/today_widget_primary"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/today_widget_row_location"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/today_widget_secondary"
-                android:textSize="11sp"
+                android:textSize="9sp"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -81,8 +105,8 @@
             android:ellipsize="end"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:textColor="@color/today_widget_accent"
-            android:textSize="11sp" />
+            android:textColor="@color/today_widget_secondary"
+            android:textSize="9sp" />
     </LinearLayout>
 
     <ImageView
@@ -90,8 +114,6 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_gravity="bottom"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:src="@drawable/today_widget_row_divider_light" />

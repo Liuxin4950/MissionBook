@@ -1,44 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  选择器大号预览（4×4，纸页默认样式）：四行任务 + 尾部计数，行间轻分隔。
--->
+<!-- 选择器 4×4 预览（新版）：左今日时间线，右明日预览 + 完成统计。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="220dp"
     android:height="220dp"
     android:viewportWidth="220"
     android:viewportHeight="220">
-
     <path
         android:fillColor="@color/today_widget_content"
         android:pathData="M17,1H203A16,16 0,0 1,219,17V203A16,16 0,0 1,203,219H17A16,16 0,0 1,1,203V17A16,16 0,0 1,17,1Z"
         android:strokeColor="@color/today_widget_hairline"
         android:strokeWidth="1" />
-
-    <!-- 题头 -->
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,14H60V20H13Z" />
-    <path android:fillColor="@color/today_widget_accent_surface" android:pathData="M150,13H166V21H150Z" />
-    <path android:fillColor="@color/today_widget_on_accent" android:pathData="M154,15H162V19H154Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M180,15H207V19H180Z" />
-
-    <!-- 第一行（进行中：阶段用品牌绿） -->
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,32H150V38H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,43H86V47H13Z" />
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M92,43H122V47H92Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,56H207V57H13Z" />
-
-    <!-- 第二行 -->
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,66H136V72H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,77H86V81H13Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,90H207V91H13Z" />
-
-    <!-- 第三行 -->
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,100H150V106H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,111H86V115H13Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,124H207V125H13Z" />
-
-    <!-- 第四行 -->
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,134H136V140H13Z" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,145H86V149H13Z" />
-    <path android:fillColor="@color/today_widget_hairline" android:pathData="M13,158H207V159H13Z" />
-
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,12H48V18H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M96,13H130V17H96Z" />
+    <!-- 左栏时间线：四行 -->
+    <path android:fillColor="@color/today_widget_dot_active" android:pathData="M14,34H21V41H14Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M28,35H68V39H28Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M76,35H128V39H76Z" />
+    <path android:fillColor="@color/today_widget_dot_idle" android:pathData="M14,58H21V65H14Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M28,59H68V63H28Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M76,59H124V63H76Z" />
+    <path android:fillColor="@color/today_widget_dot_idle" android:pathData="M14,82H21V89H14Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M28,83H68V87H28Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M76,83H120V87H76Z" />
+    <path android:fillColor="@color/today_widget_dot_idle" android:pathData="M14,106H21V113H14Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M28,107H68V111H28Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M76,107H122V111H76Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,196H58V200H13Z" />
+    <!-- 分隔线 -->
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M144,26H145V196H144Z" />
+    <!-- 右栏明日预览 -->
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M158,12H188V18H158Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M158,36H184V40H158Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M158,48H206V53H158Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M158,66H184V70H158Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M158,78H200V83H158Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M158,96H184V100H158Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M158,108H204V113H158Z" />
+    <!-- 今日完成统计底 -->
+    <path android:fillColor="@color/today_widget_soft" android:pathData="M158,160H207V206H158Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M166,168H188V172H166Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M166,178H178V198H166Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M198,192H204V196H198Z" />
 </vector>

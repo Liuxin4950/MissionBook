@@ -5,7 +5,7 @@
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/today_widget_description_small"
-    android:initialLayout="@layout/today_widget"
+    android:initialLayout="@layout/today_widget_small"
     android:minWidth="109dp"
     android:minHeight="109dp"
     android:minResizeWidth="109dp"

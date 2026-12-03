@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 选择器 2×1 预览：日期 + 下一任务 + 剩余数。 -->
+<!-- 选择器 2×1 预览（新版）：日期 | 当前任务 | 剩余数。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="110dp"
     android:height="40dp"
@@ -10,7 +10,9 @@
         android:pathData="M17,1H93A16,16 0,0 1,109,17V23A16,16 0,0 1,93,39H17A16,16 0,0 1,1,23V17A16,16 0,0 1,17,1Z"
         android:strokeColor="@color/today_widget_hairline"
         android:strokeWidth="1" />
-    <path android:fillColor="@color/today_widget_secondary" android:pathData="M11,17H30V21H11Z" />
-    <path android:fillColor="@color/today_widget_primary" android:pathData="M38,16H78V22H38Z" />
-    <path android:fillColor="@color/today_widget_accent" android:pathData="M84,17H99V21H84Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M11,7H30V11H11Z" />
+    <path android:fillColor="@color/today_widget_hairline" android:pathData="M36,8H37V26H36Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M44,8H76V12H44Z" />
+    <path android:fillColor="@color/today_widget_accent_surface" android:pathData="M86,7H99V19H86Z" />
+    <path android:fillColor="@color/today_widget_on_accent" android:pathData="M89,11H96V15H89Z" />
 </vector>

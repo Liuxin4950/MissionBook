@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选择器静态预览：时长对比条的应用前台段。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#527B61" />
+    <corners android:radius="3dp" />
+</shape>

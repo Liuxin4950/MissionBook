@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  API 31+ 使用统计 4×4 预览：左栏亮屏/应用前台/屏幕关闭与 24 小时分布，右栏 Top 应用。
-  与 usage_widget_two_column.xml 的信息结构一致。
--->
+<!-- API 31+ 选择器的 4×4 使用统计示例：左亮屏/指标/图表，右五行排行。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -17,21 +14,21 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="6dp">
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:minHeight="22dp"
-            android:orientation="horizontal">
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="46"
+            android:orientation="vertical">
 
             <TextView
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
@@ -39,266 +36,185 @@
                 android:textColor="@color/today_widget_primary"
                 android:textSize="12sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="@string/today_widget_preview_date"
-                android:textColor="@color/today_widget_secondary"
-                android:textSize="11sp" />
-        </LinearLayout>
+                android:layout_marginTop="8dp"
+                android:gravity="bottom"
+                android:orientation="horizontal">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-light"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="3"
+                    android:textColor="@color/today_widget_spine"
+                    android:textSize="36sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="时"
+                    android:textColor="@color/today_widget_spine"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-light"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="12"
+                    android:textColor="@color/today_widget_spine"
+                    android:textSize="36sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="分"
+                    android:textColor="@color/today_widget_spine"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="44"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="@string/usage_widget_preview_total"
-                    android:textColor="@color/today_widget_primary"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="@string/usage_widget_preview_screen_on"
-                    android:textColor="@color/today_widget_secondary"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="@string/usage_widget_preview_screen_off"
-                    android:textColor="@color/today_widget_secondary"
-                    android:textSize="10sp" />
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginTop="6dp"
-                    android:layout_weight="1"
-                    android:gravity="bottom"
-                    android:orientation="horizontal">
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="2dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/usage_widget_metric_app"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="2dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="2时46分"
+                        android:textColor="@color/today_widget_primary"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="2dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:orientation="vertical">
 
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="2dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/usage_widget_metric_off"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="2dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="2dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="6dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="16dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="26dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="22dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="18dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="24dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="22dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="18dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="22dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="12dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="4dp"
-                android:layout_marginHorizontal="1dp"
-                android:layout_weight="1"
-                android:background="@color/today_widget_spine" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="11时18分"
+                        android:textColor="@color/today_widget_primary"
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
 
             <ImageView
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:background="@color/today_widget_hairline" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="56"
-                android:orientation="vertical">
-
-            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_marginTop="6dp"
                 android:layout_weight="1"
-                android:gravity="center_vertical"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/usage_widget_preview_chart" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="18dp"
+            android:layout_marginEnd="18dp"
+            android:background="@color/today_widget_hairline" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="54"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/usage_widget_rank_head"
+                    android:textColor="@color/today_widget_primary"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/usage_widget_rank_tail"
+                    android:textColor="@color/today_widget_secondary"
+                    android:textSize="9sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="20dp"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="01"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:includeFontPadding="false"
                         android:maxLines="1"
@@ -309,63 +225,33 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="@string/usage_widget_preview_duration_1"
-                        android:textColor="@color/today_widget_secondary"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/usage_widget_preview_share_1"
-                        android:textColor="@color/today_widget_accent"
-                        android:textSize="11sp" />
+                        android:textColor="@color/today_widget_spine"
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="3dp"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="350"
-                        android:background="@color/today_widget_spine" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="650"
-                        android:background="@color/today_widget_hairline" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="6dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="20dp"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="02"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:includeFontPadding="false"
                         android:maxLines="1"
@@ -376,63 +262,33 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="@string/usage_widget_preview_duration_2"
-                        android:textColor="@color/today_widget_secondary"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/usage_widget_preview_share_2"
-                        android:textColor="@color/today_widget_accent"
-                        android:textSize="11sp" />
+                        android:textColor="@color/today_widget_spine"
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="3dp"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="230"
-                        android:background="@color/today_widget_spine" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="770"
-                        android:background="@color/today_widget_hairline" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="6dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="20dp"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="03"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:includeFontPadding="false"
                         android:maxLines="1"
@@ -443,62 +299,33 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="@string/usage_widget_preview_duration_3"
-                        android:textColor="@color/today_widget_secondary"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/usage_widget_preview_share_3"
-                        android:textColor="@color/today_widget_accent"
-                        android:textSize="11sp" />
+                        android:textColor="@color/today_widget_spine"
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="3dp"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="170"
-                        android:background="@color/today_widget_spine" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="830"
-                        android:background="@color/today_widget_hairline" />
-                </LinearLayout>
-            </LinearLayout>
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="6dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="20dp"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="04"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:includeFontPadding="false"
                         android:maxLines="1"
@@ -509,62 +336,33 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="@string/usage_widget_preview_duration_4"
-                        android:textColor="@color/today_widget_secondary"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/usage_widget_preview_share_4"
-                        android:textColor="@color/today_widget_accent"
-                        android:textSize="11sp" />
+                        android:textColor="@color/today_widget_spine"
+                        android:textSize="10sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="3dp"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="120"
-                        android:background="@color/today_widget_spine" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="880"
-                        android:background="@color/today_widget_hairline" />
-                </LinearLayout>
-            </LinearLayout>
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="6dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="20dp"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="05"
+                        android:textColor="@color/today_widget_secondary"
+                        android:textSize="9sp" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
                         android:includeFontPadding="false"
                         android:maxLines="1"
@@ -575,44 +373,12 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="@string/usage_widget_preview_duration_5"
-                        android:textColor="@color/today_widget_secondary"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@string/usage_widget_preview_share_5"
-                        android:textColor="@color/today_widget_accent"
-                        android:textSize="11sp" />
+                        android:textColor="@color/today_widget_spine"
+                        android:textSize="10sp" />
                 </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="3dp"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="80"
-                        android:background="@color/today_widget_spine" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="920"
-                        android:background="@color/today_widget_hairline" />
-                </LinearLayout>
-            </LinearLayout>
-
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
