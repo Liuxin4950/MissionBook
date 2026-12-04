@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/app.dart';
-import 'package:mission_book/app_shell.dart';
+import 'package:mission_book/presentation/shell/app_shell.dart';
 import 'package:mission_book/data/local/app_database.dart';
 
 /// 真实组合根冒烟：注入内存库并把应用支持目录指向临时目录，不触碰用户数据。

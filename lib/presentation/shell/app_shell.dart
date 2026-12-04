@@ -1,38 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'presentation/today/today_page.dart';
-import 'package:flutter/services.dart';
-import 'application/assistant/assistant_controller.dart';
-import 'data/assistant/assistant_workspace_bridge.dart';
-import 'presentation/assistant/entry/assistant_launcher.dart';
-import 'presentation/assistant/entry/assistant_scope.dart';
-import 'presentation/assistant/settings/assistant_settings_page.dart';
-import 'application/missions/mission_service.dart';
-import 'application/notifications/app_notification_service.dart';
-import 'core/layout/app_layout.dart';
-import 'core/theme/app_metrics.dart';
-import 'core/theme/app_motion.dart';
-import 'core/theme/colors.dart';
-import 'presentation/missions/execution/mission_execution_page.dart';
-import 'presentation/missions/detail/mission_detail_page.dart';
-import 'domain/entities/mission_phase.dart';
-import 'presentation/missions/shared/active_missions_bar.dart';
-import 'presentation/missions/history/mission_history_page.dart';
-import 'presentation/records/list/records_page.dart';
-import 'application/goals/goal_service.dart';
-import 'presentation/goals/list/goals_page.dart';
-import 'application/backup/backup_service.dart';
-import 'application/settings/app_device.dart';
-import 'application/usage/app_usage_service.dart';
-import 'presentation/me/app_usage_page.dart';
-import 'application/cloud/mission_sync_service.dart';
-import 'application/cloud/release_check.dart';
-import 'presentation/me/me_page.dart';
-import 'presentation/widgets/detail_pane.dart';
-import 'presentation/widgets/app_interactive_surface.dart';
-import 'presentation/motion/app_content_transition.dart';
-import 'presentation/motion/motion_settings_scope.dart';
+import '../../application/assistant/assistant_controller.dart';
+import '../../application/assistant/assistant_record_handoff.dart';
+import '../../application/backup/backup_service.dart';
+import '../../application/cloud/mission_sync_service.dart';
+import '../../application/cloud/release_check.dart';
+import '../../application/goals/goal_service.dart';
+import '../../application/missions/mission_service.dart';
+import '../../application/notifications/app_notification_service.dart';
+import '../../application/settings/app_device.dart';
+import '../../application/usage/app_usage_service.dart';
+import '../../core/layout/app_layout.dart';
+import '../../core/theme/app_metrics.dart';
+import '../../core/theme/app_motion.dart';
+import '../../core/theme/colors.dart';
+import '../../domain/entities/mission_phase.dart';
+import '../assistant/entry/assistant_launcher.dart';
+import '../assistant/entry/assistant_scope.dart';
+import '../assistant/settings/assistant_settings_page.dart';
+import '../goals/list/goals_page.dart';
+import '../me/app_usage_page.dart';
+import '../me/me_page.dart';
+import '../missions/detail/mission_detail_page.dart';
+import '../missions/execution/mission_execution_page.dart';
+import '../missions/history/mission_history_page.dart';
+import '../missions/shared/active_missions_bar.dart';
+import '../records/list/records_page.dart';
+import '../today/today_page.dart';
+import '../widgets/app_interactive_surface.dart';
+import '../widgets/detail_pane.dart';
+import '../motion/app_content_transition.dart';
+import '../motion/motion_settings_scope.dart';
 
 /// 管理顶层导航入口，并保留各页状态、转交共享业务对象。
 class AppShell extends StatefulWidget {
@@ -59,7 +59,7 @@ class AppShell extends StatefulWidget {
   // 通知动作的 UI 部分由外壳承接：打开 END 确认、旧按钮提示刷新。
   final AppNotificationService? notifications;
   final AssistantController? assistant;
-  final AssistantWorkspaceBridge? assistantWorkspace;
+  final AssistantRecordHandoff? assistantWorkspace;
   final AppUsageService? usage;
   final ReleaseChecker? releaseChecker;
   final MissionSyncService? missionSync;
@@ -228,8 +228,8 @@ class _AppShellState extends State<AppShell> {
         'consumeAssistantRecord',
       );
       if (!mounted || id == null) return;
-      final image = bridge.takeRecord(id);
-      if (image == null) {
+      final draft = bridge.takeRecord(id);
+      if (draft == null) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('这张截图已失效')));
@@ -239,8 +239,8 @@ class _AppShellState extends State<AppShell> {
         DetailPaneEntry(
           '新建记录',
           (_) => RecordEditor(
-            initialImage: image.bytes,
-            missionId: image.missionId,
+            initialImage: draft.bytes,
+            missionId: draft.missionId,
           ),
         ),
         openInPane: _openSubpagesInPane,

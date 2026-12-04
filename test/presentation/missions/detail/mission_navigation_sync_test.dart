@@ -11,7 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-import 'package:mission_book/app_shell.dart';
+import 'package:mission_book/presentation/shell/app_shell.dart';
 import 'package:mission_book/application/missions/mission_service.dart';
 import 'package:mission_book/application/goals/goal_service.dart';
 import 'package:mission_book/data/repositories/drift_goal_repository.dart';

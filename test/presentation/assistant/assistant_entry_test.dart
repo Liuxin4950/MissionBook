@@ -49,7 +49,7 @@ import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
 
 import '../../support/assistant_fakes.dart';
 import '../../support/me_fakes.dart';
-import 'package:mission_book/app_shell.dart';
+import 'package:mission_book/presentation/shell/app_shell.dart';
 import 'package:mission_book/presentation/missions/detail/mission_detail_page.dart';
 import 'package:mission_book/presentation/widgets/detail_pane.dart';
 

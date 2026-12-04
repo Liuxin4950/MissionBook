@@ -42,7 +42,7 @@ import 'core/theme/app_typography.dart';
 import 'core/theme/colors.dart';
 import 'data/local/app_database.dart';
 import 'data/repositories/drift_mission_repository.dart';
-import 'app_shell.dart';
+import 'presentation/shell/app_shell.dart';
 import 'application/assistant/assistant_controller.dart';
 import 'application/assistant/assistant_speech.dart';
 import 'application/assistant/assistant_supervision.dart';

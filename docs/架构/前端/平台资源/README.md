@@ -28,7 +28,7 @@
 | [sherpa_worker.dart](../../../../lib/data/speech/sherpa_worker.dart) | worker 内真实 FFI 模型初始化、识别与释放 |
 | [app_notification_service.dart](../../../../lib/application/notifications/app_notification_service.dart) | 任务事实驱动提醒对账与通知动作 |
 | [reminder_store.dart](../../../../lib/application/notifications/reminder_store.dart) | 送达状态和通知编号契约 |
-| [planned_mission_background.dart](../../../../lib/planned_mission_background.dart) | Android 后台引擎装配入口 |
+| [planned_mission_background.dart](../../../../lib/entry/planned_mission_background.dart) | Android 后台引擎装配入口 |
 | [app.dart](../../../../lib/app.dart) | 冷启动品牌页、外部通知/任务入口分流和工作区装配 |
 | [android_permission_gateway.dart](../../../../lib/presentation/onboarding/android_permission_gateway.dart) | 查询 Android 权限事实并发起对应系统授权操作 |
 | [AssistantUsageAccessActivity.kt](../../../../android/app/src/main/kotlin/chat/liuxin/mission_book/AssistantUsageAccessActivity.kt) | 承接应用感知 Usage Access 系统设置往返，返回后重读权限并刷新悬浮状态 |

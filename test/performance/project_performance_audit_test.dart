@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mission_book/app_shell.dart';
+import 'package:mission_book/presentation/shell/app_shell.dart';
 import 'package:mission_book/application/assistant/assistant_speech.dart';
 import 'package:mission_book/core/theme/app_theme.dart';
 import 'package:mission_book/application/analysis/analysis_service.dart';

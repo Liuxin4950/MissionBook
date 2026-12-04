@@ -3,25 +3,133 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('presentation 不直接依赖 data 层', () {
-    // 页面只能经 application 使用业务服务与平台适配器；data 是具体实现层。
-    final dataImport = RegExp(
-      r'''^\s*(?:import|export)\s+['"](?:package:mission_book/)?(?:[^'"]*/)?data/''',
-      multiLine: true,
-    );
+  test('domain 不依赖外层模块或 Flutter / Drift', () {
     final offenders = <String>[];
-    for (final entity in Directory(
-      'lib/presentation',
-    ).listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (dataImport.hasMatch(entity.readAsStringSync())) {
-        offenders.add(entity.path);
+    for (final file in _layerFiles('domain')) {
+      for (final directive in _directives(file)) {
+        final path = _internalPath(file.path, directive.uri);
+        if (path != null &&
+            (path.startsWith('lib/application/') ||
+                path.startsWith('lib/data/') ||
+                path.startsWith('lib/presentation/'))) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        }
+        if (directive.uri.startsWith('package:flutter/') ||
+            directive.uri.startsWith('package:drift')) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        }
       }
     }
-    expect(
-      offenders,
-      isEmpty,
-      reason: 'presentation 应通过 application/platform 使用平台适配器',
-    );
+    expect(offenders, isEmpty);
   });
+
+  test('application 不依赖 presentation，data 出口仅保留已登记的五处迁移例外', () {
+    const facadeExports = <String, String>{
+      'lib/application/platform/assistant_attachment_picker.dart':
+          'lib/data/assistant/assistant_attachment_picker.dart',
+      'lib/application/platform/backup_file_picker.dart':
+          'lib/data/backup/backup_file_picker.dart',
+      'lib/application/platform/speech_model_store.dart':
+          'lib/data/speech/speech_model_store.dart',
+      'lib/application/platform/today_widget_appearance.dart':
+          'lib/data/settings/today_widget_appearance.dart',
+      'lib/application/platform/usage_widget_appearance.dart':
+          'lib/data/settings/usage_widget_appearance.dart',
+    };
+    final foundFacadeExports = <String>{};
+    final offenders = <String>[];
+
+    for (final file in _layerFiles('application')) {
+      for (final directive in _directives(file)) {
+        final path = _internalPath(file.path, directive.uri);
+        if (path == null) continue;
+        if (path.startsWith('lib/presentation/')) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        }
+        if (!path.startsWith('lib/data/')) continue;
+
+        final expected = facadeExports[file.path];
+        if (directive.kind != 'export' || expected != path) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        } else {
+          foundFacadeExports.add(file.path);
+        }
+      }
+    }
+
+    expect(offenders, isEmpty);
+    expect(foundFacadeExports, facadeExports.keys.toSet());
+  });
+
+  test('data 不依赖 presentation 或 UI theme', () {
+    final offenders = <String>[];
+    for (final file in _layerFiles('data')) {
+      for (final directive in _directives(file)) {
+        final path = _internalPath(file.path, directive.uri);
+        if (path?.startsWith('lib/presentation/') ?? false) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        }
+        if (path?.startsWith('lib/core/theme/') ?? false) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        }
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+
+  test('整个 presentation（含 AppShell）不直接依赖 data', () {
+    final offenders = <String>[];
+    for (final file in _layerFiles('presentation')) {
+      for (final directive in _directives(file)) {
+        final path = _internalPath(file.path, directive.uri);
+        if (path?.startsWith('lib/data/') ?? false) {
+          offenders.add('${file.path} -> ${directive.uri}');
+        }
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+}
+
+List<File> _layerFiles(String layer) => Directory('lib/$layer')
+    .listSync(recursive: true)
+    .whereType<File>()
+    .where((file) => file.path.endsWith('.dart'))
+    .toList();
+
+List<({String kind, String uri})> _directives(File file) {
+  final source = file.readAsStringSync();
+  final directivePattern = RegExp(
+    r'''^\s*(import|export)\s+([^;]+);''',
+    multiLine: true,
+  );
+  final uriPattern = RegExp(r'''['"]([^'"]+)['"]''');
+  final directives = <({String kind, String uri})>[];
+  for (final match in directivePattern.allMatches(source)) {
+    final kind = match.group(1)!;
+    final clause = match.group(2)!;
+    for (final uri in uriPattern.allMatches(clause)) {
+      directives.add((kind: kind, uri: uri.group(1)!));
+    }
+  }
+  return directives;
+}
+
+String? _internalPath(String sourceFile, String uri) {
+  const packagePrefix = 'package:mission_book/';
+  if (uri.startsWith(packagePrefix)) {
+    return 'lib/${uri.substring(packagePrefix.length)}';
+  }
+  if (uri.startsWith('package:') || uri.startsWith('dart:')) return null;
+
+  final segments = sourceFile.split('/')..removeLast();
+  for (final segment in uri.split('/')) {
+    if (segment.isEmpty || segment == '.') continue;
+    if (segment == '..') {
+      if (segments.isNotEmpty) segments.removeLast();
+    } else {
+      segments.add(segment);
+    }
+  }
+  return segments.join('/');
 }

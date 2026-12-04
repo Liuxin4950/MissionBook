@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mission_book/app_bootstrap.dart';
+import 'package:mission_book/entry/app_bootstrap.dart';
 import 'package:mission_book/core/diagnostics/diagnostic_log.dart';
 
 class _MemoryWriter implements DiagnosticLogWriter {

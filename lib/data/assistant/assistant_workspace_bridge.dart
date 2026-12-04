@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../application/assistant/assistant_attachment.dart';
 import '../../application/assistant/assistant_controller.dart';
+import '../../application/assistant/assistant_record_handoff.dart';
 import '../../application/assistant/assistant_schedule.dart';
 import '../../application/assistant/assistant_speech.dart';
 import '../../application/assistant/assistant_supervision.dart';
@@ -16,7 +17,7 @@ import 'assistant_voice_ticket.dart';
 import 'configured_assistant_speech.dart';
 
 /// 连接原生悬浮窗与同一个助手控制器，不持有另外一份聊天。
-class AssistantWorkspaceBridge {
+class AssistantWorkspaceBridge implements AssistantRecordHandoff {
   AssistantWorkspaceBridge(
     this.assistant, {
     this.speech,
@@ -110,11 +111,15 @@ class AssistantWorkspaceBridge {
   }
 
   /// 唯有用户点击保存记录才创建这次交接；取走前不写任何业务事实。
-  ({Uint8List bytes, String? missionId})? takeRecord(String id) {
+  @override
+  AssistantRecordDraft? takeRecord(String id) {
     final request = _record;
     if (!_current || request == null || request.id != id) return null;
     _record = null;
-    return (bytes: request.bytes, missionId: request.missionId);
+    return AssistantRecordDraft(
+      bytes: request.bytes,
+      missionId: request.missionId,
+    );
   }
 
   Future<void> _notifyHost(String name, [Object? data]) async {

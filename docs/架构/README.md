@@ -11,7 +11,7 @@
 | 设计 | [全局样式](设计/全局样式/README.md) | 主题、动效、共享反馈与[独立布局模块](设计/全局样式/README.md#主题与布局边界) |
 | 前端 | [任务与材料](前端/任务与材料/README.md) | 命令、查询、记录独立维护、材料快照、执行报告 |
 | 前端 | [目标计划导入](前端/目标计划导入/README.md) | 课标 JSON 协议校验、独立暂存、预览确认与万级任务原子导入 |
-| 前端 | [助手与总结](前端/助手与总结/总览.md) | 会话、工具确认、总结偏好及范围 |
+| 前端 | [助手与总结](前端/助手与总结/README.md) | 会话、工具确认、总结偏好及范围 |
 | 前端 | [数据备份与恢复](前端/数据备份与恢复/README.md) | 一致快照、隔离校验、原子替换与工作区重建 |
 | 前端 | [平台资源](前端/平台资源/README.md) | 相机、离线语音、Android 首次权限引导、常驻通知与超级岛计时 |
 | Web | [MissionBook 官网](官网/README.md) | 独立 Vite + Vue 3 + TypeScript 产品介绍站点；不接入 Flutter 客户端数据 |
@@ -30,8 +30,13 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [app.dart](../../lib/app.dart) | 数据库、任务、目标、记录、记忆、助手与平台服务装配和释放 |
-| [app_shell.dart](../../lib/app_shell.dart) | 主导航、自适应工作区与未访问页面的按需挂载 |
+| [main.dart](../../lib/main.dart) | Flutter 主入口及 Android 后台、Windows 浮窗等按符号保留的平台回调 |
+| [app_bootstrap.dart](../../lib/entry/app_bootstrap.dart) | 安装诊断捕获后启动主工作区 |
+| [planned_mission_background.dart](../../lib/entry/planned_mission_background.dart) | Android 无界面计划任务引擎的一次性装配、执行与释放 |
+| [windows_assistant_overlay_bootstrap.dart](../../lib/entry/windows_assistant_overlay_bootstrap.dart) | Windows 助手浮窗 isolate 的外观加载与界面启动 |
+| [app.dart](../../lib/app.dart) | 主组合根：创建共享数据库、应用服务、平台适配器和页面工作区 |
+| [app_services.dart](../../lib/app_services.dart) | `app.dart` 的 Dart part，定义服务对象所有权、重建与统一释放 |
+| [app_shell.dart](../../lib/presentation/shell/app_shell.dart) | 主导航、自适应工作区与未访问页面的按需挂载 |
 | [app_database.dart](../../lib/data/local/app_database.dart) | 当前开发结构（schemaVersion 20；新装 25 表，以 current_schema_test 为准）、建库、v19→20 增量迁移与连接约束 |
 | [mission_detail.dart](../../lib/domain/entities/mission_detail.dart) | 不可变完整快照，构造时由唯一核心推导阶段 |
 | [execution_event_rules.dart](../../lib/domain/rules/execution_event_rules.dart) | 完整阶段派生与执行合法性规则 |
@@ -43,7 +48,7 @@ AppShell 仍保留四个 IndexedStack 位置以维持导航状态，但未访问
 
 应用使用感知采用 Android 常开 JSONL 明细 + Dart 只读聚合，AI 通过唯一 `usage_query` 工具按需查询；页面见我页“应用使用”，设计见[应用使用感知](前端/应用使用感知.md)。桌面小组件分「今日任务」与「使用统计」两类：今日任务由 `TodayWidgetBridge` 发布有界排期快照；使用统计由无界面入口 `usageWidgetBackgroundMain` 复用同一 `AppUsageService` 生成当日快照，经 `mission_book/usage_widget` 通道写入原生缓存并由 JobScheduler 周期刷新。两者各自拥有外观存储、预览通道和设计契约（[今日任务 v2](../设计/小组件外观契约v2.md)、[使用统计 v1](../设计/使用统计小组件契约v1.md)）。
 
-历史列表将日期分组改为一次遍历并由 SliverList 按可见范围构建卡片，同时按每页 30 条摘要分页（已取消同样分页），首屏不再装配全部结束任务；“我的”页累计统计改为轻量事实汇总，近 7 日活跃度单独查询，展示路径不再触发截止对账写事务。今天页的待补材料查询先用持久事实筛选候选，再装配完整详情并通过唯一 `deriveMissionPhase` 确认阶段。分析输入批量读取子项事实与总结，分块受控。详细调用见[任务与材料](前端/任务与材料/README.md)及[助手与总结](前端/助手与总结/总览.md)。
+历史列表将日期分组改为一次遍历并由 SliverList 按可见范围构建卡片，同时按每页 30 条摘要分页（已取消同样分页），首屏不再装配全部结束任务；“我的”页累计统计改为轻量事实汇总，近 7 日活跃度单独查询，展示路径不再触发截止对账写事务。今天页的待补材料查询先用持久事实筛选候选，再装配完整详情并通过唯一 `deriveMissionPhase` 确认阶段。分析输入批量读取子项事实与总结，分块受控。详细调用见[任务与材料](前端/任务与材料/README.md)及[助手与总结](前端/助手与总结/README.md)。
 
 ### 事实与事务
 
@@ -80,12 +85,40 @@ AppShell 仍保留四个 IndexedStack 位置以维持导航状态，但未访问
 总结队列 → AnalysisService → DriftAnalysisStore → 已配置模型
 ```
 
+## 目录职责与依赖方向
+
+```text
+平台 / Dart 入口
+  ├─ main.dart → entry/app_bootstrap.dart → app.dart → App 工作区
+  ├─ main.dart → entry/planned_mission_background.dart → 后台应用服务与 data 适配器
+  └─ main.dart → entry/windows_assistant_overlay_bootstrap.dart → Windows 助手界面
+
+presentation → application → domain
+       └────────────→ core
+data ───────────────→ application 中定义的端口 / domain 契约 / core 中无框架依赖的共享常量
+app.dart 与各 entry 装配入口 → 允许组合具体 data 实现和 presentation 页面
+```
+
+- `domain/` 持有业务事实、值类型、规则与仓储契约；不引用 Flutter、Drift 或外层目录。
+- `application/` 组织用例、服务和对外端口；不引用 `presentation/`。平台能力的端口应定义在此，由 `data/` 实现。
+- `data/` 实现持久化、网络、原生通道及平台差异；可以依赖 `application/` 的端口、`domain/` 契约和 `core/` 中无框架依赖的共享常量，不依赖页面或 `core/theme/`。
+- `presentation/` 持有页面、导航外壳与局部展示组件；经 `application/` 获取用例和平台端口，不直接依赖 `data/`。
+- `app.dart`、`main.dart` 和 `entry/` 属于组合边界，可以同时引用具体实现并把服务交给页面；这个例外不延伸到 `app_shell.dart` 或页面代码。
+
+`application/platform/` 目前仍有五个直接 re-export `data/` 的历史门面，它们只是限制页面 import 路径，不构成真正的依赖倒置。测试把它们作为精确登记的迁移例外，禁止新增同类门面；后续按单个能力把契约移入 `application/`、由具体 data 类实现，再从组合根注入。不要把外观 DTO、平台通道和持久化实现整体搬层。
+
+### 入口和文件拆分
+
+`main.dart` 保留 Android / Windows 原生按 Dart 函数名查找的 `@pragma('vm:entry-point')` 回调；这些函数名受部署契约约束，启动实现可放在 `entry/`，不因源码文件移动而改符号。`entry/` 只收纳跨进程或独立 isolate 的装配，不收纳业务规则或普通页面。
+
+新文件先按“谁拥有状态、谁负责生命周期、谁提供可独立复用的行为”选目录，再按业务对象与职责命名。避免用 `misc`、`utils`、`helper` 或空泛的 `manager` 收纳不相干代码。拆文件要保留一个清楚的状态所有者和调用方向；超过约 800 行只触发职责复查，不自动拆分。页面局部 part 与同一事务仓储协作者继续保留在原 library，避免把私有状态拆成大量参数。
+
+`test/core/presentation_layering_test.dart` 扫描完整 `lib/presentation/`，并分别守卫 domain、application、data 和 presentation 的依赖方向。组合根的有意例外由文档说明，不通过把 UI 文件留在 `lib/` 根目录来绕过检查。
+
 ## 全局约束
 
 跨模块装配、备份文件互斥、提醒恢复、工具核对和可靠关闭见[调用与失败恢复关系](调用与失败恢复关系.md)。
 
 仓储拆分使用同一 Dart library 的具体协作者，事务和数据库连接仍由同一个仓储外观持有；part 文件不是独立连接或新的持久化层。各页面局部区域保持在所属页面 library 内，避免拆出无职责的公共组件。页面文件超过约 800 行时先检查是否混合了独立职责，只在存在明确局部区域时拆为同目录 part 文件：今天页已拆为 `today_header.dart`、`today_sections.dart`，助手操作卡已拆为结果区与提案编辑器；任务表单、目标大纲、助手悬浮入口、小组件外观编辑、助手会话页和 AppShell 仍保持单一 library，避免为了行数把状态与回调拆成大量参数。数据仓储按事务边界保持单类，不因行数把类体拆到 part。
-
-presentation 不直接引用 data：附件选择、语音模型存储、备份文件选择和小组件外观都经 `application/platform/` 的统一出口使用，具体原生/Web 实现仍在 data。`test/core/presentation_layering_test.dart` 守卫该方向；后续若要把出口改成接口注入，只需替换 `application/platform/` 与实现，不改页面。
 
 模型调用失败不能更改任务事实。通知、前台和助手共用应用服务，不能绕过事件与材料命令直接写事实。应用退出先等待通知动作、截止与计划调度关闭，再关闭共享数据库；Web 不初始化本机通知存储。自动化与目标设备验收的范围见[整改记录](../审查/2026-10-31-全局样式与架构整改.md)。

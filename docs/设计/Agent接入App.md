@@ -374,7 +374,7 @@ UI 继续遵守 §2.2：同一套主题、顶栏、卡片和详情栈。可展�
 
 已存在的基础：
 
-- [App 装配](../../lib/app.dart)、[导航与详情面板](../../lib/app_shell.dart)、[面板栈和草稿守卫](../../lib/presentation/widgets/detail_pane.dart)。
+- [App 装配](../../lib/app.dart)、[导航与详情面板](../../lib/presentation/shell/app_shell.dart)、[面板栈和草稿守卫](../../lib/presentation/widgets/detail_pane.dart)。
 - [任务业务服务](../../lib/application/missions/mission_service.dart)、[目标业务服务](../../lib/application/goals/goal_service.dart)、[事务和幂等](../../lib/data/repositories/drift_mission_repository.dart)。
 - [当前数据库](../../lib/data/local/app_database.dart)、[备份导出](../../lib/data/backup/database_backup_service.dart)。
 - [运行时和活动快照](../../packages/agent_core/lib/src/sessions/agent_runtime.dart)、[存储接口](../../packages/agent_core/lib/src/sessions/session_store.dart)、[工具与授权接口](../../packages/agent_core/lib/src/tool.dart)。

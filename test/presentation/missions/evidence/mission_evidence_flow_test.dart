@@ -13,7 +13,7 @@ import 'package:mission_book/application/attachments/attachment_file_service.dar
 import 'package:mission_book/application/missions/mission_service.dart';
 import 'package:mission_book/application/goals/goal_service.dart';
 import 'package:mission_book/data/repositories/drift_goal_repository.dart';
-import 'package:mission_book/app_shell.dart';
+import 'package:mission_book/presentation/shell/app_shell.dart';
 import 'package:mission_book/core/theme/app_theme.dart';
 import 'package:mission_book/data/local/app_database.dart';
 import 'package:mission_book/data/repositories/drift_mission_repository.dart';

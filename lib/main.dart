@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
-import 'app_bootstrap.dart';
+import 'entry/app_bootstrap.dart';
 import 'application/missions/mission_service.dart';
 import 'application/usage/app_usage_service.dart';
 import 'data/local/app_database.dart';
@@ -10,8 +10,8 @@ import 'data/notifications/usage_widget_bridge.dart';
 import 'data/repositories/drift_mission_repository.dart';
 import 'data/usage/app_usage_platform.dart';
 import 'application/usage/usage_widget_snapshot.dart';
-import 'planned_mission_background.dart';
-import 'windows_overlay_bootstrap.dart';
+import 'entry/planned_mission_background.dart';
+import 'entry/windows_assistant_overlay_bootstrap.dart';
 
 // 主入口：先安装诊断捕获，再装配应用。
 void main() => bootstrapMissionBook();

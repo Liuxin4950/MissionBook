@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-import '../../core/theme/colors.dart';
+import '../../core/brand/brand_colors.dart';
 import '../../domain/notifications/reminder_request.dart';
 import '../../application/notifications/notification_dispatcher.dart';
 import 'xiaomi_execution_payload.dart';
@@ -71,7 +71,7 @@ class AndroidNotificationDispatcher implements NotificationDispatcher {
             : null,
         channelShowBadge: !executing,
         // 通知由系统绘制，固定使用品牌森林绿，不随应用主题变化。
-        color: AppColors.light.primary,
+        color: Color(BrandColors.forestGreenArgb),
         styleInformation: BigTextStyleInformation(
           request.body,
           contentTitle: request.title,

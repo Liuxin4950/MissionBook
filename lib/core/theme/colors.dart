@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart'; // 引入 Flutter 颜色与主题类型
 
+import '../brand/brand_colors.dart';
+
 /// 设计页面的全局统一颜色来源（设计令牌）。
 /// 同一组语义角色提供浅色与深色取值，页面通过 `context.appColors` 读取，
 /// 禁止其他页面单独设计颜色，必须从这里引用。
@@ -141,7 +143,7 @@ class AppColors extends ThemeExtension<AppColors> {
     card: Color(0xFFFFFFFF),
     surfaceMuted: Color(0xFFF0F2EE),
     onPrimary: Color(0xFFFFFFFF),
-    primary: Color(0xFF244D3D),
+    primary: Color(BrandColors.forestGreenArgb),
     primarySoft: Color(0xFFEEF2EC),
     accent: Color(0xFFD9F28B),
     accentSoft: Color(0xFFF1F6E6),

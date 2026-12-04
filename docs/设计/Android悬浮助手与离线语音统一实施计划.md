@@ -186,6 +186,6 @@ Activity → AssistantOverlayService.voiceDone(ticket, draftKey)
 
 ## 交接清单
 
-- 实施者先读 `AGENTS.md`、[文档入口](../README.md)、[架构入口](../架构/README.md)、[平台资源架构](../架构/前端/平台资源/README.md)、[助手与总结架构](../架构/前端/助手与总结/总览.md)及[离线语音设计](离线语音.md)，再查看实际源码、`git status` 和当前测试。
+- 实施者先读 `AGENTS.md`、[文档入口](../README.md)、[架构入口](../架构/README.md)、[平台资源架构](../架构/前端/平台资源/README.md)、[助手与总结架构](../架构/前端/助手与总结/README.md)及[离线语音设计](离线语音.md)，再查看实际源码、`git status` 和当前测试。
 - 本文仅描述规划。未实现之前，不得在架构现状、学习进度或验收记录中写成已完成；用户掌握没有复述/独立操作证据时不得标记。
 - 本轮未执行 Dart/Android 测试、未构建 APK、未安装或验证目标设备；规划本身不是实现或设备验收。
