@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 使用统计 Top 应用的薄荷方标：与题头强调片同源。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#D9F28B" />
+    <corners android:radius="5dp" />
+</shape>

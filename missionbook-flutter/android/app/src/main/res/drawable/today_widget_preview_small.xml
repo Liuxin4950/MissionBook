@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选择器 2×2 预览（新版）：当前任务焦点块 + 底部入口。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="109dp"
+    android:height="109dp"
+    android:viewportWidth="109"
+    android:viewportHeight="109">
+    <path
+        android:fillColor="@color/today_widget_content"
+        android:pathData="M17,1H92A16,16 0,0 1,108,17V92A16,16 0,0 1,92,108H17A16,16 0,0 1,1,92V17A16,16 0,0 1,17,1Z"
+        android:strokeColor="@color/today_widget_hairline"
+        android:strokeWidth="1" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M12,12H34V18H12Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M66,13H97V17H66Z" />
+    <!-- 焦点块：强调条 + 状态点 + 标题 + 时间 + 进度 -->
+    <path android:fillColor="@color/today_widget_green2" android:pathData="M12,30H15V88H12Z" />
+    <path android:fillColor="@color/today_widget_dot_active" android:pathData="M22,34H28V40H22Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M33,35H52V39H33Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M22,46H88V53H22Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M22,56H68V63H22Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M22,68H52V72H22Z" />
+    <path android:fillColor="@color/today_widget_progress_track" android:pathData="M22,76H97V80H22Z" />
+    <path android:fillColor="@color/today_widget_progress" android:pathData="M22,76H68V80H22Z" />
+    <!-- 页脚 -->
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M12,94H36V98H12Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M84,94H97V98H84Z" />
+</vector>

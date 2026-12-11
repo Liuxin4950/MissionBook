@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选择器 4×2 预览（新版）：亮屏主值 + 指标 + 对比条 + Top1 应用。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp"
+    android:height="109dp"
+    android:viewportWidth="220"
+    android:viewportHeight="109">
+    <path
+        android:fillColor="@color/today_widget_content"
+        android:pathData="M17,1H203A16,16 0,0 1,219,17V92A16,16 0,0 1,203,108H17A16,16 0,0 1,1,92V17A16,16 0,0 1,17,1Z"
+        android:strokeColor="@color/today_widget_hairline"
+        android:strokeWidth="1" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M13,12H48V18H13Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M186,13H207V17H186Z" />
+    <!-- 主值 -->
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M13,27H24V52H13Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M29,25H34V52H29Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M50,27H60V52H50Z" />
+    <path android:fillColor="@color/today_widget_spine" android:pathData="M65,27H70V52H65Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M13,55H39V59H13Z" />
+    <!-- 右侧两个指标 -->
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M152,36H180V40H152Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M152,44H194V50H152Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M152,56H180V60H152Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M152,64H196V70H152Z" />
+    <!-- 对比条 -->
+    <path android:fillColor="@color/today_widget_track" android:pathData="M13,78H207V83H13Z" />
+    <path android:fillColor="@color/today_widget_on_track" android:pathData="M13,78H55V83H13Z" />
+    <path android:fillColor="@color/today_widget_green2" android:pathData="M13,78H49V83H13Z" />
+    <!-- Top1 应用 -->
+    <path android:fillColor="@color/today_widget_accent_surface" android:pathData="M13,91H31V109H13Z" />
+    <path android:fillColor="@color/today_widget_primary" android:pathData="M38,94H62V100H38Z" />
+    <path android:fillColor="@color/today_widget_secondary" android:pathData="M160,95H207V99H160Z" />
+</vector>

@@ -1,0 +1,60 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### 项目 ###
+# missionbook-flutter 已并入本仓库（不再整体忽略），
+# 其构建产物由下方规则和该目录内已有的 .gitignore 共同排除。
+
+### Flutter / Dart（missionbook-flutter） ###
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+.gradle/
+.kotlin/
+.cxx/
+.codegraph/
+.codeartsdoer/
+
+### Android 签名与本地配置（公开仓库禁止提交） ###
+key.properties
+*.jks
+*.keystore
+local.properties
+
+### 本地私有技能（含服务器凭据，禁止提交） ###
+/.agents/skills/liuxin-deplay/
+http-client.private.env.json

@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: missionbook
+  # 配置数据库基本参数
+  datasource:
+    url: ${MISSIONBOOK_DB_URL}
+    username: ${MISSIONBOOK_DB_USERNAME}
+    password: ${MISSIONBOOK_DB_PASSWORD}
+  # 配置启动自动执行和迁移脚本位置
+  flyway:
+    enabled: true
+    locations:
+      - classpath:db/migration
+# 配置健康检查
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

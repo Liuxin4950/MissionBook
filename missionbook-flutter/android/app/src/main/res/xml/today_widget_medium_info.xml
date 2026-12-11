@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  4×2 横向卡：默认 4 格宽、2 格高。minResizeWidth 取 2 格（110dp），
+  允许缩到 2×2 或继续拉宽；高度保持 2 格，行数仍由实际高度连续计算。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/today_widget_description_medium"
+    android:initialLayout="@layout/today_widget_medium"
+    android:minWidth="220dp"
+    android:minHeight="109dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="109dp"
+    android:previewImage="@drawable/today_widget_preview_medium"
+    android:previewLayout="@layout/today_widget_preview_layout_medium"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

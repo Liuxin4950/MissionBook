@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 24 小时柱填充：只做自底向上的垂直裁剪，轨道由 background 颜色给出。 -->
+<clip xmlns:android="http://schemas.android.com/apk/res/android"
+    android:clipOrientation="vertical"
+    android:gravity="bottom">
+    <shape android:shape="rectangle">
+        <solid android:color="#244D3D" />
+        <corners android:radius="2dp" />
+    </shape>
+</clip>

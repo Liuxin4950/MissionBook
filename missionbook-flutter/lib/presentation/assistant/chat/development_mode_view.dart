@@ -1,0 +1,1149 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:agent_core/agent_core.dart';
+import 'package:dsh_client/dsh_client.dart' hide ReasoningEffort;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../application/assistant/development_mode_controller.dart';
+import '../../../core/layout/app_layout.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_metrics.dart';
+import '../../../core/theme/colors.dart';
+import 'chat_welcome.dart';
+import '../../widgets/app_section_card.dart';
+import 'chat_composer_tools.dart';
+import '../shared/assistant_session_list.dart';
+import 'development_transcript.dart';
+
+/// 共用助手外壳里的开发会话正文；环境安装、会话、工具结果和审批都在这里。
+class DevelopmentModeView extends StatelessWidget {
+  const DevelopmentModeView({
+    super.key,
+    required this.controller,
+    required this.scrollController,
+    required this.onUsePrompt,
+    required this.onOpenSettings,
+    required this.onPickWorkspace,
+  });
+
+  final DevelopmentModeController controller;
+  final ScrollController scrollController;
+  final ValueChanged<String> onUsePrompt;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onPickWorkspace;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      if (!controller.supported) {
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(AppMetrics.spaceXl),
+            child: Text(
+              '本机 Linux 开发环境目前仅支持 Android。',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+      }
+      if (controller.loading && !controller.connected) {
+        return const Center(
+          child: CircularProgressIndicator(semanticsLabel: '正在检查开发环境'),
+        );
+      }
+      if (!controller.connected) {
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppLayout.assistantReadingPadding(context),
+            AppMetrics.spaceLg,
+            AppLayout.assistantReadingPadding(context),
+            AppMetrics.spaceXl,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.assistantReadingMaxWidth,
+              ),
+              child: _EnvironmentSetup(
+                controller: controller,
+                onOpenSettings: onOpenSettings,
+                onPickWorkspace: onPickWorkspace,
+              ),
+            ),
+          ),
+        );
+      }
+      return _DevelopmentConversation(
+        controller: controller,
+        scrollController: scrollController,
+        onUsePrompt: onUsePrompt,
+        onOpenSettings: onOpenSettings,
+        onPickWorkspace: onPickWorkspace,
+      );
+    },
+  );
+}
+
+class _DevelopmentConversation extends StatelessWidget {
+  const _DevelopmentConversation({
+    required this.controller,
+    required this.scrollController,
+    required this.onUsePrompt,
+    required this.onOpenSettings,
+    required this.onPickWorkspace,
+  });
+
+  final DevelopmentModeController controller;
+  final ScrollController scrollController;
+  final ValueChanged<String> onUsePrompt;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onPickWorkspace;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = controller.transcript.items;
+    final approvals = controller.pendingApprovals;
+    final padding = AppLayout.assistantReadingPadding(context);
+    return Column(
+      children: [
+        if (controller.error != null || controller.modelWarning != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              padding,
+              AppMetrics.spaceSm,
+              padding,
+              0,
+            ),
+            child: _readingColumn(
+              _DevelopmentNotice(
+                text: controller.error ?? controller.modelWarning!,
+                isError: controller.error != null,
+                action: controller.error != null
+                    ? TextButton(
+                        onPressed: () => unawaited(controller.restart()),
+                        child: const Text('重试'),
+                      )
+                    : TextButton(
+                        onPressed: onOpenSettings,
+                        child: const Text('模型设置'),
+                      ),
+              ),
+            ),
+          ),
+        if (controller.sandboxUnavailable)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              padding,
+              AppMetrics.spaceSm,
+              padding,
+              0,
+            ),
+            child: _readingColumn(
+              _DevelopmentNotice(
+                text:
+                    'DSH 的受限沙箱在当前 PRoot 环境中不可用，命令被拒绝执行。可以逐次批准工具请求，或在权限设置中显式切换预设。',
+                isError: false,
+                action: TextButton(
+                  key: const Key('development-sandbox-settings'),
+                  onPressed: onOpenSettings,
+                  child: const Text('权限设置'),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: items.isEmpty && approvals.isEmpty && !controller.isRunning
+              ? _DevelopmentWelcome(
+                  controller: controller,
+                  onUsePrompt: onUsePrompt,
+                  onPickWorkspace: onPickWorkspace,
+                )
+              : SelectionArea(
+                  child: ListView(
+                    key: const Key('development-conversation-list'),
+                    controller: scrollController,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(padding, 16, padding, 20),
+                    children: [
+                      DevelopmentTranscript(
+                        items: items,
+                        running: controller.isRunning,
+                        onRetry: () => unawaited(controller.restart()),
+                        onOpenSettings: onOpenSettings,
+                      ),
+                      for (final approval in approvals)
+                        _readingColumn(
+                          DevelopmentApprovalCard(
+                            request: approval,
+                            answering: controller.isAnsweringApproval(
+                              approval.eventId,
+                            ),
+                            onDecision: (decision) => unawaited(
+                              controller.answerApproval(approval, decision),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 居中的开发阅读列：正文、空态和通知都不铺满超宽窗口。
+Widget _readingColumn(Widget child) => Align(
+  alignment: Alignment.topCenter,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(
+      maxWidth: AppLayout.assistantReadingMaxWidth,
+    ),
+    child: child,
+  ),
+);
+
+class _EnvironmentSetup extends StatelessWidget {
+  const _EnvironmentSetup({
+    required this.controller,
+    required this.onOpenSettings,
+    required this.onPickWorkspace,
+  });
+
+  final DevelopmentModeController controller;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onPickWorkspace;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = controller.progress;
+    final installed = controller.isInstalled;
+    final corrupt = controller.runtimeCorrupt;
+    final busy =
+        controller.installing || controller.starting || controller.connecting;
+    final totalMiB = progress == null || progress.total <= 0
+        ? 233
+        : (progress.total / 1048576).round();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppSectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        installed
+                            ? Icons.check_circle_outline_rounded
+                            : corrupt
+                            ? Icons.error_outline_rounded
+                            : Icons.terminal_rounded,
+                        color: corrupt
+                            ? context.appColors.error
+                            : context.appColors.primary,
+                      ),
+                      const SizedBox(width: AppMetrics.spaceSm),
+                      Expanded(
+                        child: Text(
+                          corrupt
+                              ? '本机 Linux 环境不完整'
+                              : installed
+                              ? '本机 Linux 环境已安装'
+                              : '首次使用开发模式',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      if (installed && controller.runtimeVersion.isNotEmpty)
+                        Text(
+                          controller.runtimeVersion,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppMetrics.spaceMd),
+                  Text(
+                    corrupt
+                        ? '运行环境缺少 DSH 或 Node.js。重新下载会保留 /root 下的项目文件与开发会话。'
+                        : installed
+                        ? '环境已经安装。启动后会在本机运行 DSH，开发会话使用自己的项目目录和 DSH 历史。'
+                        : 'MissionBook 会在应用私有目录下载并安装 Linux、Node.js 与 DSH。首次下载约 $totalMiB MiB，解压后占用约 740 MiB，不需要安装其他应用或填写远程地址。',
+                  ),
+                  if (controller.installing) ...[
+                    const SizedBox(height: AppMetrics.spaceLg),
+                    LinearProgressIndicator(
+                      value:
+                          progress == null ||
+                              progress.total <= 0 ||
+                              progress.received <= 0
+                          ? null
+                          : (progress.received / progress.total).clamp(
+                              0.0,
+                              1.0,
+                            ),
+                    ),
+                    const SizedBox(height: AppMetrics.spaceSm),
+                    Text(
+                      progress == null || progress.phase == 'preparing'
+                          ? '正在获取运行环境清单…'
+                          : progress.extracting
+                          ? (progress.phase == 'installed'
+                                ? '安装完成，正在启动…'
+                                : '下载完成，正在解压安装…')
+                          : '已下载 ${(progress.received / 1048576).toStringAsFixed(0)} / ${(progress.total / 1048576).toStringAsFixed(0)} MiB',
+                    ),
+                    const SizedBox(height: AppMetrics.spaceSm),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('development-cancel-install'),
+                        onPressed: controller.cancelling
+                            ? null
+                            : () => unawaited(controller.cancelInstall()),
+                        icon: const Icon(Icons.close_rounded),
+                        label: Text(controller.cancelling ? '正在取消' : '取消安装'),
+                      ),
+                    ),
+                  ],
+                  if (controller.update case final update?
+                      when installed && update.updateAvailable) ...[
+                    const SizedBox(height: AppMetrics.spaceMd),
+                    _DevelopmentNotice(
+                      text:
+                          '发现新运行环境 ${update.remoteVersion ?? ''}（当前 ${update.installedVersion ?? controller.runtimeVersion}）。升级会保留 /root 下的项目文件与开发会话。'
+                          '${_outsideRootWorkspaceWarning(controller)}',
+                      isError: false,
+                    ),
+                  ],
+                  if (controller.error != null) ...[
+                    const SizedBox(height: AppMetrics.spaceLg),
+                    _DevelopmentNotice(text: controller.error!, isError: true),
+                  ],
+                  const SizedBox(height: AppMetrics.spaceLg),
+                  Wrap(
+                    spacing: AppMetrics.spaceSm,
+                    runSpacing: AppMetrics.spaceSm,
+                    children: [
+                      FilledButton.icon(
+                        key: const Key('assistant-development-primary'),
+                        onPressed: busy || corrupt
+                            ? null
+                            : installed
+                            ? () => unawaited(controller.activate())
+                            : () => unawaited(controller.install()),
+                        icon: busy
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                installed
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.download_rounded,
+                              ),
+                        label: Text(
+                          controller.installing
+                              ? '安装中'
+                              : controller.starting
+                              ? '启动中'
+                              : controller.connecting
+                              ? '连接中'
+                              : installed
+                              ? '启动并进入'
+                              : '下载并安装',
+                        ),
+                      ),
+                      if (installed)
+                        TextButton.icon(
+                          key: const Key('development-check-update'),
+                          onPressed: busy
+                              ? null
+                              : () => unawaited(controller.checkUpdate()),
+                          icon: controller.checkingUpdate
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.system_update_alt_rounded),
+                          label: Text(
+                            controller.checkingUpdate ? '检查中' : '检查更新',
+                          ),
+                        ),
+                      if (installed &&
+                          controller.update?.updateAvailable == true)
+                        FilledButton.tonalIcon(
+                          key: const Key('development-upgrade'),
+                          onPressed: busy
+                              ? null
+                              : () => unawaited(controller.upgrade()),
+                          icon: const Icon(Icons.upgrade_rounded),
+                          label: const Text('升级环境'),
+                        ),
+                      if (corrupt)
+                        FilledButton.tonalIcon(
+                          key: const Key('development-reinstall'),
+                          onPressed: busy
+                              ? null
+                              : () => unawaited(controller.install()),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('重新安装'),
+                        ),
+                      if (controller.error != null)
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => unawaited(
+                                  installed
+                                      ? controller.restart()
+                                      : controller.install(),
+                                ),
+                          child: const Text('重试'),
+                        ),
+                      TextButton(
+                        onPressed: onOpenSettings,
+                        child: const Text('环境设置'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppMetrics.spaceLg),
+            AppSectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('模型与目录', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: AppMetrics.spaceSm),
+                  const Text(
+                    '开发会话直接使用助手设置中的服务和模型，不需要再填一次 Key。项目目录可以在开发会话左侧选择。',
+                  ),
+                  const SizedBox(height: AppMetrics.spaceMd),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: onPickWorkspace,
+                      icon: const Icon(Icons.folder_open_rounded),
+                      label: const Text('选择项目目录'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DevelopmentWelcome extends StatelessWidget {
+  const _DevelopmentWelcome({
+    required this.controller,
+    required this.onUsePrompt,
+    required this.onPickWorkspace,
+  });
+
+  final DevelopmentModeController controller;
+  final ValueChanged<String> onUsePrompt;
+  final VoidCallback onPickWorkspace;
+
+  @override
+  Widget build(BuildContext context) {
+    final workspace = controller.workspacePath.isEmpty
+        ? '尚未选择工作目录'
+        : controller.workspacePath;
+    return ChatWelcome(
+      leading: Icon(
+        Icons.terminal_rounded,
+        size: 44,
+        color: context.appColors.primary,
+      ),
+      title: '开发环境已连接',
+      detail: workspace,
+      actions: [
+        OutlinedButton.icon(
+          onPressed: () => onUsePrompt('先运行 pwd，并说明当前工作目录。'),
+          icon: const Icon(Icons.folder_outlined, size: AppMetrics.iconMd),
+          label: const Text('查看当前目录'),
+        ),
+        OutlinedButton.icon(
+          onPressed: onPickWorkspace,
+          icon: const Icon(
+            Icons.drive_folder_upload_outlined,
+            size: AppMetrics.iconMd,
+          ),
+          label: const Text('选择项目目录'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DevelopmentNotice extends StatelessWidget {
+  const _DevelopmentNotice({
+    required this.text,
+    required this.isError,
+    this.action,
+  });
+
+  final String text;
+  final bool isError;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppMetrics.spaceMd,
+      vertical: AppMetrics.spaceSm,
+    ),
+    decoration: BoxDecoration(
+      color: isError
+          ? Theme.of(context).colorScheme.errorContainer
+          : Theme.of(context).colorScheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
+    ),
+    child: Row(
+      children: [
+        Icon(
+          isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+          size: AppMetrics.iconSm,
+        ),
+        const SizedBox(width: AppMetrics.spaceSm),
+        Expanded(child: Text(text)),
+        ?action,
+      ],
+    ),
+  );
+}
+
+/// 开发模式侧栏：搜索框与按工作区分组的会话列表。
+class DevelopmentSidebar extends StatelessWidget {
+  const DevelopmentSidebar({
+    super.key,
+    required this.controller,
+    required this.search,
+    required this.onNewSession,
+    required this.onOpenSession,
+    this.onRenameSession,
+  });
+
+  final DevelopmentModeController controller;
+  final TextEditingController search;
+  final VoidCallback onNewSession;
+  final ValueChanged<String> onOpenSession;
+  final ValueChanged<SessionSummary>? onRenameSession;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _searchRow(context),
+        const SizedBox(height: AppMetrics.spaceSm),
+        Expanded(
+          child: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: search,
+            builder: (context, value, _) => _sessionList(context, value.text),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _searchRow(BuildContext context) => AssistantSessionToolbar(
+    search: search,
+    searchKey: const Key('development-sidebar-search-input'),
+    onNew: controller.connected && !controller.isRunning && !controller.sending
+        ? onNewSession
+        : null,
+  );
+
+  Widget _sessionList(BuildContext context, String query) {
+    final sessions = controller.sessionsMatching(query);
+    final byPath = <String, List<SessionSummary>>{};
+    for (final session in sessions) {
+      final path = controller.sessionPath(session);
+      byPath.putIfAbsent(path.isEmpty ? '未选择目录' : path, () => []).add(session);
+    }
+    return AssistantSessionList(
+      itemKeyPrefix: 'development-sidebar',
+      searching: query.trim().isNotEmpty,
+      emptyLabel: query.trim().isEmpty ? '还没有开发会话' : '没有匹配的会话',
+      groups: [
+        for (final group in byPath.entries)
+          AssistantSessionGroup(
+            id: group.key,
+            label: _groupLabel(group.key),
+            entries: [
+              for (final session in group.value)
+                AssistantSessionEntry(
+                  id: session.sessionId,
+                  title: controller.sessionTitle(session),
+                  timeLabel: _timeLabel(session.updatedAt),
+                  icon: Icons.terminal_rounded,
+                  selected: session.sessionId == controller.currentSessionId,
+                  running: session.running,
+                  onTap: () => onOpenSession(session.sessionId),
+                  onRename: onRenameSession == null
+                      ? null
+                      : () => onRenameSession!(session),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// 目录层级只显示最后一段，完整路径由会话项与无障碍标签保留。
+  String _groupLabel(String path) {
+    final segments = path.split('/').where((item) => item.isNotEmpty).toList();
+    return segments.isEmpty ? path : segments.last;
+  }
+
+  String _timeLabel(DateTime time) {
+    final local = time.toLocal();
+    final now = DateTime.now();
+    if (local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day) {
+      return '${local.hour.toString().padLeft(2, '0')}:'
+          '${local.minute.toString().padLeft(2, '0')}';
+    }
+    return '${local.month}/${local.day}';
+  }
+}
+
+/// 开发会话的模态抽屉：窄屏或高度不足时替代常驻侧栏。
+class DevelopmentSidebarDrawer extends StatelessWidget {
+  const DevelopmentSidebarDrawer({
+    super.key,
+    required this.controller,
+    required this.search,
+    required this.onNewSession,
+    required this.onOpenSession,
+    this.onRenameSession,
+  });
+
+  final DevelopmentModeController controller;
+  final TextEditingController search;
+  final VoidCallback onNewSession;
+  final ValueChanged<String> onOpenSession;
+  final ValueChanged<SessionSummary>? onRenameSession;
+
+  @override
+  Widget build(BuildContext context) => Drawer(
+    key: const Key('development-sidebar-drawer'),
+    width: (MediaQuery.sizeOf(context).width * .86).clamp(280.0, 360.0),
+    child: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppMetrics.spaceXl,
+          AppMetrics.spaceLg,
+          AppMetrics.spaceMd,
+          AppMetrics.spaceXl,
+        ),
+        child: DevelopmentSidebar(
+          controller: controller,
+          search: search,
+          onNewSession: onNewSession,
+          onOpenSession: onOpenSession,
+          onRenameSession: onRenameSession,
+        ),
+      ),
+    ),
+  );
+}
+
+/// 共用助手输入区外观的开发模式版本；文本仍由页面唯一的输入控制器持有。
+class DevelopmentComposer extends StatelessWidget {
+  const DevelopmentComposer({
+    super.key,
+    required this.controller,
+    required this.input,
+    required this.focusNode,
+    required this.onSend,
+    required this.onStop,
+    required this.onOpenSettings,
+    required this.onPickWorkspace,
+    this.onPickModel,
+    this.reasoningEfforts = const [],
+    this.reasoningEffort,
+    this.onSelectReasoningEffort,
+  });
+
+  final DevelopmentModeController controller;
+  final TextEditingController input;
+  final FocusNode focusNode;
+  final Future<void> Function() onSend;
+  final VoidCallback onStop;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onPickWorkspace;
+
+  /// 打开共享模型目录；未提供时模型只读显示。
+  final VoidCallback? onPickModel;
+
+  /// 当前模型提供的思考档位；少于两个时不显示选择器。
+  final List<ReasoningEffort> reasoningEfforts;
+  final ReasoningEffort? reasoningEffort;
+  final ValueChanged<ReasoningEffort>? onSelectReasoningEffort;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => ValueListenableBuilder<TextEditingValue>(
+      valueListenable: input,
+      builder: (context, value, _) {
+        final canStop = controller.isRunning;
+        final canSend =
+            controller.canChangeModel &&
+            value.text.trim().isNotEmpty &&
+            value.composing.isCollapsed;
+        final colors = Theme.of(context).colorScheme;
+        return Padding(
+          key: const Key('development-composer'),
+          padding: EdgeInsets.fromLTRB(
+            AppLayout.assistantReadingPadding(context),
+            8,
+            AppLayout.assistantReadingPadding(context),
+            12,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.assistantReadingMaxWidth,
+              ),
+              child: Material(
+                color: colors.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppMetrics.radiusXxl),
+                  side: BorderSide(color: context.appColors.hairline),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppMetrics.spaceMd,
+                    AppMetrics.spaceXs,
+                    AppMetrics.spaceMd,
+                    AppMetrics.spaceSm,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // 硬件键盘：回车发送，Shift+回车保留换行（与规划模式输入框一致）。
+                      CallbackShortcuts(
+                        bindings: canSend
+                            ? {
+                                const SingleActivator(
+                                  LogicalKeyboardKey.enter,
+                                ): () {
+                                  if (input.value.composing.isCollapsed) {
+                                    unawaited(onSend());
+                                  }
+                                },
+                              }
+                            : const {},
+                        child: TextField(
+                          key: const Key('development-input'),
+                          controller: input,
+                          focusNode: focusNode,
+                          minLines: 1,
+                          maxLines:
+                              MediaQuery.sizeOf(context).height -
+                                      MediaQuery.viewInsetsOf(context).bottom <
+                                  AppLayout.compactHeight
+                              ? 1
+                              : 5,
+                          textInputAction: TextInputAction.send,
+                          onChanged: controller.saveDraft,
+                          onSubmitted: canSend
+                              ? (_) => unawaited(onSend())
+                              : null,
+                          decoration: InputDecoration(
+                            hintText: controller.connected
+                                ? '描述要在项目中完成的工作…'
+                                : '先安装并启动本机开发环境',
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppMetrics.spaceXs,
+                              vertical: AppMetrics.spaceMd,
+                            ),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      ChatComposerTools(
+                        leading: [
+                          IconButton(
+                            key: const Key('development-pick-workspace'),
+                            tooltip: controller.workspacePath.isEmpty
+                                ? '选择项目目录'
+                                : controller.workspacePath,
+                            onPressed: controller.connected
+                                ? onPickWorkspace
+                                : null,
+                            icon: const Icon(
+                              Icons.folder_open_rounded,
+                              size: AppMetrics.iconMd,
+                            ),
+                          ),
+                          if (controller.connected &&
+                              controller.permissionOptions.length > 1)
+                            _permissionChip(context),
+                        ],
+                        model: controller.connected
+                            ? ChatModelControl(
+                                key: ValueKey((
+                                  'development',
+                                  controller.currentSessionId,
+                                  controller.selectedProfileId,
+                                )),
+                                modelName: controller.modelDisplayName,
+                                efforts: reasoningEfforts,
+                                current: reasoningEffort,
+                                onPickModel: controller.canChangeModel
+                                    ? onPickModel
+                                    : null,
+                                onSelect: controller.canChangeModel
+                                    ? onSelectReasoningEffort
+                                    : null,
+                              )
+                            : TextButton(
+                                onPressed: onOpenSettings,
+                                child: const Text('环境设置'),
+                              ),
+                        send: ChatSendButton(
+                          buttonKey: const Key('development-send'),
+                          surfaceKey: const Key('development-send-surface'),
+                          running: canStop,
+                          onPressed: canStop
+                              ? onStop
+                              : canSend
+                              ? () => unawaited(onSend())
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
+  /// 权限入口放在输入框工具行，不再占用侧栏底部的大下拉框。
+  Widget _permissionChip(BuildContext context) {
+    final options = controller.permissionOptions;
+    String? currentName;
+    for (final option in options) {
+      if (option.value == controller.permissionPreset) {
+        currentName = option.name;
+      }
+    }
+    return PopupMenuButton<String>(
+      key: const Key('development-permission-menu'),
+      tooltip:
+          '开发权限 · ${developmentPermissionLabel(controller.permissionPreset, currentName)}',
+      onSelected: (value) => unawaited(controller.setPermissionPreset(value)),
+      itemBuilder: (_) => [
+        for (final option in options)
+          PopupMenuItem(
+            value: option.value,
+            child: Text(developmentPermissionLabel(option.value, option.name)),
+          ),
+      ],
+      icon: const Icon(Icons.shield_outlined, size: AppMetrics.iconMd),
+    );
+  }
+}
+
+/// 新建文件夹名称；输入框由对话框自身持有并释放。
+class _CreateFolderDialog extends StatefulWidget {
+  const _CreateFolderDialog();
+
+  @override
+  State<_CreateFolderDialog> createState() => _CreateFolderDialogState();
+}
+
+class _CreateFolderDialogState extends State<_CreateFolderDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('新建文件夹'),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      decoration: const InputDecoration(labelText: '文件夹名称'),
+      onSubmitted: (value) => Navigator.pop(context, value.trim()),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text.trim()),
+        child: const Text('创建'),
+      ),
+    ],
+  );
+}
+
+/// 选择已有工作区或浏览新目录。
+Future<Workspace?> showDevelopmentWorkspacePicker(
+  BuildContext context,
+  DevelopmentModeController controller,
+) async {
+  final workspaces = controller.workspaces;
+  final selected = await showDialog<Workspace>(
+    context: context,
+    animationStyle: AppMotion.overlayStyle(context),
+    builder: (context) {
+      return AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        title: const Text('选择项目目录'),
+        content: SizedBox(
+          width: _developmentDialogContentWidth(context, 520),
+          height: _developmentDialogContentHeight(context, 420),
+          child: workspaces.isEmpty
+              ? const Center(child: Text('还没有工作区，可以直接浏览本机目录。'))
+              : ListView.separated(
+                  itemCount: workspaces.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final workspace = workspaces[index];
+                    return ListTile(
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(workspace.title),
+                      subtitle: Text(workspace.path),
+                      trailing:
+                          controller.preferredWorkspace?.workspaceId ==
+                              workspace.workspaceId
+                          ? const Icon(Icons.check_rounded)
+                          : null,
+                      onTap: () => Navigator.pop(context, workspace),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton.icon(
+            onPressed: () async {
+              final path = await showDialog<String>(
+                context: context,
+                animationStyle: AppMotion.overlayStyle(context),
+                builder: (_) => _DirectoryBrowserDialog(controller: controller),
+              );
+              if (path == null || !context.mounted) return;
+              try {
+                final workspace = await controller.createWorkspace(path);
+                if (context.mounted) Navigator.pop(context, workspace);
+              } catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(controller.describeError(error))),
+                  );
+                }
+              }
+            },
+            icon: const Icon(Icons.folder_open_rounded),
+            label: const Text('浏览其他目录'),
+          ),
+        ],
+      );
+    },
+  );
+  if (selected != null) {
+    await controller.selectPreferredWorkspace(selected);
+  }
+  return selected;
+}
+
+class _DirectoryBrowserDialog extends StatefulWidget {
+  const _DirectoryBrowserDialog({required this.controller});
+  final DevelopmentModeController controller;
+
+  @override
+  State<_DirectoryBrowserDialog> createState() =>
+      _DirectoryBrowserDialogState();
+}
+
+class _DirectoryBrowserDialogState extends State<_DirectoryBrowserDialog> {
+  DirectoryLevel? _level;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load(widget.controller.preferredWorkspace?.path));
+  }
+
+  Future<void> _load(String? path) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final level = await widget.controller.browseDirectory(path);
+      if (mounted) setState(() => _level = level);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = widget.controller.describeError(error));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _createFolder() async {
+    final level = _level;
+    if (level == null) return;
+    final name = await showDialog<String>(
+      context: context,
+      animationStyle: AppMotion.overlayStyle(context),
+      builder: (_) => const _CreateFolderDialog(),
+    );
+    if (name == null || name.isEmpty) return;
+    try {
+      final path = await widget.controller.createDirectory(level.path, name);
+      await _load(path);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = widget.controller.describeError(error));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final level = _level;
+    return AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      title: Text(level?.path ?? '选择目录'),
+      content: SizedBox(
+        width: _developmentDialogContentWidth(context, 560),
+        height: _developmentDialogContentHeight(context, 460),
+        child: Column(
+          children: [
+            if (level != null)
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final crumb in level.crumbs)
+                      TextButton(
+                        onPressed: () => unawaited(_load(crumb.path)),
+                        child: Text(crumb.name),
+                      ),
+                  ],
+                ),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppMetrics.spaceSm,
+                ),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: context.appColors.error),
+                ),
+              ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : level == null
+                  ? const Center(child: Text('目录不可读'))
+                  : ListView.separated(
+                      itemCount: level.entries.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final entry = level.entries[index];
+                        return ListTile(
+                          leading: const Icon(Icons.folder_outlined),
+                          title: Text(entry.name),
+                          onTap: () => unawaited(_load(entry.path)),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: level == null ? null : _createFolder,
+          icon: const Icon(Icons.create_new_folder_outlined),
+          label: const Text('新建文件夹'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: level == null
+              ? null
+              : () => Navigator.pop(context, level.path),
+          child: const Text('选择此目录'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 安装事务只迁移 /root；其余工作区在升级后会随旧 rootfs 删除。
+String _outsideRootWorkspaceWarning(DevelopmentModeController controller) {
+  final outside = controller.workspaces
+      .map((workspace) => workspace.path)
+      .where((path) => path != '/root' && !path.startsWith('/root/'))
+      .take(2)
+      .toList();
+  if (outside.isEmpty) return '';
+  return ' 注意：工作区 ${outside.join('、')} 位于 /root 外，升级前请先备份。';
+}
+
+double _developmentDialogContentWidth(BuildContext context, double maximum) {
+  final width = MediaQuery.sizeOf(context).width - 120;
+  return math.max(120, math.min(maximum, width));
+}
+
+double _developmentDialogContentHeight(BuildContext context, double maximum) {
+  final size = MediaQuery.sizeOf(context);
+  final viewInsets = MediaQuery.viewInsetsOf(context);
+  final available = size.height - viewInsets.vertical - 220;
+  return math.max(100, math.min(maximum, available));
+}

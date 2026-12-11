@@ -1,0 +1,3871 @@
+import 'dart:async';
+import 'package:agent_core/agent_core.dart';
+import 'package:mission_book/application/assistant/assistant_model_catalog.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mission_book/data/assistant/drift_unified_reader.dart';
+import 'dart:io';
+import 'dart:convert';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:mission_book/application/assistant/assistant_attachment.dart';
+import 'package:mission_book/application/assistant/assistant_controller.dart';
+import 'package:mission_book/application/assistant/development_mode_controller.dart';
+import 'package:mission_book/application/assistant/assistant_speech.dart';
+import 'package:mission_book/application/analysis/analysis_service.dart';
+import 'package:mission_book/application/goals/goal_service.dart';
+import 'package:mission_book/application/missions/mission_service.dart';
+import 'package:mission_book/application/settings/motion_settings.dart';
+import 'package:mission_book/application/records/record_service.dart';
+import 'package:mission_book/core/layout/app_layout.dart';
+import 'package:mission_book/core/theme/app_metrics.dart';
+import 'package:mission_book/core/theme/app_theme.dart';
+import 'package:mission_book/core/theme/colors.dart';
+import 'package:mission_book/data/assistant/drift_session_store.dart';
+import 'package:mission_book/data/analysis/drift_analysis_store.dart';
+import 'package:mission_book/data/local/app_database.dart';
+import 'package:mission_book/data/repositories/drift_goal_repository.dart';
+import 'package:mission_book/data/repositories/drift_mission_repository.dart';
+import 'package:mission_book/data/repositories/drift_record_repository.dart';
+import 'package:mission_book/domain/entities/goal.dart';
+import 'package:mission_book/presentation/assistant/entry/assistant_launcher.dart';
+import 'package:mission_book/presentation/assistant/entry/assistant_scope.dart';
+import 'package:mission_book/presentation/assistant/chat/assistant_page.dart';
+import 'package:mission_book/presentation/assistant/shared/assistant_markdown.dart';
+import 'package:mission_book/presentation/assistant/settings/assistant_settings_page.dart';
+import 'package:mission_book/presentation/assistant/settings/assistant_model_settings_page.dart';
+import 'package:mission_book/presentation/assistant/settings/assistant_model_picker.dart';
+import 'package:mission_book/presentation/assistant/shared/assistant_reasoning_display.dart';
+import 'package:mission_book/presentation/assistant/settings/assistant_provider_edit_page.dart';
+import 'package:mission_book/presentation/assistant/settings/assistant_speech_settings_page.dart';
+import 'package:mission_book/presentation/records/shared/record_scope.dart';
+import 'package:mission_book/presentation/records/list/records_page.dart';
+import 'package:mission_book/presentation/widgets/app_interactive_surface.dart';
+import 'package:mission_book/presentation/motion/motion_settings_scope.dart';
+
+import '../../support/assistant_fakes.dart';
+import '../../support/me_fakes.dart';
+import 'package:mission_book/presentation/shell/app_shell.dart';
+import 'package:mission_book/presentation/missions/detail/mission_detail_page.dart';
+import 'package:mission_book/presentation/widgets/detail_pane.dart';
+
+const _captureDir = String.fromEnvironment('UI_CAPTURE_DIR');
+final _screen = GlobalKey();
+
+Future<void> capture(WidgetTester tester, String name) async {
+  if (_captureDir.isEmpty) return;
+  final providers = tester
+      .widgetList<Image>(find.byType(Image))
+      .map((image) => image.image)
+      .toList();
+  await tester.runAsync(() async {
+    for (final provider in providers) {
+      await precacheImage(provider, _screen.currentContext!);
+    }
+    await precacheImage(
+      const ResizeImage(
+        AssetImage('assets/illustrations/paper-leaf-background.png'),
+        width: 1024,
+      ),
+      _screen.currentContext!,
+    );
+  });
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 250));
+  final boundary =
+      _screen.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+    await Directory(_captureDir).create(recursive: true);
+    await File(
+      '$_captureDir/$name.png',
+    ).writeAsBytes(bytes.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+class TestSpeech implements AssistantSpeech {
+  void Function(String)? emit;
+  VoidCallback? finish;
+  int starts = 0;
+  int cancels = 0;
+  int stops = 0;
+  bool available = true;
+  Completer<bool>? startGate;
+  Completer<void>? stopGate;
+  void Function(String)? fail;
+  @override
+  Future<bool> start({
+    required void Function(String) onText,
+    required VoidCallback onDone,
+    VoidCallback? onProcessing,
+    required void Function(String) onError,
+  }) async {
+    starts++;
+    emit = onText;
+    finish = onDone;
+    fail = onError;
+    return startGate == null ? available : await startGate!.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    if (stopGate != null) await stopGate!.future;
+    finish?.call();
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancels++;
+  }
+}
+
+/// 用可控完成信号停在流式阶段，复用页面与内存数据库验证真实约束链。
+class _StreamingReplyModel extends ScriptedModel
+    implements StreamingAgentModel {
+  _StreamingReplyModel(this.reply) : super([]);
+
+  final String reply;
+  final finish = Completer<void>();
+
+  @override
+  Stream<ModelStreamEvent> stream(
+    ModelRequest request,
+    CancellationToken cancellation,
+  ) async* {
+    yield ModelTextDelta(0, reply);
+    await cancellation.wait(finish.future);
+    yield ModelCompleted(textResponse(reply));
+  }
+}
+
+class _UnavailableGoalRepository extends DriftGoalRepository {
+  _UnavailableGoalRepository(super.database);
+
+  @override
+  Future<void> create(Goal goal) async {
+    throw Exception('模拟无法确认结果的存储异常');
+  }
+}
+
+void main() {
+  var currentTextScale = 1.0;
+  setUpAll(() async {
+    if (_captureDir.isEmpty) return;
+    final font = FontLoader('UiPreview');
+    font.addFont(
+      File(
+        Platform.isWindows
+            ? 'C:/Windows/Fonts/msyh.ttc'
+            : '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+      ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+    );
+    await font.load();
+    final codeFont = FontLoader('monospace');
+    codeFont.addFont(
+      File(
+        Platform.isWindows
+            ? 'C:/Windows/Fonts/msyh.ttc'
+            : '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+      ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+    );
+    await codeFont.load();
+    final icons = FontLoader('MaterialIcons');
+    icons.addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await icons.load();
+  });
+  late AppDatabase database;
+  late MissionService missions;
+  late GoalService goals;
+  late AssistantController assistant;
+  late AssistantVoiceController voice;
+  late TestSpeech speech;
+  late RecordService records;
+  late AnalysisService analysis;
+  late String missionId;
+  late MotionSettings motion;
+
+  setUp(() async {
+    database = AppDatabase(executor: NativeDatabase.memory());
+    missions = MissionService(
+      DriftMissionRepository(database),
+      clock: () => DateTime.utc(2026, 10, 29),
+    );
+    goals = GoalService(DriftGoalRepository(database));
+    records = RecordService(
+      DriftRecordRepository(database),
+      missions,
+      missions.attachments,
+    );
+    analysis = AnalysisService(
+      store: DriftAnalysisStore(database),
+      mainBusy: () => false,
+      model: (profile, {imageKey, mime, json = false}) async => '摘要',
+    );
+    await missions.create(
+      title: '复习布局',
+      scheduledDate: '2026-10-30',
+      timeZone: 'Asia/Shanghai',
+      plannedDurationMinutes: 30,
+    );
+    missionId = (await missions.findAllDetails()).single.mission.id;
+    speech = TestSpeech();
+    voice = AssistantVoiceController(speech);
+    motion = MotionSettings(read: () async => null, write: (_) async {});
+  });
+
+  tearDown(() async {
+    await assistant.close();
+    assistant.dispose();
+    voice.dispose();
+    motion.dispose();
+    await missions.dispose();
+    await goals.dispose();
+    await analysis.dispose();
+    await database.close();
+  });
+
+  void assistantTest(
+    String description,
+    Future<void> Function(WidgetTester) body,
+  ) {
+    testWidgets(description, (tester) async {
+      try {
+        await body(tester);
+      } finally {
+        assistant.stop();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(() => assistant.close());
+      }
+    });
+  }
+
+  Future<void> mount(
+    WidgetTester tester,
+    ScriptedModel model, {
+    double width = 390,
+    double height = 844,
+    double textScale = 1,
+    bool shell = false,
+    bool realDetail = false,
+    bool recordsPage = false,
+    bool settingsPage = false,
+    bool chatPage = false,
+    Future<AssistantAttachment?> Function()? pickAvatar,
+    bool initializeAssistant = true,
+    MemoryAssistantSettingsStore? settingsStore,
+    AssistantModelCatalog modelCatalog = const AssistantModelCatalog(),
+    DevelopmentModeController? development,
+  }) async {
+    currentTextScale = textScale;
+    final dev = development ?? DevelopmentModeController(supported: false);
+    tester.view.resetViewInsets();
+    tester.view.physicalSize = Size(width, height);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    assistant = AssistantController(
+      unifiedReader: DriftUnifiedReader(database),
+      sessionStore: DriftSessionStore(database),
+      settingsStore: settingsStore ?? MemoryAssistantSettingsStore(),
+      missions: missions,
+      goals: goals,
+      modelOverrides: {'deepseek-chat': model},
+      modelCatalog: modelCatalog,
+    );
+    if (initializeAssistant) await assistant.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _captureDir.isEmpty
+            ? AppTheme.light
+            : AppTheme.light.copyWith(
+                textTheme: AppTheme.light.textTheme.apply(
+                  fontFamily: 'UiPreview',
+                ),
+                listTileTheme: AppTheme.light.listTileTheme.copyWith(
+                  titleTextStyle: AppTheme.light.listTileTheme.titleTextStyle
+                      ?.copyWith(fontFamily: 'UiPreview'),
+                  subtitleTextStyle: AppTheme
+                      .light
+                      .listTileTheme
+                      .subtitleTextStyle
+                      ?.copyWith(fontFamily: 'UiPreview'),
+                ),
+                dialogTheme: AppTheme.light.dialogTheme.copyWith(
+                  titleTextStyle: AppTheme.light.dialogTheme.titleTextStyle
+                      ?.copyWith(fontFamily: 'UiPreview'),
+                  contentTextStyle: AppTheme.light.dialogTheme.contentTextStyle
+                      ?.copyWith(fontFamily: 'UiPreview'),
+                ),
+                filledButtonTheme: FilledButtonThemeData(
+                  style: AppTheme.light.filledButtonTheme.style!.copyWith(
+                    textStyle: WidgetStatePropertyAll(
+                      AppTheme.light.textTheme.labelLarge!.copyWith(
+                        fontFamily: 'UiPreview',
+                      ),
+                    ),
+                  ),
+                ),
+                outlinedButtonTheme: OutlinedButtonThemeData(
+                  style: AppTheme.light.outlinedButtonTheme.style!.copyWith(
+                    textStyle: WidgetStatePropertyAll(
+                      AppTheme.light.textTheme.labelLarge!.copyWith(
+                        fontFamily: 'UiPreview',
+                      ),
+                    ),
+                  ),
+                ),
+                textButtonTheme: TextButtonThemeData(
+                  style: AppTheme.light.textButtonTheme.style!.copyWith(
+                    textStyle: WidgetStatePropertyAll(
+                      AppTheme.light.textTheme.labelLarge!.copyWith(
+                        fontFamily: 'UiPreview',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(currentTextScale)),
+          child: MotionSettingsHost(
+            settings: motion,
+            child: AssistantScope(
+              controller: assistant,
+              development: dev,
+              voice: voice,
+              missions: missions,
+              goals: goals,
+              backup: TestBackup(),
+              device: TestAppDevice(),
+              child: RecordScope(
+                service: records,
+                analysis: analysis,
+                child: RepaintBoundary(key: _screen, child: child!),
+              ),
+            ),
+          ),
+        ),
+        home: settingsPage
+            ? AssistantSettingsPage(
+                controller: assistant,
+                pickAvatar: pickAvatar,
+              )
+            : shell
+            ? AppShell(
+                assistant: assistant,
+                missionService: missions,
+                goalService: goals,
+                backupService: TestBackup(),
+                device: TestAppDevice(),
+                clock: () => DateTime.utc(2026, 10, 29),
+              )
+            : realDetail
+            ? MissionDetailPage(missionId: missionId, missionService: missions)
+            : recordsPage
+            ? RecordsPage(missionId: missionId)
+            : chatPage
+            ? AssistantPage(
+                controller: assistant,
+                development: dev,
+              )
+            : AssistantSurface(
+                missionId: missionId,
+                child: Scaffold(
+                  appBar: AppBar(title: const Text('原任务页面')),
+                  body: ListView(
+                    children: const [
+                      TextField(
+                        key: Key('original-draft'),
+                        decoration: InputDecoration(labelText: '原页面草稿'),
+                      ),
+                      ExpansionTile(
+                        title: Text('原步骤'),
+                        initiallyExpanded: true,
+                        children: [Text('保留展开内容')],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpUntil(WidgetTester tester, bool Function() condition) async {
+    for (var i = 0; i < 100 && !condition(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1)),
+      );
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    expect(condition(), isTrue);
+  }
+
+  for (final width in [390.0, 768.0, 1578.0]) {
+    assistantTest('应用设置进入同一助手设置并导出数据 $width', (tester) async {
+      await mount(
+        tester,
+        ScriptedModel([]),
+        width: width,
+        height: 956,
+        shell: true,
+      );
+      await tester.tap(find.byTooltip('我的'));
+      await tester.pumpAndSettle();
+      await capture(tester, 'me-page-${width.toInt()}');
+      await tester.tap(find.byKey(const Key('me-settings')));
+      await tester.pumpAndSettle();
+      await capture(tester, 'app-settings-${width.toInt()}');
+      await tester.tap(find.byKey(const Key('settings-assistant-entry')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AssistantSettingsPage>(find.byType(AssistantSettingsPage))
+            .controller,
+        same(assistant),
+      );
+      if (_captureDir.isNotEmpty) {
+        await capture(tester, 'assistant-settings-${width.toInt()}');
+        await tester.tap(
+          find.byKey(const Key('assistant-model-settings-entry')),
+        );
+        await tester.pumpAndSettle();
+        await capture(tester, 'model-settings-${width.toInt()}');
+        await tester.tap(find.byTooltip('返回'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('assistant-speech-settings-entry')),
+        );
+        await tester.pumpAndSettle();
+        await capture(tester, 'speech-settings-${width.toInt()}');
+        await tester.tap(find.byTooltip('返回'));
+        await tester.pumpAndSettle();
+      }
+      final exportEntry = find.byKey(const Key('assistant-backup-entry'));
+      await tester.ensureVisible(exportEntry);
+      await tester.tap(exportEntry);
+      await tester.pumpAndSettle();
+      final export = find.byKey(const Key('backup-export'));
+      await tester.ensureVisible(export);
+      await tester.pumpAndSettle();
+      await tester.tap(export);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('backup-scope-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('已取消保存，可以随时重新导出'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'settings-export-${width.toInt()}');
+    });
+  }
+
+  assistantTest('助手设置离开前可保留输入或明确放弃，返回原设置工作区', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1578,
+      height: 956,
+      shell: true,
+    );
+    await tester.tap(find.byTooltip('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('me-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-assistant-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-model-settings-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-add-provider')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-name')),
+      '未保存的测试输入',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('放弃添加服务修改？'), findsOneWidget);
+    await tester.tap(find.text('继续编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('未保存的测试输入'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放弃修改'));
+    await tester.pumpAndSettle();
+    // 放弃后回到服务目录总览，再返回才是助手设置页。
+    expect(find.byType(AssistantModelSettingsPage), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantSettingsPage), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantSettingsPage), findsNothing);
+    expect(find.byKey(const Key('settings-assistant-entry')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('从应用设置直接进入未初始化的助手设置会先回填再保存', (tester) async {
+    final store = MemoryAssistantSettingsStore()
+      ..persona = const AssistantPersona(name: '原有角色')
+      ..profileId = 'deepseek';
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1106,
+      height: 956,
+      shell: true,
+      initializeAssistant: false,
+      settingsStore: store,
+    );
+    expect(assistant.initialized, isFalse);
+    await tester.tap(find.byTooltip('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('me-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-assistant-entry')));
+    await pumpUntil(tester, () => assistant.initialized);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('原有角色'), findsOneWidget);
+    expect(find.textContaining('DeepSeek'), findsWidgets);
+    await tester.tap(find.byKey(const Key('assistant-persona-section')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-persona-name')),
+      '新角色',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(tester, () => store.persona.name == '新角色');
+    expect(store.profileId, 'deepseek');
+    expect(find.textContaining('设置未保存'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('助手欢迎页在桌面、平板和手机切换保留输入与真实会话侧栏', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1578,
+      height: 956,
+      shell: true,
+    );
+    final brand = find.byKey(const Key('navigation-brand'));
+    final rail = find.byKey(const Key('navigation-rail-width'));
+    final launcher = find.byKey(const Key('assistant-launcher')).hitTestable();
+    final railCenter = tester.getCenter(rail).dx;
+    // 品牌字标、图标＋标签组合都对准侧栏中线。
+    expect(tester.getCenter(brand).dx, closeTo(railCenter, 1));
+    final icon = tester.getRect(find.byKey(const Key('navigation-icon-0')));
+    final label = tester.getRect(
+      find.descendant(of: find.byTooltip('今天'), matching: find.text('今天')),
+    );
+    expect(icon.expandToInclude(label).center.dx, closeTo(railCenter, 1));
+    // 展开态圆形助手入口与侧栏中线对齐，不跟随导航图标贴左。
+    expect(tester.getCenter(launcher).dx, closeTo(railCenter, .5));
+    await tester.tap(find.byKey(const Key('assistant-launcher')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await tester.pumpAndSettle();
+
+    // 1578 分屏：右栏按 50:50 夹取，面板未到 1000 时会话侧栏收起，
+    // 顶栏入口仍在；输入区宽度等于真实右栏宽度而不是整窗。
+    final composer = find.byKey(const Key('assistant-composer'));
+    final splitPaneWidth = tester.getSize(find.byType(AssistantPage)).width;
+    expect(splitPaneWidth, lessThanOrEqualTo(AppLayout.assistantPaneMaxWidth));
+    expect(splitPaneWidth, lessThan(1578 - 176 - AppLayout.splitDoorWidth));
+    expect(find.byKey(const Key('assistant-sidebar-new')), findsNothing);
+    expect(find.byKey(const Key('assistant-history')), findsOneWidget);
+    expect(find.byKey(const Key('assistant-settings')), findsOneWidget);
+    expect(find.text('助手设置与数据导出'), findsNothing);
+
+    // 拖动只改变宽度，不再贴边吸附或折叠；点击分隔门才进入全屏。
+    final door = find.byKey(const Key('pane-split-door'));
+    expect(door, findsOneWidget);
+    final doorRect = tester.getRect(door);
+    final drag = await tester.startGesture(doorRect.center);
+    await drag.moveBy(const Offset(-800, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-sidebar-new')), findsNothing);
+    await tester.tap(door);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-sidebar-new')), findsOneWidget);
+    expect(find.byKey(const Key('assistant-mode-switch')), findsOneWidget);
+    // 会话侧栏按右栏正文实际宽度决定显示，输入区只占侧栏外的剩余宽度。
+    expect(
+      tester.getSize(find.byType(AssistantPage)).width,
+      greaterThanOrEqualTo(AppLayout.assistantSidebarBreakpoint),
+    );
+    expect(
+      tester.getSize(composer).width,
+      lessThan(tester.getSize(find.byType(AssistantPage)).width),
+    );
+    expect(find.byKey(const Key('assistant-history-search')), findsNothing);
+    // 宽屏搜索直接过滤侧栏会话，不再跳到独立的会话记录页。
+    final sidebarSearch = find.byKey(
+      const Key('assistant-sidebar-search-input'),
+    );
+    expect(sidebarSearch, findsOneWidget);
+    expect(
+      tester.getCenter(sidebarSearch).dy,
+      closeTo(
+        tester.getCenter(find.byKey(const Key('assistant-sidebar-new'))).dy,
+        1,
+      ),
+    );
+    await tester.enterText(sidebarSearch, '不存在的会话名称');
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的会话'), findsOneWidget);
+    expect(find.byKey(const Key('assistant-history-search')), findsNothing);
+    await tester.enterText(sidebarSearch, '');
+    await tester.pumpAndSettle();
+    final pane = tester
+        .widget<DetailPaneHost>(find.byType(DetailPaneHost))
+        .controller;
+    tester.view.physicalSize = const Size(2560, 1440);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('assistant-page-content'))).width,
+      AppLayout.dashboardMaxWidth,
+    );
+    expect(
+      tester.getSize(find.byKey(const Key('assistant-sidebar-pane'))).width,
+      288,
+    );
+    expect(tester.takeException(), isNull);
+
+    pane.restorePaneSplit();
+    tester.view.physicalSize = const Size(1578, 956);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('assistant-input')), '缩放保留的输入');
+    await capture(tester, 'assistant-welcome-1578');
+    for (final width in [768.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 956);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assistant-sidebar-new')), findsNothing);
+      expect(
+        find
+                .byKey(const Key('assistant-mode-switch-compact'))
+                .evaluate()
+                .length +
+            find.byKey(const Key('assistant-mode-switch')).evaluate().length,
+        1,
+      );
+      expect(find.byKey(const Key('assistant-history')), findsOneWidget);
+      expect(find.byKey(const Key('assistant-settings')), findsOneWidget);
+      expect(find.text('缩放保留的输入'), findsOneWidget);
+      expect(tester.getSize(composer).width, width);
+      if (width == 390) {
+        await tester.tap(find.byTooltip('当前模式：规划').hitTestable());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('开发').hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('当前模式：开发'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byTooltip('当前模式：开发').hitTestable());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('规划').hitTestable());
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'assistant-welcome-${width.toInt()}');
+    }
+  });
+
+  assistantTest('侧栏创建文件夹、搜索已折叠目录并在目录中新建会话', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([(_) => textResponse('收到')]),
+      width: 1440,
+      chatPage: true,
+    );
+    await tester.enterText(find.byKey(const Key('assistant-input')), '排练安排');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(
+      tester,
+      () => assistant.conversations.isNotEmpty && !assistant.isBusy,
+    );
+    await tester.pumpAndSettle();
+    final id = assistant.currentSessionId!;
+    await tester.tap(find.byKey(ValueKey('assistant-sidebar-menu-$id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移动到文件夹'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-folder-name')),
+      '合唱团',
+    );
+    await tester.pump();
+    await tester.tap(find.text('创建并移入'));
+    await pumpUntil(tester, () => assistant.currentFolderName == '合唱团');
+    await tester.pumpAndSettle();
+    expect(assistant.currentFolderName, '合唱团');
+    await tester.tap(find.text('合唱团'));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(ValueKey('assistant-sidebar-$id'));
+    expect(tile, findsNothing);
+    final search = find.byKey(const Key('assistant-sidebar-search-input'));
+    await tester.enterText(search, '合唱团');
+    await tester.pumpAndSettle();
+    expect(tile, findsOneWidget);
+    await tester.tap(find.byTooltip('在合唱团中新建会话'));
+    await pumpUntil(
+      tester,
+      () => !assistant.isBusy && assistant.currentSessionId == null,
+    );
+    await tester.pumpAndSettle();
+    expect(assistant.currentSessionId, isNull);
+    expect(assistant.currentFolderName, '合唱团');
+  });
+
+  assistantTest('助手图标提示显示时缩放窗口可正常重排', (tester) async {
+    await mount(tester, ScriptedModel([]), width: 390);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    try {
+      await mouse.moveTo(
+        tester.getCenter(find.byKey(const Key('assistant-settings'))),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('助手设置'), findsOneWidget);
+      for (final width in [1440.0, 768.0, 320.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    } finally {
+      await mouse.removePointer();
+    }
+  });
+
+  assistantTest('聊天语音按光标替换选区，完成只回填而不自动发送', (tester) async {
+    await mount(tester, ScriptedModel([]), chatPage: true);
+    final input = tester
+        .widget<TextField>(find.byKey(const Key('assistant-input')))
+        .controller!;
+    input.value = const TextEditingValue(
+      text: '早上旧安排晚上',
+      selection: TextSelection(baseOffset: 2, extentOffset: 5),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await pumpUntil(tester, () => voice.listening);
+    await tester.pump();
+    speech.emit!('读书');
+    await tester.pump();
+    expect(input.text, '早上读书晚上');
+    expect(find.byTooltip('结束录音并转文字'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(tester, () => !voice.busy && !voice.listening);
+    await tester.pump();
+    expect(input.text, '早上读书晚上');
+    expect(input.selection.baseOffset, 4);
+    expect(assistant.transcript, isEmpty);
+    expect(find.byTooltip('发送'), findsOneWidget);
+    speech.emit!('迟到结果');
+    await tester.pump();
+    expect(input.text, '早上读书晚上');
+    await capture(tester, 'voice-review');
+  });
+
+  assistantTest('取消聊天录音恢复原稿与光标，并隔离迟到识别', (tester) async {
+    await mount(tester, ScriptedModel([]), chatPage: true);
+    final input = tester
+        .widget<TextField>(find.byKey(const Key('assistant-input')))
+        .controller!;
+    const before = TextEditingValue(
+      text: '保留这段文字',
+      selection: TextSelection.collapsed(offset: 2),
+    );
+    input.value = before;
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await pumpUntil(tester, () => voice.listening);
+    await tester.pump();
+    speech.emit!('临时识别');
+    await tester.pump();
+    await capture(tester, 'voice-recording');
+    expect(input.text, '保留临时识别这段文字');
+    await tester.tap(find.byTooltip('取消本次语音').first);
+    await pumpUntil(tester, () => !voice.busy);
+    await tester.pump();
+    expect(input.value, before);
+    expect(assistant.draft, before.text);
+    speech.emit!('取消后返回');
+    await tester.pump();
+    expect(input.value, before);
+    expect(speech.cancels, 1);
+  });
+
+  assistantTest('语音准备期间可取消，迟到授权不重开录音，随后可重试', (tester) async {
+    await mount(tester, ScriptedModel([]), chatPage: true);
+    speech.startGate = Completer<bool>();
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await tester.pump();
+    expect(voice.starting, isTrue);
+    await tester.tap(find.byTooltip('取消本次语音').first);
+    await pumpUntil(tester, () => !voice.busy);
+    await tester.pump();
+    speech.startGate!.complete(true);
+    await tester.pump();
+    expect(voice.listening, isFalse);
+    speech.startGate = null;
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await pumpUntil(tester, () => voice.listening);
+    await tester.pump();
+    expect(speech.starts, 2);
+    await tester.tap(find.byTooltip('取消本次语音').first);
+    await pumpUntil(tester, () => !voice.busy);
+    await tester.pump();
+  });
+
+  assistantTest('语音权限拒绝可见且能重试，转写中取消仍保留原稿', (tester) async {
+    await mount(tester, ScriptedModel([]), chatPage: true);
+    await tester.enterText(find.byKey(const Key('assistant-input')), '原稿');
+    speech.available = false;
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await pumpUntil(tester, () => !voice.starting);
+    await tester.pump();
+    expect(find.textContaining('麦克风未获授权'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('assistant-input')))
+          .controller!
+          .text,
+      '原稿',
+    );
+    speech.available = true;
+    speech.stopGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await pumpUntil(tester, () => voice.listening);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await tester.pump();
+    expect(voice.stopping, isTrue);
+    await tester.tap(find.byTooltip('取消本次语音').first);
+    await pumpUntil(tester, () => !voice.busy);
+    await tester.pump();
+    speech.emit!('取消后的识别');
+    speech.stopGate!.complete();
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('assistant-input')))
+          .controller!
+          .text,
+      '原稿',
+    );
+    expect(assistant.transcript, isEmpty);
+  });
+
+  for (final (width, height, scale) in [
+    (320.0, 568.0, 2.0),
+    (1024.0, 768.0, 1.0),
+  ]) {
+    assistantTest('录音与转写操作在 $width 宽 $scale 字号可取消和完成', (tester) async {
+      await mount(
+        tester,
+        ScriptedModel([]),
+        chatPage: true,
+        width: width,
+        height: height,
+        textScale: scale,
+      );
+      await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+      await pumpUntil(tester, () => voice.listening);
+      await tester.pump();
+      expect(find.text('完成'), findsOneWidget);
+      expect(find.text('取消'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('assistant-send')));
+      await pumpUntil(tester, () => !voice.busy && !voice.listening);
+      await tester.pump();
+      expect(find.byTooltip('语音输入'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('后台取消共享语音时恢复聊天原稿并保存，旧结果不再回填', (tester) async {
+    await mount(tester, ScriptedModel([]), chatPage: true);
+    await tester.enterText(find.byKey(const Key('assistant-input')), '原稿');
+    await tester.tap(find.byKey(const Key('assistant-composer-voice')));
+    await pumpUntil(tester, () => voice.listening);
+    speech.emit!('暂存');
+    await tester.pump();
+    await voice.cancel();
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('assistant-input')))
+          .controller!
+          .text,
+      '原稿',
+    );
+    expect(assistant.draft, '原稿');
+    speech.emit!('迟到');
+    await tester.pump();
+    expect(assistant.draft, '原稿');
+  });
+
+  assistantTest('语音单独校验保存，试用识别不改聊天草稿也不创建会话', (tester) async {
+    final store = MemoryAssistantSettingsStore()
+      ..persona = const AssistantPersona(name: '保留角色');
+    await mount(tester, ScriptedModel([]), settingsStore: store);
+    voice.editText('聊天已有语音草稿');
+    final trial = TestSpeech();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AssistantSpeechSettingsPage(
+          controller: assistant,
+          createVoiceTest: () => AssistantVoiceController(trial),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-speech-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('录音转写服务').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const Key('assistant-save-settings')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-speech-endpoint')),
+      'https://example.invalid/v1/audio/transcriptions',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-speech-model')),
+      'transcribe-test',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-speech-credential')),
+      'fake-speech-test-key',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await tester.pumpAndSettle();
+    expect(store.speech.model, 'transcribe-test');
+    expect(store.transcriptionCredential, 'fake-speech-test-key');
+    expect(store.credential, 'test-credential');
+    expect(store.persona.name, '保留角色');
+    expect(store.profileId, 'deepseek-chat');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('assistant-speech-test')),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('assistant-speech-test')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('speech-test-record')));
+    await tester.pump();
+    trial.emit!('独立识别结果');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speech-test-record')));
+    await tester.pumpAndSettle();
+    expect(find.text('独立识别结果'), findsOneWidget);
+    expect(voice.text, '聊天已有语音草稿');
+    expect(assistant.currentSessionId, isNull);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(trial.cancels, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final width in [320.0, 768.0]) {
+    assistantTest('独立 AI 与语音页在 $width 宽双倍字号可滚动操作', (tester) async {
+      await mount(
+        tester,
+        ScriptedModel([]),
+        width: width,
+        height: 844,
+        textScale: 2,
+      );
+      Widget wrap(Widget home) => MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: home,
+      );
+      await tester.pumpWidget(
+        wrap(AssistantModelSettingsPage(controller: assistant)),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('assistant-add-provider')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('assistant-add-provider')),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        wrap(AssistantSpeechSettingsPage(controller: assistant)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('assistant-speech-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('录音转写服务').last);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('assistant-speech-credential')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('assistant-speech-credential')),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (width, textScale) in [(320.0, 2.0), (1106.0, 1.0)]) {
+    assistantTest('角色置顶且操作权限默认折叠并可保存 $width', (tester) async {
+      await mount(
+        tester,
+        ScriptedModel([]),
+        width: width,
+        height: 956,
+        textScale: textScale,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: AssistantSettingsPage(controller: assistant),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('角色与风格')).dy,
+        lessThan(tester.getTopLeft(find.text('AI 模型')).dy),
+      );
+      final mode = find.byKey(const Key('assistant-permission-full'));
+      expect(mode, findsNothing);
+      await tester.ensureVisible(find.text('操作权限'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('操作权限'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(mode);
+      await tester.pumpAndSettle();
+      await tester.tap(mode);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('操作权限'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('操作权限'));
+      await tester.pumpAndSettle();
+      expect(mode, findsNothing);
+      expect(find.text('完全'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('assistant-save-settings')));
+      await pumpUntil(
+        tester,
+        () => assistant.permissionMode == AssistantPermissionMode.full,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('定位与风格参考可复制，窄屏自定义内容保存后回显', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 320,
+      height: 956,
+      textScale: 2,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: RepaintBoundary(key: _screen, child: child!),
+        ),
+        home: AssistantSettingsPage(controller: assistant),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-persona-section')));
+    await tester.pumpAndSettle();
+    for (final (key, text) in [
+      ('assistant-persona-role', '协助我修改小说，保留我的原意。'),
+      ('assistant-reply-style', '每次先给结论，然后列两条要点。'),
+    ]) {
+      final entry = find.byKey(Key(key));
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ChoiceChip), findsNWidgets(6));
+      await tester.tap(find.byKey(const Key('persona-text-help')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('复制示例'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('复制示例'));
+      await tester.pump();
+      expect(copied, isNotEmpty);
+      await tester.ensureVisible(find.text('复制提示词'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('复制提示词'));
+      await tester.pump();
+      expect(copied, contains('MissionBook'));
+      expect(copied, contains('【填写'));
+      await tester.ensureVisible(find.text('知道了'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('知道了'));
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('persona-text-input'));
+      await tester.enterText(input, '');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('persona-text-done')))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(input, text);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('persona-text-done')));
+      await tester.pumpAndSettle();
+    }
+    await capture(tester, 'persona-before-save');
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(tester, () => assistant.persona.customRole != null);
+    expect(assistant.persona.customRole, '协助我修改小说，保留我的原意。');
+    expect(assistant.persona.customReplyStyle, '每次先给结论，然后列两条要点。');
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('角色名称、回答风格和图标可以在设置里修改并保存', (tester) async {
+    await mount(tester, ScriptedModel([]), width: 1106);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AssistantSettingsPage(controller: assistant),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-persona-section')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('assistant-persona-name')))
+          .controller!
+          .text,
+      '书祺',
+    );
+    expect(find.byKey(const Key('assistant-avatar-spark')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('assistant-avatar-spark')),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-persona-name')),
+      '小书',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-user-address')),
+      '小刘',
+    );
+    await tester.tap(find.byKey(const Key('assistant-reply-style')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('耐心讲解').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('persona-text-done')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-persona-role')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('persona-text-input')),
+      '围绕我的写作目标，帮助我梳理提纲与修改文字。',
+    );
+    await tester.tap(find.byKey(const Key('persona-text-done')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-avatar-book')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(tester, () => assistant.persona.name == '小书');
+    expect(assistant.persona.replyStyle, AssistantReplyStyle.explanatory);
+    expect(assistant.persona.customRole, '围绕我的写作目标，帮助我梳理提纲与修改文字。');
+    expect(assistant.persona.avatar, AssistantAvatar.book);
+    expect(assistant.persona.userAddress, '小刘');
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (width, textScale) in [(390.0, 1.0), (320.0, 2.0)]) {
+    assistantTest('角色设置头像预览与窄屏布局 $width $textScale', (tester) async {
+      const deviceChannel = MethodChannel('mission_book/device');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(deviceChannel, (_) async => false);
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(deviceChannel, null);
+      });
+      await mount(
+        tester,
+        ScriptedModel([]),
+        width: width,
+        textScale: textScale,
+        settingsPage: true,
+      );
+      final section = find.byKey(const Key('assistant-persona-section'));
+      await tester.ensureVisible(section);
+      await tester.tap(section);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('assistant-persona-name')))
+            .style
+            ?.fontSize,
+        14,
+      );
+      expect(
+        Theme.of(
+          tester.element(section),
+        ).inputDecorationTheme.labelStyle?.fontSize,
+        12,
+      );
+      await tester.enterText(
+        find.byKey(const Key('assistant-persona-name')),
+        '小书',
+      );
+      await tester.pump();
+      expect(find.text('小书 · 效率助理 · 简洁直接'), findsOneWidget);
+      FocusManager.instance.primaryFocus?.unfocus();
+      final choice = find.byKey(const Key('assistant-avatar-book'));
+      await Scrollable.ensureVisible(tester.element(choice), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(choice.hitTestable(), findsOneWidget);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: choice, matching: find.byIcon(Icons.check_rounded)),
+        findsOneWidget,
+      );
+      for (final name in ['spark', 'book', 'compass', 'custom']) {
+        final size = tester.getSize(find.byKey(Key('assistant-avatar-$name')));
+        expect(size.width, greaterThanOrEqualTo(AppMetrics.touchTargetMin));
+        expect(size.height, greaterThanOrEqualTo(AppMetrics.touchTargetMin));
+      }
+      expect(assistant.persona.avatar, AssistantAvatar.spark);
+      final defaultChoice = find.byKey(const Key('assistant-avatar-spark'));
+      await Scrollable.ensureVisible(
+        tester.element(defaultChoice),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(defaultChoice);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('assistant-persona-name')),
+        '书祺',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await Scrollable.ensureVisible(tester.element(section), alignment: 0);
+      await tester.pumpAndSettle();
+      await capture(tester, 'persona-settings-${width.toInt()}');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('自定义头像预览保存、取消选择和恢复默认均走角色设置', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    AssistantAttachment? selected = AssistantAttachment.fromBytes(
+      'avatar.png',
+      img.encodePng(img.Image(width: 24, height: 48, numChannels: 4)),
+    );
+    var failSelection = false;
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1106,
+      settingsPage: true,
+      settingsStore: store,
+      pickAvatar: () async {
+        if (failSelection) throw const FormatException('图片无法解码，请重新选择');
+        return selected;
+      },
+    );
+    await tester.tap(find.byKey(const Key('assistant-persona-section')));
+    await tester.pumpAndSettle();
+    final custom = find.byKey(const Key('assistant-avatar-custom'));
+    await tester.ensureVisible(custom);
+    await tester.tap(custom);
+    await pumpUntil(
+      tester,
+      () =>
+          find.byKey(const Key('assistant-avatar-reset')).evaluate().isNotEmpty,
+    );
+    expect(assistant.persona.customAvatarBase64, isNull);
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(tester, () => assistant.persona.customAvatarBase64 != null);
+    final saved = (await store.load()).persona.customAvatarBase64;
+    expect(saved, isNotNull);
+    selected = null;
+    await tester.ensureVisible(custom);
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    expect((await store.load()).persona.customAvatarBase64, saved);
+    failSelection = true;
+    await tester.tap(custom);
+    await pumpUntil(
+      tester,
+      () => find.textContaining('图片无法解码').evaluate().isNotEmpty,
+    );
+    expect((await store.load()).persona.customAvatarBase64, saved);
+    final reset = find.byKey(const Key('assistant-avatar-reset'));
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-avatar-reset')), findsNothing);
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(tester, () => assistant.persona.customAvatarBase64 == null);
+    expect((await store.load()).persona.customAvatarBase64, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('悬浮入口与快捷模式的读屏标签和实际操作一致', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    final handle = tester.ensureSemantics();
+    try {
+      expect(
+        tester.getSemantics(find.byKey(const Key('assistant-launcher'))),
+        isSemantics(
+          label: 'AI 助手，打开快捷菜单',
+          hint: '长按后滑动可选择文字对话或语音输入',
+          isButton: true,
+          hasExpandedState: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+      await tester.longPress(find.byKey(const Key('assistant-launcher')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(find.byKey(const Key('assistant-launcher'))).label,
+        'AI 助手，打开快捷菜单',
+      );
+      expect(find.text('浮窗'), findsNothing);
+      final launcher = tester.getRect(
+        find.byKey(const Key('assistant-launcher')),
+      );
+      final textBubble = tester.getRect(
+        find.byKey(const Key('assistant-mode-bubble-0')),
+      );
+      final voiceBubble = tester.getRect(
+        find.byKey(const Key('assistant-mode-bubble-1')),
+      );
+      expect(textBubble.size, const Size(56, 56));
+      expect(voiceBubble.size, const Size(56, 56));
+      expect(textBubble.bottom, lessThan(launcher.top));
+      expect(
+        launcher.top - textBubble.bottom,
+        closeTo(AppMetrics.spaceXxl, 0.1),
+      );
+      expect(
+        tester.getSemantics(find.text('文字')),
+        isSemantics(label: '文字对话', isButton: true, hasTapAction: true),
+      );
+      expect(
+        tester.getSemantics(find.text('语音')),
+        isSemantics(label: '语音输入', isButton: true, hasTapAction: true),
+      );
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  assistantTest('快捷按钮展开收起有中间帧，连续操作与减少动效可立即收敛', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    final launcher = find.byKey(const Key('assistant-launcher'));
+    double opacity() => tester
+        .widget<Opacity>(find.byKey(const ValueKey('assistant-mode-opacity-0')))
+        .opacity;
+    await tester.tap(launcher);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(opacity(), inExclusiveRange(0, 1));
+    final beforeReverse = opacity();
+    final state = tester.state<AssistantLauncherState>(
+      find.byType(AssistantLauncher),
+    );
+    state.resetContext();
+    await tester.pump();
+    expect(opacity(), closeTo(beforeReverse, .001));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(opacity(), lessThan(beforeReverse));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-mode-bubble-0')), findsNothing);
+    await tester.tap(launcher);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    await motion.select(MotionPreference.reduced);
+    await tester.pump();
+    expect(opacity(), 1);
+    state.resetContext();
+    await tester.pump();
+    expect(find.byKey(const Key('assistant-mode-bubble-0')), findsNothing);
+    await tester.tap(launcher);
+    await tester.pump();
+    expect(opacity(), 1);
+    await tester.tap(find.text('文字'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('快捷菜单退出期间连续关闭与跨导航形态缩放可完成', (tester) async {
+    await mount(tester, ScriptedModel([]), shell: true);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final launcher = tester.state<AssistantLauncherState>(
+      find.byType(AssistantLauncher),
+    );
+    launcher.resetContext();
+    launcher.resetContext();
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pump();
+    await motion.select(MotionPreference.reduced);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-mode-bubble-0')), findsNothing);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-mode-bubble-0')), findsOneWidget);
+    for (final size in [const Size(768, 1024), const Size(320, 640)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final bubble = tester.getRect(
+        find.byKey(const Key('assistant-mode-bubble-0')),
+      );
+      expect(bubble.left, greaterThanOrEqualTo(12));
+      expect(bubble.top, greaterThanOrEqualTo(12));
+      expect(bubble.right, lessThanOrEqualTo(size.width - 12));
+      expect(bubble.bottom, lessThanOrEqualTo(size.height - 12));
+    }
+    launcher.resetContext();
+    launcher.resetContext();
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assistant-mode-bubble-0')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (size, scale) in [
+    (const Size(320, 640), 2.0),
+    (const Size(844, 390), 1.3),
+    (const Size(1440, 900), 1.0),
+  ]) {
+    assistantTest('快捷按钮适配字号并支持滑动激活 $size $scale', (tester) async {
+      await mount(
+        tester,
+        ScriptedModel([]),
+        width: size.width,
+        height: size.height,
+        textScale: scale,
+        shell: true,
+      );
+      await tester.ensureVisible(find.byKey(const Key('assistant-launcher')));
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('assistant-launcher'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      for (var index = 0; index < 2; index++) {
+        final rect = tester.getRect(
+          find.byKey(Key('assistant-mode-bubble-$index')),
+        );
+        expect(rect.left, greaterThanOrEqualTo(12));
+        expect(rect.top, greaterThanOrEqualTo(12));
+        expect(rect.right, lessThanOrEqualTo(size.width - 12));
+        expect(rect.bottom, lessThanOrEqualTo(size.height - 12));
+        expect(rect.height, greaterThanOrEqualTo(56));
+      }
+      final target = find.byKey(const Key('assistant-mode-bubble-0'));
+      await gesture.moveTo(tester.getCenter(target));
+      await tester.pumpAndSettle();
+      final surface = tester.widget<Material>(target);
+      // 悬停高亮沿用全局交互面约定：surfaceMuted；primarySoft 只表示选中。
+      expect(surface.color, AppColors.light.surfaceMuted);
+      await capture(tester, 'launcher-motion-${size.width.toInt()}-$scale');
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('已打开聊天接收截图立即显示并复用当前路由和文字草稿', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    final launcher = tester.state<AssistantLauncherState>(
+      find.byType(AssistantLauncher).first,
+    );
+    final bytes = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 8, height: 8)),
+    );
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantPage), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('assistant-input')), '保留这段输入');
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(assistant.attachmentsFor(assistant.draftKey).length, 2);
+    // 附件数量由输入区上方的附件行表达，工具行不再重复计数。
+    expect(find.text('保留这段输入'), findsOneWidget);
+    final preview = find.byTooltip(RegExp(r'^预览图片 '));
+    expect(preview, findsNWidgets(2));
+    expect(tester.getSize(preview.first).width, lessThanOrEqualTo(48));
+    await tester.tap(preview.first);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭预览'));
+    await tester.pumpAndSettle();
+    await tester.tap(preview.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('移除图片'));
+    await tester.pumpAndSettle();
+    expect(assistant.attachmentsFor(assistant.draftKey).length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('对象会话运行时从系统截图进入，接续原会话并显示附件', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) => toolResponse('capture-running', 'getSchedule', {}),
+        (_) => textResponse('完成'),
+      ]),
+    );
+    await tester.runAsync(() => assistant.openMissionReference(missionId));
+    final launcher = tester.state<AssistantLauncherState>(
+      find.byType(AssistantLauncher).first,
+    );
+    // 默认权限让工具暂停在确认阶段，确保截图发生在本轮运行期间。
+    await tester.runAsync(
+      () => assistant.setPermissionMode(AssistantPermissionMode.standard),
+    );
+    final run = assistant.send('查询当前任务');
+    await pumpUntil(
+      tester,
+      () => assistant.operations.any(
+        (item) => item.status == AssistantOperationStatus.waitingConfirmation,
+      ),
+    );
+    final original = assistant.currentSessionId;
+    final bytes = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 8, height: 8)),
+    );
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    expect(assistant.currentSessionId, original);
+    expect(assistant.reference?.id, missionId);
+    expect(assistant.attachmentsFor(assistant.draftKey), hasLength(1));
+    expect(find.byType(AssistantPage), findsOneWidget);
+    assistant.stop();
+    await tester.runAsync(() => run);
+    await tester.pumpAndSettle();
+  });
+
+  assistantTest('截图返回恢复被详情路由遮挡的原聊天且保留输入', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    final launcher = tester.state<AssistantLauncherState>(
+      find.byType(AssistantLauncher).first,
+    );
+    final bytes = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 8, height: 8)),
+    );
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('assistant-input')), '保留草稿');
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('遮挡页面')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('遮挡页面'), findsOneWidget);
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('遮挡页面'), findsNothing);
+    expect(find.text('保留草稿'), findsOneWidget);
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(assistant.attachmentsFor(assistant.draftKey), hasLength(2));
+  });
+
+  assistantTest('截图返回不绕过未保存编辑的返回保护', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    final launcher = tester.state<AssistantLauncherState>(
+      find.byType(AssistantLauncher).first,
+    );
+    final bytes = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 8, height: 8)),
+    );
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Scaffold(body: Text('尚未保存的编辑')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      await tester.runAsync(() => launcher.openCapturedScreen(bytes)),
+      true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('尚未保存的编辑'), findsOneWidget);
+    expect(assistant.attachmentsFor(assistant.draftKey), hasLength(2));
+    expect(find.byType(AssistantPage, skipOffstage: false), findsOneWidget);
+  });
+
+  assistantTest('附件菜单只保留附件入口', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-add-attachment')));
+    await tester.pumpAndSettle();
+    expect(find.text('添加图片'), findsOneWidget);
+    expect(find.text('添加文件'), findsOneWidget);
+    expect(find.widgetWithText(PopupMenuItem<String>, '查看今天安排'), findsNothing);
+    expect(find.widgetWithText(PopupMenuItem<String>, '帮我规划今天'), findsNothing);
+    expect(find.widgetWithText(PopupMenuItem<String>, '压缩会话'), findsNothing);
+  });
+
+  assistantTest('长按助手回答选区提供复制操作', (tester) async {
+    await mount(tester, ScriptedModel([(_) => textResponse('可长按复制的回答内容')]));
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('assistant-input')), '你好');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(tester, () => !assistant.isRunning);
+    await tester.pumpAndSettle();
+
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    await tester.longPress(find.text('可长按复制的回答内容'));
+    await tester.pumpAndSettle();
+    expect(find.text('复制'), findsOneWidget);
+    await tester.tap(find.text('复制'));
+    await tester.pumpAndSettle();
+    expect(copied, isNotEmpty);
+  });
+
+  testWidgets('跨应用悬浮窗开关提供名称、状态和可操作语义', (tester) async {
+    try {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('mission_book/device'),
+            (call) async => switch (call.method) {
+              'assistantOverlayEnabled' => true,
+              'toggleAssistantOverlay' => false,
+              _ => null,
+            },
+          );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('mission_book/device'),
+              null,
+            ),
+      );
+      await mount(tester, ScriptedModel([]), width: 1106);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AssistantSettingsPage(controller: assistant),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final overlaySwitch = find.byType(Switch).last;
+      await tester.ensureVisible(overlaySwitch);
+      await tester.pumpAndSettle();
+      final handle = tester.ensureSemantics();
+      try {
+        expect(
+          tester.getSemantics(overlaySwitch),
+          isSemantics(
+            label: '跨应用悬浮窗',
+            hasEnabledState: true,
+            isEnabled: true,
+            hasToggledState: true,
+            isToggled: true,
+            hasTapAction: true,
+          ),
+        );
+        await tester.tap(overlaySwitch);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(find.byType(Switch).last),
+          isSemantics(
+            label: '跨应用悬浮窗',
+            hasEnabledState: true,
+            isEnabled: true,
+            hasToggledState: true,
+            isToggled: false,
+            hasTapAction: true,
+          ),
+        );
+      } finally {
+        handle.dispose();
+      }
+    } finally {
+      assistant.stop();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() => assistant.close());
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  assistantTest('思考程度通过模型弹层展示，拖动滑杆松手后回显当前档位', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+
+    final control = find.byTooltip('模型与思考程度');
+    expect(control, findsOneWidget);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider);
+    expect(slider, findsOneWidget);
+
+    final efforts = assistant.reasoningEfforts;
+    expect(efforts.length, greaterThan(1));
+    final before = assistant.reasoningEffort;
+    final target = before == efforts.last ? efforts.first : efforts.last;
+    await tester.drag(
+      slider,
+      Offset(before == efforts.last ? -300 : 300, 0),
+    );
+    await tester.pumpAndSettle();
+
+    // 松手只提交一次，弹层关闭，模型入口回显新档位。
+    expect(assistant.reasoningEffort, target);
+    expect(find.byType(Slider), findsNothing);
+    expect(
+      find.descendant(
+        of: control,
+        matching: find.textContaining(assistantReasoningLabel(target)),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  assistantTest('上下文提示分别显示输入预算、输出预留和总窗口', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    final indicator = find.byKey(const Key('assistant-context-usage'));
+    expect(
+      find.ancestor(of: indicator, matching: find.byType(Tooltip)),
+      findsNothing,
+    );
+    final semantics = tester.ensureSemantics();
+    final semanticLabel = tester.getSemantics(indicator).label;
+    semantics.dispose();
+    expect(
+      assistant.contextInputLimit,
+      assistant.contextWindowTokens - assistant.reservedOutputTokens - 512,
+    );
+    expect(
+      semanticLabel,
+      contains(
+        '输入估算 ${assistant.estimatedContextTokens} / 可用输入 ${assistant.contextInputLimit} tokens',
+      ),
+    );
+    expect(
+      semanticLabel,
+      contains('输出预留 ${assistant.reservedOutputTokens} tokens'),
+    );
+    expect(
+      semanticLabel,
+      contains('上下文总窗口 ${assistant.contextWindowTokens} tokens'),
+    );
+    final progress = tester.widget<CircularProgressIndicator>(
+      find.descendant(
+        of: indicator,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+    );
+    expect(
+      progress.value,
+      (assistant.estimatedContextTokens / assistant.contextInputLimit).clamp(
+        0.0,
+        1.0,
+      ),
+    );
+    await tester.longPress(indicator);
+    await tester.pumpAndSettle();
+    expect(find.text('上下文与用量'), findsOneWidget);
+    expect(find.text('输入占用约'), findsNothing);
+    await tester.tap(find.byTooltip('关闭用量面板'));
+    await tester.pumpAndSettle();
+    await tester.tap(indicator);
+    await tester.pumpAndSettle();
+    expect(find.text('上下文与用量'), findsOneWidget);
+    expect(find.text('当前输入估算'), findsOneWidget);
+    expect(find.text('本会话实际用量'), findsNothing);
+    expect(find.text('尚无供应商报告的用量。'), findsNothing);
+    expect(find.text('达到可用输入预算的 80% 时自动压缩早期对话。'), findsNothing);
+    currentTextScale = 2;
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('关闭用量面板'));
+    await tester.pumpAndSettle();
+    expect(find.text('上下文与用量'), findsNothing);
+  });
+
+  assistantTest('上下文提示显示会话实际用量与正文缓存命中率', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) => textResponse(
+          '带用量的回复',
+          usage: const TokenUsage(
+            inputTokens: 100,
+            outputTokens: 20,
+            cachedInputTokens: 60,
+            cacheReported: true,
+          ),
+        ),
+      ]),
+    );
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('assistant-input')), '记录实际用量');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(
+      tester,
+      () => !assistant.isRunning && assistant.transcript.isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    final indicator = find.byKey(const Key('assistant-context-usage'));
+    final semantics = tester.ensureSemantics();
+    final semanticLabel = tester.getSemantics(indicator).label;
+    semantics.dispose();
+    expect(semanticLabel, contains('会话累计输入 100 / 输出 20 tokens'));
+    expect(semanticLabel, contains('正文缓存命中率 60.0%'));
+    expect(semanticLabel, contains('最近一次正文输入 100 tokens'));
+    expect(
+      find.ancestor(of: indicator, matching: find.byType(Tooltip)),
+      findsNothing,
+    );
+    expect(assistant.sessionUsage.cacheHitRate, .6);
+    await tester.longPress(indicator);
+    await tester.pumpAndSettle();
+    expect(find.text('本会话实际用量'), findsOneWidget);
+    expect(find.text('尚无供应商报告的用量。'), findsNothing);
+    await tester.tap(find.byTooltip('关闭用量面板'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('文字在独立二级路由引用当前任务，返回保留原页面草稿和展开', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    await tester.enterText(
+      find.byKey(const Key('original-draft')),
+      '尚未保存的原页面草稿',
+    );
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    expect(find.text('文字'), findsOneWidget);
+    expect(find.text('语音'), findsOneWidget);
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('当前任务 · 复习布局'), findsOneWidget);
+    expect(
+      find.byKey(const Key('assistant-launcher')).hitTestable(),
+      findsNothing,
+    );
+    expect(assistant.transcript, isEmpty);
+    await tester.enterText(
+      find.byKey(const Key('assistant-input')),
+      '还没发送的对话草稿',
+    );
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('尚未保存的原页面草稿'), findsOneWidget);
+    expect(find.text('保留展开内容'), findsOneWidget);
+    expect(assistant.draft, '还没发送的对话草稿');
+    expect(speech.starts, 0);
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => assistant.close());
+  });
+
+  assistantTest('任务记录列表可直接打开带任务上下文的助手', (tester) async {
+    await mount(tester, ScriptedModel([]), recordsPage: true);
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('当前任务 · 复习布局'), findsOneWidget);
+  });
+
+  assistantTest('长按滑到语音，原页提案展开同一会话，确认后只改一次', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) => toolResponse('voice-move', 'rescheduleMission', {
+          'missionId': missionId,
+          'scheduledDate': '2026-10-31',
+          'plannedMinutes': 45,
+        }),
+        (_) => textResponse('已调整到后天，计划45分钟。'),
+      ]),
+    );
+    final center = tester.getCenter(
+      find.byKey(const Key('assistant-launcher')),
+    );
+    final gesture = await tester.startGesture(center);
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveTo(center + const Offset(48, -88));
+    await tester.pump();
+    await gesture.up();
+    await pumpUntil(tester, () => speech.starts == 1);
+    speech.emit!('把这个任务挪到后天，改成45分钟');
+    speech.finish!();
+    await tester.pump();
+    await tester.tap(find.text('发送'));
+    await pumpUntil(
+      tester,
+      () => assistant.operations.any(
+        (item) => item.status == AssistantOperationStatus.waitingConfirmation,
+      ),
+    );
+    expect(
+      (await missions.findDetail(missionId: missionId))!.schedule.scheduledDate,
+      '2026-10-30',
+    );
+    final session = assistant.currentSessionId;
+    await tester.tap(find.byTooltip('展开同一对话'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(assistant.currentSessionId, session);
+    expect(find.text('把这个任务挪到后天，改成45分钟'), findsOneWidget);
+    await tester.ensureVisible(find.text('确认执行'));
+    await tester.tap(find.text('确认执行'));
+    await pumpUntil(tester, () => !assistant.isRunning);
+    final detail = (await missions.findDetail(missionId: missionId))!;
+    expect(detail.schedule.scheduledDate, '2026-10-31');
+    expect(detail.schedule.plannedDurationMinutes, 45);
+    expect(detail.schedule.revisionNumber, 2);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('原任务页面'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => assistant.close());
+  });
+
+  assistantTest('320宽与两倍字号可选择文字，不发生布局溢出', (tester) async {
+    await mount(tester, ScriptedModel([]), width: 320, textScale: 2);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => assistant.close());
+  });
+  assistantTest('取消节点助手菜单后，普通入口使用当前任务上下文', (tester) async {
+    final goal = goals.prepareCreation(title: '目标');
+    await goals.create(goal);
+    final node = goals.prepareNodeCreation(goalId: goal.id, title: '节点');
+    await goals.createNode(node);
+    await mount(tester, ScriptedModel([]));
+    final pageContext = tester.element(find.byKey(const Key('original-draft')));
+    AssistantEntryScope.maybeOf(pageContext)!.openNode(node.id);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(20, 100));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    expect(assistant.reference?.type, AssistantReferenceType.mission);
+    expect(assistant.reference?.id, missionId);
+  });
+
+  for (final width in [320.0, 390.0, 768.0, 1200.0]) {
+    assistantTest('真实AppShell $width 宽中央入口可用且不会切换主导航', (tester) async {
+      await mount(tester, ScriptedModel([]), width: width, shell: true);
+      expect(
+        find.byKey(const Key('assistant-launcher')).hitTestable(),
+        findsOneWidget,
+      );
+      final avatar = find.descendant(
+        of: find.byKey(const Key('assistant-launcher')),
+        matching: find.byType(Image),
+      );
+      expect(avatar, findsOneWidget);
+      final launcherSize = tester.getSize(
+        find.byKey(const Key('assistant-launcher')),
+      );
+      expect(tester.getSize(avatar), Size.square(launcherSize.shortestSide));
+      await capture(tester, 'shuqi-launcher-${width.toInt()}');
+      await tester.tap(
+        find.byKey(const Key('assistant-launcher')).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('文字').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('文字'));
+      await pumpUntil(
+        tester,
+        () => find.byType(AssistantPage).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      expect(assistant.reference, isNull);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('assistant-launcher')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.runAsync(() => assistant.close());
+    });
+  }
+
+  assistantTest('真实任务页的圆泡、原位提案、聊天键盘与返回截图', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) => toolResponse('visual-move', 'rescheduleMission', {
+          'missionId': missionId,
+          'scheduledDate': '2026-10-31',
+          'plannedMinutes': 45,
+        }),
+        (_) => textResponse('已调整到10月31日，计划45分钟。'),
+      ]),
+      realDetail: true,
+    );
+    await tester.longPress(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await capture(tester, '01-task-round-menu');
+    await tester.tap(find.text('语音'));
+    await pumpUntil(tester, () => speech.starts == 1);
+    speech.emit!('把这个任务挪到后天，改成45分钟');
+    speech.finish!();
+    await tester.pump();
+    await capture(tester, '02-voice-transcription');
+    await tester.tap(find.text('发送'));
+    await pumpUntil(
+      tester,
+      () => assistant.operations.any(
+        (item) => item.status == AssistantOperationStatus.waitingConfirmation,
+      ),
+    );
+    await tester.pump();
+    await capture(tester, '03-inline-proposal');
+    await tester.tap(find.byTooltip('展开同一对话'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await capture(tester, '04-secondary-conversation');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump(const Duration(milliseconds: 350));
+    await capture(tester, '05-conversation-keyboard-space');
+    expect(
+      tester.getBottomRight(find.byKey(const Key('assistant-input'))).dy,
+      lessThanOrEqualTo(544),
+    );
+    tester.view.resetViewInsets();
+    assistant.cancelProposal('visual-move');
+    await pumpUntil(tester, () => !assistant.isRunning);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(
+      (await missions.findDetail(missionId: missionId))!.schedule.scheduledDate,
+      '2026-10-30',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => assistant.close());
+  });
+  assistantTest('从实际提案编辑表单保存再确认，不注入其他工具的字段', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) => toolResponse('edited-create', 'createMission', {
+          'title': '待编辑标题',
+          'scheduledDate': '2026-10-31',
+          'plannedMinutes': 25,
+        }),
+        (_) => textResponse('已按修改后的提案创建。'),
+      ]),
+    );
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.enterText(
+      find.byKey(const Key('assistant-input')),
+      '创建一个复习任务',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(
+      tester,
+      () => assistant.operations.any(
+        (item) => item.status == AssistantOperationStatus.waitingConfirmation,
+      ),
+    );
+    await tester.ensureVisible(find.text('修改'));
+    await tester.tap(find.text('修改'));
+    await tester.pump();
+    final title = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == '名称',
+    );
+    await tester.ensureVisible(title);
+    await tester.enterText(title, '通过表单修改的新标题');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.ensureVisible(find.text('保存提案'));
+    await tester.pump();
+    await tester.tap(find.text('保存提案'));
+    await tester.pump();
+    expect(assistant.operations.single.input.keys.toSet(), {
+      'title',
+      'scheduledDate',
+      'plannedMinutes',
+    });
+    expect(assistant.operations.single.input['title'], '通过表单修改的新标题');
+    await tester.ensureVisible(find.text('确认执行'));
+    await tester.tap(find.text('确认执行'));
+    await pumpUntil(tester, () => !assistant.isRunning);
+    expect(
+      (await missions.findAllDetails()).any(
+        (item) => item.mission.title == '通过表单修改的新标题',
+      ),
+      isTrue,
+    );
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => assistant.close());
+  });
+
+  assistantTest('用户消息可编辑后重发，原会话保留', (tester) async {
+    final model = ScriptedModel([
+      (_) => textResponse('第一答'),
+      (_) => textResponse('修改后答'),
+    ]);
+    await mount(tester, model);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    final attachment = AssistantAttachment.fromBytes(
+      'plan.md',
+      Uint8List.fromList(utf8.encode('需要保留的附件正文')),
+    );
+    await tester.runAsync(
+      () => assistant.sendMessage(
+        UserMessage.withContent(
+          content: [
+            const TextBlock(text: '第一句'),
+            attachment.block,
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final originalId = assistant.currentSessionId!;
+    await tester.tap(
+      find.byKey(const Key('assistant-user-message-actions')).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-edit-resend')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-edit-message-input')),
+      '修改后的一句',
+    );
+    await tester.tap(find.byKey(const Key('assistant-edit-message-send')));
+    await pumpUntil(tester, () => assistant.currentSessionId != originalId);
+    await tester.pumpAndSettle();
+    expect(
+      assistant.transcript
+          .whereType<UserMessage>()
+          .single
+          .content
+          .whereType<TextBlock>()
+          .where((block) => AssistantAttachment.textFile(block) == null)
+          .single
+          .text,
+      '修改后的一句',
+    );
+    expect(
+      assistant.transcript
+          .whereType<UserMessage>()
+          .single
+          .content
+          .map(AssistantAttachment.textFile)
+          .whereType<({String name, String text})>()
+          .single
+          .text,
+      '需要保留的附件正文',
+    );
+    expect(find.text('修改后的一句'), findsOneWidget);
+    await tester.runAsync(() => assistant.close());
+  });
+
+  for (final (size, scale) in [
+    (const Size(320, 640), 2.0),
+    (const Size(844, 390), 1.0),
+  ]) {
+    assistantTest('编辑重发在短屏与大字号下可操作 ${size.width}×${size.height}', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        ScriptedModel([
+          (_) => textResponse('第一答'),
+          (_) => textResponse('重发回答'),
+        ]),
+        width: size.width,
+        height: size.height,
+        textScale: scale,
+      );
+      await tester.tap(find.byKey(const Key('assistant-launcher')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('文字'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => assistant.send('原问题'));
+      await tester.pumpAndSettle();
+      final original = assistant.currentSessionId;
+      final actions = find.byKey(const Key('assistant-user-message-actions'));
+      await tester.ensureVisible(actions);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(actions).shortestSide,
+        greaterThanOrEqualTo(AppMetrics.touchTargetMin),
+      );
+      await tester.tap(actions);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('assistant-edit-resend')));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 160);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('assistant-edit-message-input'));
+      final send = find.byKey(const Key('assistant-edit-message-send'));
+      await tester.enterText(input, '');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(send).onPressed, isNull);
+      await tester.enterText(input, '修改后的问题');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomRight(send).dy,
+        lessThanOrEqualTo(size.height - 160),
+      );
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'edit-resend-${size.width.toInt()}');
+      await tester.tap(send);
+      await pumpUntil(
+        tester,
+        () => assistant.currentSessionId != original && !assistant.isRunning,
+      );
+      expect(
+        assistant.transcript.whereType<UserMessage>().single.text,
+        '修改后的问题',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('助手回答可通过更多按钮从这里分支', (tester) async {
+    final model = ScriptedModel([(_) => textResponse('第一次回答')]);
+    await mount(tester, model);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => assistant.send('同一个问题'));
+    await tester.pumpAndSettle();
+    final originalId = assistant.currentSessionId!;
+    await tester.tap(find.byKey(const Key('assistant-message-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-branch-message')));
+    await pumpUntil(tester, () => assistant.currentSessionId != originalId);
+    await tester.pumpAndSettle();
+    expect(
+      assistant.transcript.whereType<UserMessage>().map(
+        (message) => message.text,
+      ),
+      ['同一个问题'],
+    );
+    expect(assistant.transcript.whereType<AssistantMessage>(), hasLength(1));
+    await tester.runAsync(() => assistant.close());
+  });
+
+  assistantTest('助手回答可重新回答且不重复用户消息', (tester) async {
+    final model = ScriptedModel([
+      (_) => textResponse('第一次回答'),
+      (_) => textResponse('重新生成'),
+    ]);
+    await mount(tester, model);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => assistant.send('同一个问题'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-message-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-regenerate')));
+    await pumpUntil(
+      tester,
+      () =>
+          assistant.transcript.whereType<AssistantMessage>().last.text ==
+          '重新生成',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      assistant.transcript.whereType<UserMessage>().map(
+        (message) => message.text,
+      ),
+      ['同一个问题'],
+    );
+    await tester.runAsync(() => assistant.close());
+  });
+
+  assistantTest('服务页从未保存表单获取模型，搜索选择后保存并重开', (tester) async {
+    final longModelId = 'model-beta-${'x' * 100}';
+    final store = MemoryAssistantSettingsStore();
+    final catalog = AssistantModelCatalog(
+      clientFactory: () => MockClient((request) async {
+        expect(request.url.toString(), 'https://example.invalid/v1/models');
+        expect(request.headers['Authorization'], 'Bearer draft-key');
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {'id': 'model-alpha'},
+              {'id': longModelId},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    await mount(
+      tester,
+      ScriptedModel([]),
+      settingsStore: store,
+      modelCatalog: catalog,
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantModelSettingsPage(controller: assistant),
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-add-provider')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-name')),
+      '测试服务',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-address')),
+      'https://example.invalid',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-credential')),
+      'draft-key',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-provider-fetch-models')),
+    );
+    await tester.tap(find.byKey(const Key('assistant-provider-fetch-models')));
+    await tester.pumpAndSettle();
+    // 获取列表只使用草稿，不写目录和凭据。
+    expect(
+      store.catalog.providers.any((item) => item.displayName == '测试服务'),
+      isFalse,
+    );
+    expect(store.credentials.values.contains('draft-key'), isFalse);
+    await tester.enterText(find.widgetWithText(TextField, '搜索模型'), 'beta');
+    await tester.pumpAndSettle();
+    expect(find.text('model-alpha'), findsNothing);
+    await tester.tap(find.text(longModelId));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-model-save')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-save-settings')),
+    );
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(
+      tester,
+      () => store.catalog.providers.any((item) => item.displayName == '测试服务'),
+    );
+    await tester.pumpAndSettle();
+    final provider = store.catalog.providers.singleWhere(
+      (item) => item.displayName == '测试服务',
+    );
+    expect(provider.baseAddress, 'https://example.invalid');
+    expect(
+      store.catalog.modelsOfProvider(provider.providerId).single.modelId,
+      longModelId,
+    );
+    expect(
+      store.catalog
+          .modelsOfProvider(provider.providerId)
+          .single
+          .profileId
+          .length,
+      lessThanOrEqualTo(64),
+    );
+    expect(store.credentials[provider.credentialRef], 'draft-key');
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('放弃编辑服务修改'), findsNothing);
+    expect(find.byType(AssistantProviderEditPage), findsNothing);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantModelSettingsPage(controller: assistant),
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('测试服务'), findsOneWidget);
+    await tester.tap(find.text('测试服务'));
+    await tester.pumpAndSettle();
+    expect(find.text(longModelId), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('模型页声明思考档位与拼写，保存后目录按声明生效', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    await mount(tester, ScriptedModel([]), width: 1024, settingsStore: store);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantProviderEditPage(
+              controller: assistant,
+              provider: store.catalog.providerOf('deepseek-api'),
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-provider-add-model')),
+    );
+    await tester.tap(find.byKey(const Key('assistant-provider-add-model')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-model-id')),
+      'gpt-test',
+    );
+    await tester.pumpAndSettle();
+    final contextPreset = find.byKey(
+      const Key('assistant-model-context-preset-128000'),
+    );
+    await tester.ensureVisible(contextPreset);
+    await tester.tap(contextPreset);
+    await tester.pumpAndSettle();
+    // 新模型默认不思考；打开后预选 DeepSeek 适配的三档。
+    final thinking = find.byKey(const Key('assistant-model-thinking'));
+    await tester.ensureVisible(thinking);
+    await tester.tap(thinking);
+    await tester.pumpAndSettle();
+    // 档位整行点按即勾选或取消：加中档，去掉最高档。
+    final medium = find.byKey(const Key('assistant-model-effort-medium'));
+    await tester.ensureVisible(medium);
+    await tester.tap(medium);
+    await tester.pumpAndSettle();
+    final max = find.byKey(const Key('assistant-model-effort-max'));
+    await tester.ensureVisible(max);
+    await tester.tap(max);
+    await tester.pumpAndSettle();
+    final defaultHigh = find.byKey(
+      const Key('assistant-model-default-effort-high'),
+    );
+    await tester.ensureVisible(defaultHigh);
+    await tester.tap(defaultHigh);
+    await tester.pumpAndSettle();
+    final advanced = find.byKey(const Key('assistant-model-advanced'));
+    await tester.ensureVisible(advanced);
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+    final completionField = find.byKey(
+      const Key('assistant-model-output-field-maxCompletionTokens'),
+    );
+    await tester.ensureVisible(completionField);
+    await tester.pumpAndSettle();
+    await tester.tap(completionField);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-model-temperature')),
+      '0.7',
+    );
+    await tester.pumpAndSettle();
+    await capture(tester, 'model-editor-declared');
+    final saveModel = find.byKey(const Key('assistant-model-save'));
+    await tester.ensureVisible(saveModel);
+    await tester.tap(saveModel);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-save-settings')),
+    );
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(
+      tester,
+      () => store.catalog.models.any((model) => model.modelId == 'gpt-test'),
+    );
+    final saved = store.catalog.models.singleWhere(
+      (model) => model.modelId == 'gpt-test',
+    );
+    expect(saved.reasoningEffort, ReasoningEffort.high);
+    expect(saved.contextWindowTokens, 128000);
+    expect(saved.reasoningEfforts, {
+      ReasoningEffort.off: null,
+      ReasoningEffort.low: 'low',
+      ReasoningEffort.medium: 'medium',
+      ReasoningEffort.high: 'high',
+    });
+    expect(saved.offeredEfforts, [
+      ReasoningEffort.off,
+      ReasoningEffort.low,
+      ReasoningEffort.medium,
+      ReasoningEffort.high,
+    ]);
+    expect(saved.temperature, 0.7);
+    expect(saved.outputLimitField, OutputLimitField.maxCompletionTokens);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('模型只声明一个档位时直接打开模型选择，不显示思考滑杆', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    store.catalog = store.catalog.copyWith(
+      models: [
+        for (final model in store.catalog.models)
+          if (model.profileId == 'deepseek-chat')
+            model.copyWith(
+              reasoningEffort: ReasoningEffort.high,
+              reasoningEfforts: const {ReasoningEffort.high: 'high'},
+            )
+          else
+            model,
+      ],
+    );
+    await mount(tester, ScriptedModel([]), settingsStore: store);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+
+    // 单档位不提供滑杆，点按入口直接进入共享模型目录。
+    final control = find.byTooltip('选择模型');
+    expect(control, findsOneWidget);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantModelChoicePicker), findsOneWidget);
+    expect(find.text('新会话默认模型'), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('删除整项服务可取消，确认后从列表移除', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    await mount(tester, ScriptedModel([]), settingsStore: store);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantModelSettingsPage(controller: assistant),
+          ),
+        );
+    await tester.pumpAndSettle();
+    final action = find.byKey(
+      const Key('assistant-delete-provider-deepseek-api'),
+    );
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(action, findsOneWidget);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(action, findsNothing);
+    expect(store.catalog.selection.defaultProfileId, isNull);
+  });
+
+  assistantTest('服务模型停用只改草稿，放弃后原配置仍然可用', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    await mount(tester, ScriptedModel([]), settingsStore: store);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantProviderEditPage(
+              controller: assistant,
+              provider: store.catalog.providerOf('deepseek-anthropic'),
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const Key('assistant-provider-toggle-deepseek'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('恢复模型'), findsOneWidget);
+    expect(store.catalog.isSelectable('deepseek'), isTrue);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放弃修改'));
+    await tester.pumpAndSettle();
+    expect(store.catalog.isSelectable('deepseek'), isTrue);
+  });
+
+  assistantTest('默认模型入口保留独立摘要选择，跟随默认需显式选择', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    store.catalog = store.catalog.copyWith(
+      selection: const ModelSelection(
+        defaultProfileId: 'deepseek-chat',
+        summaryProfileId: 'deepseek-chat',
+      ),
+    );
+    await mount(tester, ScriptedModel([]), settingsStore: store);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantModelSettingsPage(controller: assistant),
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-default-model')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DeepSeek Flash (Messages)'));
+    await tester.pumpAndSettle();
+    expect(store.catalog.selection.defaultProfileId, 'deepseek');
+    expect(store.catalog.selection.summaryProfileId, 'deepseek-chat');
+    await tester.tap(find.byKey(const Key('assistant-summary-model')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跟随默认模型'));
+    await tester.pumpAndSettle();
+    expect(store.catalog.selection.summaryProfileId, isNull);
+  });
+
+  for (final (size, scale) in [
+    (const Size(320, 568), 1.0),
+    (const Size(390, 844), 1.0),
+    (const Size(600, 960), 1.0),
+    (const Size(768, 1024), 1.3),
+    (const Size(1024, 768), 1.0),
+    (const Size(1440, 900), 1.0),
+    (const Size(844, 390), 1.0),
+    (const Size(320, 640), 2.0),
+    (const Size(600, 420), 2.0),
+  ]) {
+    assistantTest('模型设置适配 ${size.width}×${size.height} 字号 $scale', (
+      tester,
+    ) async {
+      final store = MemoryAssistantSettingsStore();
+      await mount(
+        tester,
+        ScriptedModel([]),
+        width: size.width,
+        height: size.height,
+        textScale: scale,
+        settingsStore: store,
+      );
+      tester
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => AssistantModelSettingsPage(controller: assistant),
+            ),
+          );
+      await tester.pumpAndSettle();
+      final captureName = '${size.width.toInt()}x${size.height.toInt()}-$scale';
+      await capture(tester, 'model-overview-$captureName');
+      await tester.tap(find.byKey(const Key('assistant-default-model')));
+      await tester.pumpAndSettle();
+      final defaultModel = store.catalog.modelOfProfile(
+        store.catalog.selection.defaultProfileId,
+      )!;
+      final selected = find.descendant(
+        of: find.byType(AssistantModelChoicePicker),
+        matching: find.text(defaultModel.label),
+      );
+      // 模型选择行已改用共享交互面，选中状态由 AppInteractiveSurface 提供。
+      final selectedRow = find.ancestor(
+        of: selected,
+        matching: find.byType(AppInteractiveSurface),
+      );
+      expect(
+        tester.widget<AppInteractiveSurface>(selectedRow).selected,
+        isTrue,
+      );
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpAndSettle();
+        expect(
+          RegExp(
+            RegExp.escape(defaultModel.label),
+          ).allMatches(tester.getSemantics(selectedRow).label).length,
+          1,
+        );
+      } finally {
+        semantics.dispose();
+      }
+      final keyboard = size.height < 500 ? 160.0 : 240.0;
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, '搜索服务或模型'),
+        'DeepSeek',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(selected);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(selected);
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantModelChoicePicker), findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+
+      final providerEntry = find.byKey(
+        const Key('assistant-provider-deepseek-anthropic'),
+      );
+      await tester.ensureVisible(providerEntry);
+      await tester.pumpAndSettle();
+      await tester.tap(providerEntry);
+      await tester.pumpAndSettle();
+      final connection = find.byKey(
+        const Key('assistant-provider-connection-section'),
+      );
+      final models = find.byKey(const Key('assistant-provider-models-section'));
+      if (size.width >= 1024 && scale == 1) {
+        expect(tester.getTopLeft(connection).dy, tester.getTopLeft(models).dy);
+        expect(
+          tester.getTopLeft(models).dx - tester.getTopRight(connection).dx,
+          AppMetrics.sectionGap,
+        );
+      } else {
+        expect(
+          tester.getTopLeft(models).dy,
+          greaterThan(tester.getBottomLeft(connection).dy),
+        );
+      }
+      await capture(tester, 'provider-$captureName');
+      await tester.ensureVisible(
+        find.byKey(const Key('assistant-provider-add-model')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('assistant-provider-add-model')));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('assistant-model-id')),
+        'ui-check-model',
+      );
+      await tester.pumpAndSettle();
+      final saveModel = find.byKey(const Key('assistant-model-save'));
+      await tester.ensureVisible(saveModel);
+      await tester.pumpAndSettle();
+      final footerWidth = size.width - 2 * (size.width < 360 ? 16 : 24);
+      expect(
+        tester.getSize(saveModel).width,
+        footerWidth < AppLayout.mediumBreakpoint ? footerWidth : 240,
+      );
+      expect(
+        tester.getBottomRight(saveModel).dy,
+        lessThanOrEqualTo(size.height - keyboard),
+      );
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'model-editor-keyboard-$captureName');
+      await tester.tap(saveModel);
+      await tester.pumpAndSettle();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      final nameField = find.byKey(const Key('assistant-provider-name'));
+      await tester.ensureVisible(nameField);
+      await tester.enterText(nameField, '适配检查');
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      final saveProvider = find.byKey(const Key('assistant-save-settings'));
+      expect(
+        tester.getBottomRight(saveProvider).dy,
+        lessThanOrEqualTo(size.height - keyboard),
+      );
+      expect(
+        tester.getSize(saveProvider).height,
+        greaterThanOrEqualTo(AppMetrics.actionMinHeight),
+      );
+      await tester.tap(saveProvider);
+      await pumpUntil(
+        tester,
+        () =>
+            store.catalog.providerOf('deepseek-anthropic').displayName ==
+            '适配检查',
+      );
+      expect(
+        store.catalog
+            .modelsOfProvider('deepseek-anthropic')
+            .any((model) => model.modelId == 'ui-check-model'),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('服务草稿和模型参数在宽窄窗口切换后保留', (tester) async {
+    await mount(tester, ScriptedModel([]), width: 1440);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantProviderEditPage(
+              controller: assistant,
+              provider: assistant.providerCatalog.providerOf(
+                'deepseek-anthropic',
+              ),
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+    final name = find.byKey(const Key('assistant-provider-name'));
+    final address = find.byKey(const Key('assistant-provider-address'));
+    await tester.enterText(name, '保留草稿');
+    await tester.enterText(address, 'http://localhost:11434/v1');
+    final toggle = find.byKey(const Key('assistant-provider-toggle-deepseek'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    for (final width in [320.0, 768.0, 1440.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(name).controller!.text, '保留草稿');
+      expect(
+        tester.widget<TextField>(address).controller!.text,
+        'http://localhost:11434/v1',
+      );
+      expect(find.byTooltip('恢复模型'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  assistantTest('服务编辑页在320宽双倍字号下可滚动保存且不溢出', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 320,
+      textScale: 2,
+      settingsStore: store,
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => AssistantProviderEditPage(controller: assistant),
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-name')),
+      '窄屏服务',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-address')),
+      'http://localhost:11434/v1',
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('assistant-save-settings')),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-save-settings')),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(
+      tester,
+      () => store.catalog.providers.any((item) => item.displayName == '窄屏服务'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => assistant.close());
+  });
+
+  assistantTest('服务缺少地址时保存被拒绝，保存成功后凭据与该服务独立', (tester) async {
+    final store = MemoryAssistantSettingsStore();
+    await mount(tester, ScriptedModel([]), settingsStore: store);
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('助手设置'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantSettingsPage), findsOneWidget);
+    await tester.tap(find.byKey(const Key('assistant-model-settings-entry')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-add-provider')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-name')),
+      '独立服务',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-save-settings')),
+    );
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('服务地址'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-address')),
+      'https://example.invalid/v1',
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-credential')),
+      'fake-custom-only-for-test',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('assistant-save-settings')),
+    );
+    await tester.tap(find.byKey(const Key('assistant-save-settings')));
+    await pumpUntil(
+      tester,
+      () => store.catalog.providers.any((item) => item.displayName == '独立服务'),
+    );
+    await tester.pumpAndSettle();
+    final provider = store.catalog.providers.singleWhere(
+      (item) => item.displayName == '独立服务',
+    );
+    expect(
+      store.credentials[provider.credentialRef],
+      'fake-custom-only-for-test',
+    );
+    expect(store.credentials['DEEPSEEK_API_KEY'], 'test-credential');
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => assistant.close());
+  });
+  for (final width in [390.0, 320.0]) {
+    assistantTest('待核对会话明确提示并可新建发送，原草稿和未知结果保留 $width', (tester) async {
+      await tester.runAsync(() => goals.dispose());
+      goals = GoalService(_UnavailableGoalRepository(database));
+      final model = ScriptedModel([
+        (_) => toolResponse('unknown-goal', 'createGoal', {'title': '测试目标'}),
+        (_) => textResponse('新会话可以正常发送'),
+      ]);
+      await mount(
+        tester,
+        model,
+        width: width,
+        textScale: width == 320 ? 2 : 1,
+        settingsStore: MemoryAssistantSettingsStore()
+          ..permissionMode = AssistantPermissionMode.full,
+      );
+      await tester.runAsync(
+        () => assistant.send('创建测试目标').timeout(const Duration(seconds: 5)),
+      );
+      expect(assistant.needsOutcomeResolution, true);
+      final originalId = assistant.currentSessionId!;
+      assistant.saveDraft(originalId, '原聊天尚未发送的文字');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(width == 320 ? 2 : 1)),
+            child: child!,
+          ),
+          home: AssistantPage(
+            controller: assistant,
+            development: DevelopmentModeController(supported: false),
+            showBack: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('assistant-outcome-pending')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('assistant-send')))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('assistant-input')))
+            .controller!
+            .text,
+        '原聊天尚未发送的文字',
+      );
+      await tester.tap(find.text('新会话继续'));
+      await pumpUntil(
+        tester,
+        () => !assistant.isBusy && assistant.currentSessionId == null,
+      );
+      await tester.pumpAndSettle();
+      expect(assistant.needsOutcomeResolution, false);
+      expect(assistant.draftFor(originalId), '原聊天尚未发送的文字');
+      expect(model.requests, hasLength(1));
+      expect(find.byKey(const Key('assistant-outcome-pending')), findsNothing);
+      await tester.enterText(find.byKey(const Key('assistant-input')), '新会话消息');
+      await tester.pump();
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('assistant-send')))
+            .onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.byKey(const Key('assistant-send')));
+      await pumpUntil(
+        tester,
+        () => !assistant.isRunning && model.requests.length == 2,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('新会话可以正常发送'), findsOneWidget);
+      await tester.runAsync(() => assistant.openConversation(originalId));
+      await tester.pumpAndSettle();
+      expect(assistant.needsOutcomeResolution, true);
+      expect(assistant.draft, '原聊天尚未发送的文字');
+      expect(model.requests, hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  assistantTest('发送按钮随输入激活、清空禁用，启用箭头使用主色上的白色', (tester) async {
+    await mount(tester, ScriptedModel([]));
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    IconButton send() =>
+        tester.widget<IconButton>(find.byKey(const Key('assistant-send')));
+    expect(send().onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('assistant-input')), '调整明天任务');
+    await tester.pump();
+    expect(send().onPressed, isNotNull);
+    final icon = send().icon as Icon;
+    expect(icon.color, AppTheme.light.colorScheme.onPrimary);
+    await tester.enterText(find.byKey(const Key('assistant-input')), '   ');
+    await tester.pump();
+    expect(send().onPressed, isNull);
+    await tester.tap(find.byTooltip('助手设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-model-settings-entry')));
+    await tester.pumpAndSettle();
+    // 目录总览不持有草稿，保存按钮只出现在单个服务的编辑页。
+    expect(find.byKey(const Key('assistant-save-settings')), findsNothing);
+    await tester.tap(find.byKey(const Key('assistant-add-provider')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const Key('assistant-save-settings')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const Key('assistant-provider-name')),
+      '新服务',
+    );
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const Key('assistant-save-settings')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('平板横屏浮层避开侧栏，正文宽度、旋转和分屏键盘均适配', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) =>
+            toolResponse('tablet-query', 'getSchedule', {'date': '2026-10-29'}),
+        (_) => textResponse(
+          '## 当前安排\n\n**今天没有排期。**\n\n- 可以创建新的学习任务\n- 也可以调整现有安排\n\n```dart\nfinal title = "复习布局";\n```',
+        ),
+      ]),
+      width: 1280,
+      height: 800,
+      shell: true,
+    );
+    expect(
+      tester.getCenter(find.byKey(const Key('assistant-launcher'))).dy,
+      greaterThan(700),
+    );
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('文字')).left, greaterThan(192));
+    await capture(tester, '06-tablet-side-menu');
+    await tester.tap(find.text('语音'));
+    await pumpUntil(tester, () => !voice.starting && speech.starts == 1);
+    speech.emit!('调整任务');
+    await tester.pump();
+    final bubble = tester.getRect(
+      find.byKey(const Key('assistant-voice-bubble')),
+    );
+    expect(bubble.left, greaterThanOrEqualTo(176));
+    expect(bubble.right, lessThanOrEqualTo(1268));
+    expect(bubble.top, greaterThanOrEqualTo(12));
+    expect(bubble.bottom, lessThanOrEqualTo(788));
+    await capture(tester, '07-tablet-voice-bubble');
+    await tester.tap(find.byTooltip('展开同一对话'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('assistant-input')), '看看安排');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(tester, () => !assistant.isRunning);
+    await tester.pumpAndSettle();
+    // 分屏后输入区跟随真实右栏宽度，不再等于整窗扣侧栏的固定值。
+    final paneWidth = tester.getSize(find.byType(AssistantPage)).width;
+    expect(
+      tester.getSize(find.byKey(const Key('assistant-composer'))).width,
+      paneWidth,
+    );
+    expect(paneWidth, greaterThanOrEqualTo(AppLayout.paneRightMin));
+    expect(paneWidth, lessThanOrEqualTo(AppLayout.assistantPaneMaxWidth));
+    expect(paneWidth, lessThan(1280 - AppLayout.railWidthExtended));
+    await tester.tap(find.textContaining('处理过程').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSize(find.byKey(const Key('assistant-read-tablet-query')))
+          .height,
+      lessThan(80),
+    );
+    await capture(tester, '08-tablet-markdown-conversation');
+    await tester.enterText(find.byKey(const Key('assistant-input')), '旋转保留的草稿');
+    tester.view.physicalSize = const Size(800, 1280);
+    await tester.pumpAndSettle();
+    expect(find.text('旋转保留的草稿'), findsOneWidget);
+    await capture(tester, '09-tablet-portrait-conversation');
+    tester.view.physicalSize = const Size(600, 420);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 160);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomRight(find.byKey(const Key('assistant-send'))).dy,
+      lessThanOrEqualTo(260),
+    );
+    expect(tester.takeException(), isNull);
+    await capture(tester, '10-split-window-keyboard');
+  });
+  Future<void> openAssistantChat(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('assistant-launcher')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  DetailPaneController paneController(WidgetTester tester) =>
+      tester.widget<DetailPaneHost>(find.byType(DetailPaneHost)).controller;
+
+  assistantTest('真实 AppShell：橱窗门门槛按 864 正文宽，952/953 跨阈值不丢会话', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1280,
+      height: 956,
+      shell: true,
+    );
+    await openAssistantChat(tester);
+    final controller = paneController(tester);
+    final chat = find.byType(AssistantPage);
+    final door = find.byKey(const Key('pane-split-door'));
+    expect(door, findsOneWidget);
+    expect(tester.getSize(door).width, AppLayout.splitDoorWidth);
+    expect(
+      tester.getSize(find.byKey(const Key('pane-split-door-track'))).width,
+      AppLayout.splitDoorTrackWidth,
+    );
+    final pageState = tester.state(chat);
+    await tester.enterText(find.byKey(const Key('assistant-input')), '跨阈值草稿');
+
+    // 952：正文 863 < 864，聊天铺满窗口，没有门。
+    tester.view.physicalSize = const Size(952, 956);
+    await tester.pumpAndSettle();
+    expect(door, findsNothing);
+    expect(tester.getSize(chat).width, 952);
+    expect(find.byKey(const Key('assistant-input')), findsOneWidget);
+
+    // 953：正文 864，刚好进入分屏，工作区与门同时出现。
+    tester.view.physicalSize = const Size(953, 956);
+    await tester.pumpAndSettle();
+    expect(door, findsOneWidget);
+    // 门槛处两栏都取最小值：工作区 480、助手 360。
+    expect(tester.getSize(chat).width, AppLayout.paneRightMin);
+    expect(find.byKey(const Key('today-list')), findsOneWidget);
+    expect(find.text('跨阈值草稿'), findsOneWidget);
+    expect(tester.state(chat), same(pageState));
+    expect(controller.paneSplitRatio, 0.5);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('真实助手会话：分隔门全屏与还原不重建页面或清除草稿', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([(_) => textResponse('折叠也要保留这条回复')]),
+      width: 1578,
+      height: 956,
+      shell: true,
+    );
+    await openAssistantChat(tester);
+    final controller = paneController(tester);
+    final chat = find.byType(AssistantPage);
+    final chatState = tester.state(chat);
+    final navigator = controller.navigatorKey.currentState;
+    await tester.enterText(find.byKey(const Key('assistant-input')), '折叠前的草稿');
+
+    // 点分隔门令右侧页面全屏，工作区隐藏但聊天不 pop。
+    final door = find.byKey(const Key('pane-split-door'));
+    await tester.tap(door);
+    await tester.pumpAndSettle();
+    expect(controller.isPaneFullScreen, isTrue);
+    expect(find.byKey(const Key('pane-split-door')), findsNothing);
+    expect(find.byKey(const Key('pane-restore-split')), findsOneWidget);
+    expect(tester.state(chat), same(chatState));
+    expect(controller.navigatorKey.currentState, same(navigator));
+    expect(controller.entries, hasLength(1));
+
+    // 顶栏还原动作保留同一个会话和同一份未发送草稿。
+    await tester.tap(find.byKey(const Key('pane-restore-split')));
+    await tester.pumpAndSettle();
+    expect(controller.paneDisplayMode, PaneDisplayMode.split);
+    expect(tester.state(chat), same(chatState));
+    expect(find.text('折叠前的草稿'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('真实 AppShell：顶栏与系统返回在全屏返回深度优先恢复分栏', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1280,
+      height: 956,
+      shell: true,
+    );
+    await openAssistantChat(tester);
+    final controller = paneController(tester);
+    controller.togglePaneFullScreen();
+    await tester.pumpAndSettle();
+    final restore = find.byKey(const Key('pane-restore-split'));
+    expect(restore, findsOneWidget);
+    await tester.tap(restore);
+    await tester.pumpAndSettle();
+    expect(controller.paneDisplayMode, PaneDisplayMode.split);
+
+    // 顶栏返回箭头与系统返回同义：到进入全屏时的栈深先恢复分栏。
+    controller.togglePaneFullScreen();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(controller.paneDisplayMode, PaneDisplayMode.split);
+    expect(controller.entries, hasLength(1));
+    expect(find.byType(AssistantPage), findsOneWidget);
+
+    controller.togglePaneFullScreen();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(controller.paneDisplayMode, PaneDisplayMode.split);
+    expect(controller.entries, hasLength(1));
+    expect(find.byType(AssistantPage), findsOneWidget);
+
+    // 再返回才离开聊天，回到可见工作区。
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(controller.entries, isEmpty);
+    expect(find.byType(AssistantPage, skipOffstage: false), findsNothing);
+    expect(find.byKey(const Key('today-list')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('门不抢输入框方向键，读屏动作与拖动改同一条比例', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1280,
+      height: 956,
+      shell: true,
+    );
+    await openAssistantChat(tester);
+    final controller = paneController(tester);
+    expect(controller.paneSplitRatio, 0.5);
+
+    // 输入框获得焦点后按方向键：只移动光标，不改分屏比例。
+    await tester.tap(find.byKey(const Key('assistant-input')));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(controller.paneSplitRatio, 0.5);
+    expect(controller.paneDisplayMode, PaneDisplayMode.split);
+
+    // 读屏「加宽」动作走同一控制器：比例与两栏一起变。
+    final data = tester
+        .getSemantics(find.byKey(const Key('pane-split-door-semantics')))
+        .getSemanticsData();
+    expect(data.value, '右侧页面占宽 50%');
+    // 读屏仍提供加/减动作名，走同一条控制器比例。
+    expect(data.hasAction(SemanticsAction.increase), isTrue);
+    expect(data.hasAction(SemanticsAction.decrease), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('全屏助手跨窄窗缩放保留实例，回到宽窗可显式还原', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([]),
+      width: 1280,
+      height: 956,
+      shell: true,
+    );
+    await openAssistantChat(tester);
+    final controller = paneController(tester);
+    final chatState = tester.state(find.byType(AssistantPage));
+    await tester.enterText(find.byKey(const Key('assistant-input')), '恢复后的草稿');
+    controller.togglePaneFullScreen();
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(390, 956);
+    await tester.pumpAndSettle();
+    expect(controller.isPaneFullScreen, isTrue);
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(controller.entries, hasLength(1));
+
+    tester.view.physicalSize = const Size(1280, 956);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pane-restore-split')));
+    await tester.pumpAndSettle();
+    expect(controller.paneDisplayMode, PaneDisplayMode.split);
+    expect(tester.state(find.byType(AssistantPage)), same(chatState));
+    expect(find.text('恢复后的草稿'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  assistantTest('新会话按钮连续点击不写空历史，第一条发送才出现一条会话', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([(_) => textResponse('第一条回复')]),
+      width: 390,
+    );
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byTooltip('新会话'));
+      await pumpUntil(tester, () => !assistant.isBusy);
+      await tester.pumpAndSettle();
+    }
+    expect(assistant.currentSessionId, isNull);
+    expect(assistant.conversations, isEmpty);
+    expect(await database.select(database.assistantSessions).get(), isEmpty);
+    await tester.enterText(
+      find.byKey(const Key('assistant-input')),
+      '第一条真正发送的消息',
+    );
+    expect(assistant.conversations, isEmpty);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(
+      tester,
+      () => !assistant.isRunning && assistant.transcript.isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(assistant.currentSessionId, isNotNull);
+    expect(assistant.conversations, hasLength(1));
+    await tester.tap(find.byTooltip('新会话'));
+    await pumpUntil(tester, () => !assistant.isBusy);
+    await tester.pumpAndSettle();
+    expect(assistant.currentSessionId, isNull);
+    expect(find.text('第一条真正发送的消息'), findsNothing);
+    expect(assistant.conversations, hasLength(1));
+  });
+
+  assistantTest('会话记录支持搜索、重命名状态与返回原会话，窄屏大字适配', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([(_) => textResponse('阅读建议'), (_) => textResponse('学习建议')]),
+      width: 390,
+    );
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => assistant.send('讨论阅读计划'));
+    final first = assistant.currentSessionId!;
+    await tester.runAsync(() => assistant.renameConversation(first, '调整阅读计划'));
+    await tester.runAsync(
+      () => assistant.startNewSession(clearReference: true),
+    );
+    await tester.runAsync(() => assistant.send('讨论本周学习'));
+    final second = assistant.currentSessionId!;
+    await tester.runAsync(() => assistant.renameConversation(second, '本周学习安排'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assistant-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('调整阅读计划'), findsOneWidget);
+    expect(find.text('本周学习安排'), findsOneWidget);
+    await capture(tester, '11-phone-conversation-history');
+    await tester.enterText(
+      find.byKey(const Key('assistant-history-search')),
+      '阅读',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('调整阅读计划'), findsOneWidget);
+    expect(find.text('本周学习安排'), findsNothing);
+    await tester.tap(find.byTooltip('会话操作 调整阅读计划'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重命名'));
+    await tester.pumpAndSettle();
+    FilledButton save() =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存'));
+    expect(save().onPressed, isNull);
+    final rename = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == '会话名称',
+    );
+    await tester.enterText(rename, '  ');
+    await tester.pump();
+    expect(save().onPressed, isNull);
+    await tester.enterText(rename, '阅读调整');
+    await tester.pump();
+    expect(save().onPressed, isNotNull);
+    await tester.tap(find.text('保存'));
+    await pumpUntil(
+      tester,
+      () => assistant.conversations.any((item) => item.title == '阅读调整'),
+    );
+    await tester.pumpAndSettle();
+    expect(assistant.currentSessionId, second);
+    currentTextScale = 2;
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('阅读调整'));
+    await pumpUntil(tester, () => assistant.currentSessionId == first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (width, textScale) in [
+    (320.0, 2.0),
+    (390.0, 1.0),
+    (768.0, 1.0),
+    (1440.0, 1.0),
+  ]) {
+    assistantTest('短回复卡片使用正文可用宽度 $width 字号 $textScale', (tester) async {
+      await mount(
+        tester,
+        ScriptedModel([(_) => textResponse('收到。')]),
+        width: width,
+        textScale: textScale,
+      );
+      await tester.tap(find.byKey(const Key('assistant-launcher')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('文字'));
+      await pumpUntil(
+        tester,
+        () => find.byType(AssistantPage).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('assistant-input')), '你好');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('assistant-send')));
+      await pumpUntil(tester, () => !assistant.isRunning);
+      await tester.pumpAndSettle();
+      final list = find.byKey(const Key('assistant-conversation-list'));
+      expect(tester.widget<ListView>(list).reverse, isFalse);
+      expect(
+        tester.getTopLeft(find.text('你好')).dy,
+        lessThan(tester.getTopLeft(list).dy + tester.getSize(list).height / 2),
+        reason: '短会话从顶部开始排列，不应贴在视口底部',
+      );
+      final padding = tester
+          .widget<ListView>(list)
+          .padding!
+          .resolve(TextDirection.ltr);
+      final available = tester.getSize(list).width - padding.horizontal;
+      final bubble = find
+          .ancestor(
+            of: find.byType(AssistantMarkdown),
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(
+        tester.getSize(bubble).width,
+        closeTo(available.clamp(0.0, 860.0), .01),
+        reason: '短回复也应获得完整阅读宽度，宽屏最多 860；不能只给 maxWidth 后随文字收缩',
+      );
+      final userBubble = find
+          .ancestor(of: find.text('你好'), matching: find.byType(Material))
+          .first;
+      expect(
+        tester.getSize(userBubble).width,
+        lessThan(tester.getSize(bubble).width),
+      );
+      expect(
+        tester.getTopRight(userBubble).dx,
+        closeTo(tester.getTopRight(list).dx - padding.right, .01),
+      );
+      final bodyLeft = tester.getTopLeft(bubble).dx + AppMetrics.spaceLg;
+      expect(
+        tester.getTopLeft(find.byType(AssistantMarkdown)).dx,
+        closeTo(bodyLeft, .01),
+        reason: '正文必须从卡片左侧内边距开始，不能随短回复收窄后被推到右侧',
+      );
+      expect(tester.getTopLeft(find.text('收到。')).dx, closeTo(bodyLeft, .01));
+      final copy = find.byTooltip('复制回复');
+      expect(tester.getSize(copy).shortestSide, greaterThanOrEqualTo(48));
+      expect(
+        tester
+            .getTopLeft(find.byKey(const Key('assistant-message-actions')))
+            .dx,
+        closeTo(tester.getTopLeft(bubble).dx, .01),
+        reason: '回复操作行位于卡片下方并与卡片左缘对齐',
+      );
+      expect(
+        tester.getTopLeft(copy).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(bubble).dy),
+        reason: '回复操作不再占用卡片内部空间',
+      );
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'reply-width-${width.toInt()}');
+    });
+  }
+
+  for (final width in [390.0, 1440.0]) {
+    assistantTest('流式与完成后的段落列表正文都靠左 $width', (tester) async {
+      final model = _StreamingReplyModel(
+        '你好，我是书祺。\n\n我可以帮你：\n\n- 安排任务\n- 回顾执行\n\n你想从哪件事开始？',
+      );
+      await mount(tester, model, width: width, chatPage: true);
+      await tester.enterText(find.byKey(const Key('assistant-input')), '你好');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('assistant-send')));
+      await pumpUntil(
+        tester,
+        () => find.byType(AssistantMarkdown).evaluate().isNotEmpty,
+      );
+      await tester.pump();
+      expect(assistant.isRunning, isTrue);
+
+      void expectBodyAtLeft() {
+        final markdown = find.byType(AssistantMarkdown);
+        final bubble = find
+            .ancestor(of: markdown, matching: find.byType(Material))
+            .first;
+        final left = tester.getTopLeft(bubble).dx + AppMetrics.spaceLg;
+        expect(tester.getTopLeft(markdown).dx, closeTo(left, .01));
+        final firstText = find
+            .descendant(of: markdown, matching: find.byType(RichText))
+            .first;
+        expect(tester.getTopLeft(firstText).dx, closeTo(left, .01));
+        expect(tester.takeException(), isNull);
+      }
+
+      expectBodyAtLeft();
+      model.finish.complete();
+      await pumpUntil(tester, () => !assistant.isRunning);
+      await tester.pumpAndSettle();
+      expectBodyAtLeft();
+      expect(find.byTooltip('复制回复'), findsOneWidget);
+      await capture(tester, 'reply-paragraphs-${width.toInt()}');
+    });
+  }
+
+  assistantTest('手机消息间距与超长文本在320宽两倍字号下仍可滚动发送', (tester) async {
+    await mount(
+      tester,
+      ScriptedModel([
+        (_) =>
+            textResponse('**调整建议**\n\n先查看任务内容，再确认新的安排。\n\n- 保留任务说明\n- 确认后再保存'),
+      ]),
+      width: 390,
+    );
+    await tester.tap(find.byKey(const Key('assistant-launcher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文字'));
+    await pumpUntil(
+      tester,
+      () => find.byType(AssistantPage).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-input')),
+      '帮我调整阅读计划',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('assistant-send')));
+    await pumpUntil(tester, () => !assistant.isRunning);
+    await tester.pumpAndSettle();
+    final user = find.text('帮我调整阅读计划');
+    final answer = find.text('调整建议');
+    expect(
+      tester.getTopLeft(answer).dy - tester.getBottomLeft(user).dy,
+      greaterThanOrEqualTo(12),
+    );
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+    final copy = find.byTooltip('复制回复');
+    expect(copy, findsOneWidget);
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(copied, '**调整建议**\n\n先查看任务内容，再确认新的安排。\n\n- 保留任务说明\n- 确认后再保存');
+    expect(find.text('已复制回复'), findsOneWidget);
+    await capture(tester, '12-phone-message-spacing');
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    // 同时模拟系统大字号，避免只按固定设备宽度检查。
+    currentTextScale = 2;
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('assistant-input')),
+      '还有一个很长的修改意图，需要保留草稿并且让发送按钮能够看见',
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const Key('assistant-send')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

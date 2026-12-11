@@ -1,0 +1,234 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../core/brand/brand_colors.dart';
+import '../../domain/notifications/proactive_notification.dart';
+import '../../domain/notifications/reminder_request.dart';
+import '../../application/notifications/notification_dispatcher.dart';
+import '../../application/notifications/proactive_notification_port.dart';
+import 'xiaomi_execution_payload.dart';
+
+/// Android 分发端：fln 的 zonedSchedule/立即显示/撤销。
+///
+/// 调度精度按 capabilities.exactAlarms 分档：有精确提醒权限用
+/// exactAllowWhileIdle，否则退回 inexact 并由 Me 页提示可能延迟（§7.3）。
+class AndroidNotificationDispatcher implements NotificationDispatcher {
+  AndroidNotificationDispatcher({
+    required FlutterLocalNotificationsPlugin plugin,
+    required bool exactAlarmsAllowed,
+  }) : _plugin = plugin,
+       _exactAlarmsAllowed = exactAlarmsAllowed;
+
+  final FlutterLocalNotificationsPlugin _plugin;
+  bool _exactAlarmsAllowed;
+  void updateExactAlarmPermission(bool allowed) =>
+      _exactAlarmsAllowed = allowed;
+
+  /// 主动助手通知复用同一插件实例，但走独立通道与 payload 命名空间。
+  ProactiveNotificationPort get proactivePort =>
+      AndroidProactiveNotificationPort(_plugin);
+
+  static const _appearance = MethodChannel(
+    'mission_book/notification_appearance',
+  );
+
+  // 提前预告打开详情；执行中「停止」、暂停中「继续」经业务服务处理。
+  NotificationDetails _detailsFor(ReminderRequest request) {
+    final kind = request.kind;
+    final executing =
+        kind == ReminderKind.executionRunning ||
+        kind == ReminderKind.executionPaused ||
+        kind == ReminderKind.executionStopped;
+    final running = kind == ReminderKind.executionRunning;
+    final advancing =
+        running &&
+        !request.clockBehind &&
+        request.focusMilliseconds != null &&
+        request.projectedAt != null;
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        executing ? 'mission_execution_v2' : 'mission_reminders',
+        executing ? '执行状态' : '任务提醒',
+        channelDescription: executing ? '专注计时与暂停任务，静默更新' : '固定任务开始前的提醒',
+        icon: running
+            ? 'ic_stat_running'
+            : kind == ReminderKind.executionPaused
+            ? 'ic_stat_paused'
+            : 'ic_stat_mission',
+        importance: executing ? Importance.low : Importance.high,
+        priority: executing ? Priority.low : Priority.high,
+        playSound: !executing,
+        enableVibration: !executing,
+        silent: executing,
+        onlyAlertOnce: true,
+        // 未处理的课前提醒、暂停和待确认也保留；统一由任务事实撤销。
+        ongoing: true,
+        autoCancel: false,
+        // 标准通知也带系统秒表：外观扩展不可用时，退后台仍能显示累计 Focus。
+        showWhen: !executing || advancing,
+        usesChronometer: advancing,
+        when: advancing
+            ? request.projectedAt!.millisecondsSinceEpoch -
+                  request.focusMilliseconds!
+            : null,
+        channelShowBadge: !executing,
+        // 通知由系统绘制，固定使用品牌森林绿，不随应用主题变化。
+        color: Color(BrandColors.forestGreenArgb),
+        styleInformation: BigTextStyleInformation(
+          request.body,
+          contentTitle: request.title,
+        ),
+        actions: switch (kind) {
+          ReminderKind.executionStopped => [],
+          ReminderKind.upcomingReminder => [],
+          ReminderKind.executionRunning => [
+            AndroidNotificationAction(
+              'stop',
+              '停止',
+              showsUserInterface: true,
+              cancelNotification: false,
+            ),
+          ],
+          ReminderKind.executionPaused => [
+            AndroidNotificationAction(
+              'resume',
+              '继续',
+              showsUserInterface: true,
+              cancelNotification: false,
+            ),
+          ],
+        },
+      ),
+    );
+  }
+
+  @override
+  bool get supportsScheduling => true;
+
+  @override
+  Future<void> schedule(ReminderRequest request) async {
+    final at = request.scheduledFor;
+    if (at == null) return show(request);
+    await _plugin.zonedSchedule(
+      id: request.notificationId,
+      title: request.title,
+      body: request.body,
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: _detailsFor(request),
+      androidScheduleMode: _exactAlarmsAllowed
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
+      payload: request.toPayload(),
+    );
+  }
+
+  @override
+  Future<void> cancel(int notificationId) async {
+    // 先取消待呈现的自定义内容，再撤系统通知，避免通知入队等待期间被补绘。
+    try {
+      await _appearance.invokeMethod<void>('invalidate', {
+        'id': notificationId,
+      });
+    } on PlatformException catch (error) {
+      debugPrint('通知外观通道不可用，继续撤销系统通知：$error');
+    } on MissingPluginException {
+      debugPrint('通知外观通道未注册，继续撤销系统通知');
+    }
+    await _plugin.cancel(id: notificationId);
+  }
+
+  @override
+  Future<void> show(ReminderRequest request) async {
+    int? appearanceToken;
+    if (request.focusMilliseconds != null) {
+      try {
+        appearanceToken = await _appearance.invokeMethod<int>('prepare', {
+          'id': request.notificationId,
+        });
+      } on PlatformException catch (error) {
+        debugPrint('通知外观准备失败，保留标准计时通知：$error');
+      } on MissingPluginException {
+        debugPrint('通知外观通道未注册，保留标准计时通知');
+      }
+    }
+    await _plugin.show(
+      id: request.notificationId,
+      title: request.title,
+      body: request.body,
+      notificationDetails: _detailsFor(request),
+      payload: request.toPayload(),
+    );
+    if (appearanceToken != null) {
+      // 保留插件生成的 PendingIntent、payload 和按钮，只定制系统内容区域。
+      // 主引擎与计划任务后台引擎都注册此通道，通知动作仍回到统一业务入口。
+      try {
+        await _appearance.invokeMethod<void>('decorateExecution', {
+          'id': request.notificationId,
+          'token': appearanceToken,
+          'title': request.title,
+          'body': request.body,
+          'running': request.kind == ReminderKind.executionRunning,
+          'stopped': request.kind == ReminderKind.executionStopped,
+          'focusMilliseconds': request.focusMilliseconds,
+          'projectedAt': request.projectedAt?.millisecondsSinceEpoch,
+          'budgetMinutes': request.budgetMinutes,
+          'clockBehind': request.clockBehind,
+          'focusParams': jsonEncode(xiaomiExecutionPayload(request)),
+        });
+      } on PlatformException catch (error) {
+        debugPrint('通知外观不可用，保留标准计时通知：$error');
+      } on MissingPluginException {
+        debugPrint('通知外观通道未注册，保留标准计时通知');
+      }
+    }
+  }
+}
+
+/// 主动助手通道：低重要性、可清除，与任务提醒的 ID/payload 完全隔离。
+class AndroidProactiveNotificationPort implements ProactiveNotificationPort {
+  const AndroidProactiveNotificationPort(this._plugin);
+
+  final FlutterLocalNotificationsPlugin _plugin;
+
+  static const _details = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'proactive_assistant',
+      '主动助手',
+      channelDescription: '主动助手建议与提醒，低优先级且可清除',
+      icon: 'ic_stat_mission',
+      importance: Importance.low,
+      priority: Priority.low,
+      playSound: false,
+      enableVibration: false,
+      silent: true,
+      onlyAlertOnce: true,
+      autoCancel: true,
+      channelShowBadge: true,
+      color: Color(BrandColors.forestGreenArgb),
+    ),
+  );
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<void> show(ProactiveNotification notice) => _plugin.show(
+    id: notice.notificationId,
+    title: notice.title,
+    body: notice.body,
+    notificationDetails: _details,
+    payload: notice.toPayload(),
+  );
+
+  @override
+  Future<void> cancel(String inboxId) =>
+      _plugin.cancel(id: ProactiveNotification.notificationIdFor(inboxId));
+}
+
+/// 判断当前进程是否在 Android 上（供装配层选择分发端）。
+bool get isAndroidTarget =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

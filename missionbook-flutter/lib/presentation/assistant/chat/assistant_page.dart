@@ -1,0 +1,2074 @@
+import '../../../application/errors/user_error_message.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:agent_core/agent_core.dart';
+import 'package:dsh_client/dsh_client.dart' show SessionSummary;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../application/assistant/assistant_controller.dart';
+
+import '../../../application/assistant/development_mode_controller.dart';
+import '../../../application/assistant/development_model_sync.dart';
+import '../../../application/assistant/assistant_attachment.dart';
+import '../../../application/assistant/assistant_image.dart';
+import '../../attachments/photo_capture_panel.dart';
+import '../../widgets/app_confirm_dialog.dart';
+import '../../widgets/adaptive_sheet.dart';
+import '../../../application/assistant/assistant_speech.dart';
+import '../../../domain/entities/proactive_inbox.dart';
+import '../../../application/platform/assistant_attachment_picker.dart';
+import '../../../core/layout/app_layout.dart';
+import '../../../core/layout/ui_scale_scope.dart';
+import '../../../core/theme/app_metrics.dart';
+import '../../../core/theme/colors.dart';
+import '../../widgets/app_page_header.dart';
+import '../../widgets/app_pill_button.dart';
+import '../../widgets/app_illustration.dart';
+import '../../widgets/app_section_card.dart';
+import 'chat_composer_tools.dart';
+import 'chat_welcome.dart';
+import '../../widgets/app_expansion.dart';
+import '../../widgets/app_top_bar.dart';
+import '../../widgets/detail_pane.dart';
+import '../../widgets/page_surface.dart';
+import '../../missions/shared/mission_phase_display.dart';
+import '../history/assistant_history_page.dart';
+import '../history/development_history_page.dart';
+import '../../../application/assistant/assistant_conversation_store.dart';
+import '../shared/assistant_conversation_label.dart';
+import '../shared/assistant_session_list.dart';
+import '../shared/assistant_markdown.dart';
+import '../entry/assistant_scope.dart';
+import '../settings/assistant_model_settings_page.dart';
+import '../settings/assistant_model_picker.dart';
+import '../shared/assistant_turn_content.dart';
+import '../shared/assistant_thinking.dart';
+import '../settings/assistant_settings_page.dart';
+import '../settings/development_mode_settings_page.dart';
+import '../workbench/development_workbench_page.dart';
+import 'development_mode_view.dart';
+import '../shared/assistant_voice_status.dart';
+import '../shared/assistant_output_scroll.dart';
+import '../shared/assistant_proactive_hint_card.dart';
+import '../../../core/theme/app_motion.dart';
+import 'assistant_image_cache.dart';
+part 'assistant_conversation_banners.dart';
+part 'assistant_welcome.dart';
+part 'assistant_message_bubble.dart';
+part 'assistant_composer.dart';
+part 'assistant_context_sheet.dart';
+part 'assistant_turn.dart';
+
+class AssistantPage extends StatefulWidget {
+  const AssistantPage({
+    super.key,
+    required this.controller,
+    required this.development,
+    this.showBack = false,
+    this.initialText,
+    this.initialOperationCallId,
+  });
+  final AssistantController controller;
+
+  /// 应用组合根创建的唯一开发模式状态所有者；页面只消费和发起动作。
+  final DevelopmentModeController development;
+  final bool showBack;
+  final String? initialText;
+  final String? initialOperationCallId;
+  @override
+  State<AssistantPage> createState() => _AssistantPageState();
+}
+
+class _AssistantPageState extends State<AssistantPage> {
+  late final _composer = _AssistantComposer(this);
+  void _update(VoidCallback update) {
+    setState(update);
+    widget.controller.saveAttachments(_draftSession, _attachments);
+  }
+
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  // 图片缓存属于本页：页面卸载后随之释放，不与其他助手页共享可变计数。
+  final _imageCache = AssistantImageCache();
+  final _input = TextEditingController();
+  final _inputFocus = FocusNode();
+  final _sidebarSearch = TextEditingController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  String? _draftSession;
+  bool _followOutput = true;
+  bool _hasNewOutput = false;
+  bool _showJumpToLatest = false;
+  bool _scrollScheduled = false;
+  bool _developmentModeSelected = false;
+  bool _sidebarCollapsed = false;
+  late final DevelopmentModeController _development = widget.development;
+  final _developmentScroll = ScrollController();
+  String? _developmentDraftSession;
+  String _lastDevelopmentStructure = '';
+  bool _developmentFollowOutput = true;
+  bool _developmentScrollScheduled = false;
+  final _readingPositions =
+      <String?, ({double offset, bool follow, bool hasNewOutput})>{};
+  SessionActivity? _lastActivity;
+  String _lastOutputStructure = '';
+  bool _hasOutputStructure = false;
+
+  /// 侧栏/顶栏/输入区依赖的结构性快照签名；仅在其变化时重建外壳，
+  /// 会话语流由会话区自身的 ListenableBuilder 每帧驱动，避免整页跟随通知重建。
+  String _lastChromeSignature = '';
+
+  void _pauseFollowing() {
+    if (_followOutput && mounted) {
+      setState(() {
+        _followOutput = false;
+        _showJumpToLatest = AssistantOutputScroll.shouldShowJumpToLatest(
+          following: _followOutput,
+          hasNewOutput: _hasNewOutput,
+        );
+      });
+    }
+  }
+
+  /// 折叠过程后若仍停在最新位置，恢复跟随输出。
+  void _resumeFollowingIfAtLatest() {
+    if (_followOutput || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _followOutput || !_scroll.hasClients) return;
+      if (!AssistantOutputScroll.isAtLatest(_scroll.position, reverse: false)) {
+        return;
+      }
+      setState(() {
+        _followOutput = true;
+        _hasNewOutput = false;
+        _showJumpToLatest = false;
+      });
+    });
+  }
+
+  static const _contentWidth = AppLayout.assistantPaneMaxWidth;
+  // Windows 吸附短窗专属门槛：比全局 compactHeight 更严，低于它就收起侧栏。
+  static const _overlayCompactHeight = 440.0;
+  final _attachments = <AssistantAttachment>[];
+  bool _picking = false;
+  AssistantVoiceController? _voice;
+  bool _recordingVoice = false;
+  String _voicePrefix = '';
+  String _voiceSuffix = '';
+  TextEditingValue? _voiceDraftBefore;
+  String? _voiceInputError;
+  void _controllerChanged() {
+    if (_developmentModeSelected) {
+      _development.updateModelConfig(_developmentModelConfig());
+      return;
+    }
+    final id = widget.controller.draftKey;
+    final sessionChanged = id != _draftSession;
+    if (sessionChanged) {
+      if (_scroll.hasClients) {
+        _readingPositions[_draftSession] = (
+          offset: _scroll.offset,
+          follow: _followOutput,
+          hasNewOutput: _hasNewOutput,
+        );
+      }
+      if (_recordingVoice) unawaited(_cancelVoiceInput());
+      _draftSession = id;
+      _voiceInputError = null;
+      _input.text = widget.controller.draftFor(id);
+      _attachments
+        ..clear()
+        ..addAll(widget.controller.attachmentsFor(id));
+      final reading = _readingPositions[id];
+      _followOutput = reading?.follow ?? true;
+      _hasNewOutput = reading?.hasNewOutput ?? false;
+      _showJumpToLatest = AssistantOutputScroll.shouldShowJumpToLatest(
+        following: _followOutput,
+        hasNewOutput: _hasNewOutput,
+      );
+      if (!_followOutput && reading != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              widget.controller.draftKey != id ||
+              !_scroll.hasClients) {
+            return;
+          }
+          _scroll.jumpTo(
+            reading.offset
+                .clamp(
+                  _scroll.position.minScrollExtent,
+                  _scroll.position.maxScrollExtent,
+                )
+                .toDouble(),
+          );
+        });
+      }
+    }
+    final outputStructure = _currentOutputStructure();
+    final outputChanged =
+        _hasOutputStructure &&
+        !sessionChanged &&
+        outputStructure != _lastOutputStructure;
+    _lastOutputStructure = outputStructure;
+    _hasOutputStructure = true;
+    _lastActivity = widget.controller.activity;
+    if (outputChanged && !_followOutput && !_hasNewOutput) {
+      setState(() {
+        _hasNewOutput = true;
+        _showJumpToLatest = true;
+      });
+    }
+    _syncDraft();
+    if (_followOutput) _scrollToBottom(animate: false);
+    _syncChrome();
+  }
+
+  /// 侧栏/顶栏/输入区只在结构性快照变化时重建；会话区单独订阅 controller。
+  void _syncChrome() {
+    final signature = _chromeSignature();
+    if (signature == _lastChromeSignature) return;
+    _lastChromeSignature = signature;
+    setState(() {});
+  }
+
+  /// 组合外壳（侧栏标题/选中态、顶栏标题、输入区忙碌态、顶部横幅）依赖的快照。
+  String _chromeSignature() {
+    final controller = widget.controller;
+    final conversations = Object.hashAll(
+      controller.conversations.map(
+        (item) =>
+            Object.hash(item.id, item.title, item.folderName, item.updatedAt),
+      ),
+    );
+    return Object.hash(
+      controller.currentSessionId,
+      conversations,
+      controller.isBusy,
+      controller.isRunning,
+      controller.persona.name,
+      controller.sessionTitle,
+      Object.hash(
+        controller.modelProfileId,
+        controller.modelDisplayName,
+        controller.reasoningEffort,
+        Object.hashAll(controller.reasoningEfforts),
+        controller.initialized,
+      ),
+      controller.errorMessage,
+      controller.hasCredential,
+      controller.memoryWarning,
+      controller.unavailableReference,
+      controller.reference,
+      controller.needsOutcomeResolution,
+      controller.compacting,
+      controller.initializing,
+      controller.unsentDrafts.length,
+    ).toString();
+  }
+
+  String _currentOutputStructure() {
+    final messages = widget.controller.transcript
+        .map((message) => '${message.runtimeType}:${message.id}')
+        .join('|');
+    final operations = widget.controller.operations
+        .map(
+          (operation) =>
+              '${operation.callId}:${operation.status.name}:${operation.output?.hashCode}:${operation.error?.hashCode}:${operation.planChecking}:${operation.planPreviewReady}:${operation.planPreviewError?.hashCode}:${operation.planConflicts.length}:${operation.historyMissions.length}',
+        )
+        .join('|');
+    return '$messages/$operations';
+  }
+
+  void _syncDraft() {
+    if (_developmentModeSelected) return;
+    final controller = widget.controller;
+    if (!mounted || _draftSession != controller.draftKey) return;
+    final draft = controller.draftFor(_draftSession);
+    if (!_recordingVoice && _input.text != draft) {
+      _input.value = TextEditingValue(
+        text: draft,
+        selection: TextSelection.collapsed(offset: draft.length),
+      );
+    }
+    final files = controller.attachmentsFor(_draftSession);
+    if (!listEquals(_attachments, files)) {
+      setState(
+        () => _attachments
+          ..clear()
+          ..addAll(files),
+      );
+    }
+  }
+
+  /// 流式增量不再触发整页重建，跟随输出需要在这里单独滚动。
+  void _liveActivityChanged() {
+    if (!mounted || _developmentModeSelected) return;
+    final activity = widget.controller.activity;
+    final previous = _lastActivity;
+    _lastActivity = activity;
+    if (_followOutput) {
+      _scrollToBottom(animate: false);
+    } else if (!_hasNewOutput &&
+        widget.controller.draftKey == _draftSession &&
+        previous != null &&
+        ((activity.text != previous.text && activity.text.isNotEmpty) ||
+            (activity.thinking != previous.thinking &&
+                activity.thinking.isNotEmpty) ||
+            (activity.toolName != previous.toolName &&
+                activity.toolName != null) ||
+            activity.attempt > previous.attempt)) {
+      setState(() {
+        _hasNewOutput = true;
+        _showJumpToLatest = true;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _draftSession = widget.controller.draftKey;
+    _lastActivity = widget.controller.activity;
+    _lastOutputStructure = _currentOutputStructure();
+    _hasOutputStructure = true;
+    _lastChromeSignature = _chromeSignature();
+    widget.controller.addListener(_controllerChanged);
+    widget.controller.liveActivity.addListener(_liveActivityChanged);
+    _development.addListener(_developmentChanged);
+    _development.updateModelConfig(_developmentModelConfig());
+    _developmentScroll.addListener(_developmentScrollChanged);
+    _input.text = widget.initialText ?? widget.controller.draft;
+    if (widget.initialText != null) {
+      widget.controller.saveDraft(_draftSession, _input.text);
+    }
+    widget.controller.draftChanges.addListener(_syncDraft);
+    _attachments.addAll(widget.controller.attachmentsFor(_draftSession));
+    unawaited(widget.controller.initialize());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final voice = AssistantScope.maybeOf(context)?.voice;
+    if (_voice != voice) {
+      _voice?.removeListener(_voiceChanged);
+      _voice = voice;
+      _voice?.addListener(_voiceChanged);
+      // 进入文字聊天不加载语音模型；首次录音时由语音服务按需准备。
+    }
+  }
+
+  void _voiceChanged() {
+    if (!mounted) return;
+    final voice = _voice!;
+    if (_recordingVoice) {
+      final text = voice.text;
+      if (text.isNotEmpty) {
+        _input.value = TextEditingValue(
+          text: '$_voicePrefix$text$_voiceSuffix',
+          selection: TextSelection.collapsed(
+            offset: _voicePrefix.length + text.length,
+          ),
+        );
+        widget.controller.saveDraft(_draftSession, _input.text);
+      }
+      if (!voice.listening && !voice.busy) {
+        _recordingVoice = false;
+        _voiceInputError = voice.error;
+        if (text.isEmpty) {
+          _input.value = _voiceDraftBefore ?? _input.value;
+        }
+        _voiceDraftBefore = null;
+        widget.controller.saveDraft(_draftSession, _input.text);
+      }
+    }
+    setState(() {});
+  }
+
+  Future<void> _cancelVoiceInput() async {
+    if (!_recordingVoice) return;
+    // 先撤销页面对识别回调的所有权，再恢复录音前的文字与光标。
+    _recordingVoice = false;
+    _input.value = _voiceDraftBefore ?? _input.value;
+    _voiceDraftBefore = null;
+    _voiceInputError = null;
+    widget.controller.saveDraft(_draftSession, _input.text);
+    setState(() {});
+    await _voice?.cancel();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_controllerChanged);
+    widget.controller.liveActivity.removeListener(_liveActivityChanged);
+    widget.controller.draftChanges.removeListener(_syncDraft);
+    if (_developmentModeSelected) {
+      _development.saveDraft(_input.text);
+    } else if (_input.text != widget.controller.draftFor(_draftSession)) {
+      widget.controller.saveDraft(_draftSession, _input.text);
+    }
+    _development.removeListener(_developmentChanged);
+    _developmentScroll.removeListener(_developmentScrollChanged);
+    // 控制器属于应用组合根：页面关闭只保存草稿，不停止聊天页共享的 DSH。
+    _developmentScroll.dispose();
+    if (_recordingVoice && _voiceDraftBefore != null) {
+      widget.controller.saveDraft(_draftSession, _voiceDraftBefore!.text);
+    }
+    _voice?.removeListener(_voiceChanged);
+    if (_recordingVoice) unawaited(_voice?.cancel());
+    _input.dispose();
+    _inputFocus.dispose();
+    _sidebarSearch.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return Scaffold(
+      key: _scaffoldKey,
+      drawerEnableOpenDragGesture: false,
+      // 开发会话在窄屏用同一份侧栏做模态抽屉；常驻侧栏由宽度和高度共同决定。
+      drawer: _developmentModeSelected ? _buildDevelopmentDrawer() : null,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            key: const Key('assistant-page-content'),
+            constraints: BoxConstraints(maxWidth: _pageMaxWidth(context)),
+            // 侧栏、顶栏、输入区与布局断点不订阅 controller 的流式通知，
+            // 只在结构性变化（本页 setState）时重建；会话区单独订阅。
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final wide = _developmentModeSelected
+                    ? _developmentSidebarFits(box.maxWidth)
+                    : _useSidebar(box.maxWidth);
+                final sidebarVisible = wide && !_sidebarCollapsed;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (wide)
+                      AnimatedContainer(
+                        key: const Key('assistant-sidebar-pane'),
+                        duration: AppMotion.resolve(
+                          context,
+                          AppMotion.navigation,
+                        ),
+                        curve: AppMotion.curve,
+                        width: sidebarVisible
+                            ? _sidebarWidth(box.maxWidth)
+                            : AppMetrics.touchTargetMin,
+                        child: sidebarVisible
+                            ? _buildSidebar(controller)
+                            : _buildCollapsedSidebar(),
+                      ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          if (widget.showBack)
+                            _buildTopBar(
+                              wide: wide,
+                              compactActions: box.maxWidth < 520,
+                            )
+                          else
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                AppLayout.horizontalPadding(context),
+                                AppLayout.horizontalPadding(context),
+                                AppLayout.horizontalPadding(context),
+                                0,
+                              ),
+                              child: LayoutBuilder(
+                                builder: (context, headerBox) => AppPageHeader(
+                                  title: _developmentModeSelected
+                                      ? '开发'
+                                      : controller.persona.name,
+                                  subtitle: _pageSubtitle(controller),
+                                  action: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (_developmentModeSelected && !wide)
+                                        _buildDevelopmentSidebarButton(),
+                                      if (!wide || _sidebarCollapsed)
+                                        _buildCompactModeMenu(),
+                                      ..._activeHeaderActions(
+                                        showNew: !wide || _sidebarCollapsed,
+                                        compact: headerBox.maxWidth < 520,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Expanded(
+                            child: _developmentModeSelected
+                                ? _buildDevelopmentConversation()
+                                : _buildPlanningConversation(controller),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 顶栏只占正文列；侧栏因此从屏幕顶部贯通到底部，不再出现色块接缝。
+  Widget _buildTopBar({required bool wide, required bool compactActions}) =>
+      AppTopBar(
+        title: _developmentModeSelected
+            ? (_development.currentSessionTitle ?? '开发')
+            : widget.controller.currentSessionId == null
+            ? widget.controller.persona.name
+            : widget.controller.sessionTitle,
+        // 顶栏返回与系统返回同义：手动折叠时先恢复两栏，再考虑离开。
+        onBack: _handleBack,
+        maxContentWidth: _pageMaxWidth(context),
+        actions: [
+          if (_developmentModeSelected && (!wide || _sidebarCollapsed))
+            _buildDevelopmentSidebarButton(),
+          // 常驻侧栏已经包含模式切换。
+          if (!wide || _sidebarCollapsed) _buildCompactModeMenu(),
+          ..._activeHeaderActions(
+            showNew: !wide || _sidebarCollapsed,
+            compact: compactActions,
+          ),
+        ],
+      );
+
+  Widget _pageSubtitle(AssistantController controller) {
+    final text = _developmentModeSelected
+        ? [
+            if (_development.currentSessionTitle != null)
+              _development.currentSessionTitle!,
+            if (_development.workspacePath.isNotEmpty)
+              _development.workspacePath,
+            _development.modelDisplayName,
+          ].join(' · ')
+        : '${controller.sessionTitle} · ${controller.modelDisplayName}';
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.bodyMedium,
+    );
+  }
+
+  Widget _buildPlanningConversation(AssistantController controller) {
+    final padding = AppLayout.assistantReadingPadding(context);
+    final conversation = Column(
+      children: [
+        if (controller.reference != null)
+          _ReferenceBanner(controller: controller),
+        if (controller.unavailableReference != null)
+          Padding(
+            padding: const EdgeInsets.all(AppMetrics.spaceMd),
+            child: Text(
+              controller.unavailableReference!,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        if (controller.memoryWarning != null)
+          Semantics(
+            key: const Key('assistant-memory-warning'),
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.all(AppMetrics.spaceMd),
+              child: Text(
+                controller.memoryWarning!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
+        // 错误与凭据提示固定在列表上方，不会被滚动内容带走。
+        if (controller.errorMessage != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              padding,
+              AppMetrics.spaceSm,
+              padding,
+              0,
+            ),
+            child: _ErrorBanner(
+              controller: controller,
+              onSettings: _openSettings,
+            ),
+          ),
+        if (controller.initialized && !controller.hasCredential)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              padding,
+              AppMetrics.spaceSm,
+              padding,
+              0,
+            ),
+            child: _CredentialBanner(
+              hasModel: controller.isProfileSelectable(
+                controller.modelProfileId,
+              ),
+              onPressed: _openModelSettings,
+            ),
+          ),
+        // 仅会话区订阅 controller 的每次结构性通知；上方横幅、结果提示与输入区
+        // 由 _syncChrome 的结构性快照驱动，长会话操作状态变化时不再重排整页。
+        Expanded(
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              if (controller.initializing && controller.transcript.isEmpty) {
+                return const Center(
+                  child: CircularProgressIndicator(semanticsLabel: '正在初始化助手'),
+                );
+              }
+              return _buildConversation(controller);
+            },
+          ),
+        ),
+        if (controller.needsOutcomeResolution)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: padding),
+            child: _OutcomePendingBanner(
+              onNewSession: controller.isBusy ? null : _newSession,
+            ),
+          ),
+        _ProactiveInboxBanner(controller: controller, padding: padding),
+        _buildComposer(controller),
+      ],
+    );
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppLayout.assistantReadingMaxWidth + 2 * padding,
+        ),
+        child: conversation,
+      ),
+    );
+  }
+
+
+  Widget _buildDevelopmentConversation() => Column(
+    children: [
+      Expanded(
+        child: DevelopmentModeView(
+          controller: _development,
+          scrollController: _developmentScroll,
+          onUsePrompt: _useDevelopmentPrompt,
+          onOpenSettings: _openSettings,
+          onPickWorkspace: _pickDevelopmentWorkspace,
+        ),
+      ),
+      if (_development.connected)
+        DevelopmentComposer(
+          controller: _development,
+          input: _input,
+          focusNode: _inputFocus,
+          onSend: _sendDevelopment,
+          onStop: () => unawaited(_development.stop()),
+          onOpenSettings: _openSettings,
+          onPickWorkspace: () => unawaited(_pickDevelopmentWorkspace()),
+          onPickModel: _switchDevelopmentModel,
+          reasoningEfforts: _developmentReasoningEfforts(),
+          reasoningEffort: _developmentReasoningEffort(),
+          onSelectReasoningEffort: _selectDevelopmentReasoningEffort,
+        ),
+    ],
+  );
+
+  List<Widget> _activeHeaderActions({
+    required bool showNew,
+    required bool compact,
+  }) => _developmentModeSelected
+      ? _developmentHeaderActions(showNew, compact)
+      : _headerActions(showNew);
+
+  List<Widget> _developmentHeaderActions(bool showNew, bool compact) {
+    final connected = _development.connected;
+    // 环境未连接或本轮进行中时，不可用的动作直接隐藏，不占位显示为灰色。
+    final idle = connected && !_development.isRunning && !_development.sending;
+    if (connected && compact) {
+      return [
+        PopupMenuButton<VoidCallback>(
+          tooltip: '更多开发操作',
+          icon: const Icon(Icons.more_horiz_rounded),
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            if (idle && showNew)
+              PopupMenuItem(
+                value: _newDevelopmentSession,
+                child: const Text('新会话'),
+              ),
+            PopupMenuItem(
+              value: _openDevelopmentHistory,
+              child: const Text('开发会话历史'),
+            ),
+            PopupMenuItem(
+              value: _openDevelopmentWorkbench,
+              child: const Text('开发工作台'),
+            ),
+            PopupMenuItem(value: _openSettings, child: const Text('开发模式设置')),
+          ],
+        ),
+      ];
+    }
+    return [
+      if (idle && showNew)
+        IconButton(
+          key: const Key('assistant-new-session'),
+          tooltip: '新会话',
+          onPressed: _newDevelopmentSession,
+          icon: const Icon(Icons.add_comment_outlined),
+        ),
+      if (connected)
+        IconButton(
+          key: const Key('assistant-history'),
+          tooltip: '开发会话历史',
+          onPressed: _openDevelopmentHistory,
+          icon: const Icon(Icons.history_outlined),
+        ),
+      if (connected)
+        IconButton(
+          key: const Key('assistant-development-workbench'),
+          tooltip: '开发工作台',
+          onPressed: _openDevelopmentWorkbench,
+          icon: const Icon(Icons.widgets_outlined),
+        ),
+      IconButton(
+        key: const Key('assistant-settings'),
+        tooltip: '开发模式设置',
+        onPressed: _openSettings,
+        icon: const Icon(Icons.tune_outlined),
+      ),
+    ];
+  }
+
+  Widget _buildDevelopmentSidebarContent() => DevelopmentSidebar(
+    controller: _development,
+    search: _sidebarSearch,
+    onNewSession: () => unawaited(_newDevelopmentSession()),
+    onOpenSession: (id) => unawaited(_selectDevelopmentSession(id)),
+    onRenameSession: (session) => unawaited(_renameDevelopmentSession(session)),
+  );
+
+  Widget _buildSidebar(AssistantController controller) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.appColors.surfaceMuted,
+        border: Border(
+          right: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: true,
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppMetrics.spaceXl,
+            AppMetrics.spaceLg,
+            AppMetrics.spaceMd,
+            AppMetrics.spaceXl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: _buildModePill()),
+                  IconButton(
+                    key: const Key('assistant-sidebar-collapse'),
+                    tooltip: '收起会话侧栏',
+                    onPressed: () => setState(() => _sidebarCollapsed = true),
+                    icon: const Icon(Icons.keyboard_double_arrow_left_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppMetrics.spaceLg),
+              if (_developmentModeSelected)
+                Expanded(child: _buildDevelopmentSidebarContent())
+              else ...[
+                AssistantSessionToolbar(
+                  search: _sidebarSearch,
+                  searchKey: const Key('assistant-sidebar-search-input'),
+                  onNew: controller.isBusy ? null : _newSession,
+                ),
+                const SizedBox(height: AppMetrics.spaceSm),
+                Expanded(
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _sidebarSearch,
+                    builder: (context, value, _) =>
+                        _sidebarConversations(controller, value.text),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModePill() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    const inset = AppMetrics.spaceXs;
+    const verticalInset = AppMetrics.spaceSm;
+    final track = colors.surfaceContainerLow;
+    final selection = Color.alphaBlend(
+      colors.primary.withValues(alpha: .24),
+      track,
+    );
+    final hoveredLabel = Color.alphaBlend(
+      colors.onSurface.withValues(alpha: .4),
+      colors.onSurfaceVariant,
+    );
+
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 100 + scaler.scale(76)),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final showIcons = box.maxWidth >= 62 + 2 * scaler.scale(32);
+
+            Widget option(bool development) {
+              final selected = development == _developmentModeSelected;
+              return Expanded(
+                child: Semantics(
+                  selected: selected,
+                  inMutuallyExclusiveGroup: true,
+                  child: AppPillButton(
+                    onPressed: () => _selectMode(development),
+                    foreground: selected
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant,
+                    highlightForeground: selected
+                        ? colors.onSurface
+                        : hoveredLabel,
+                    textStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                    hitPadding: const EdgeInsets.symmetric(
+                      horizontal: inset,
+                      vertical: verticalInset,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 30),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (showIcons) ...[
+                            Icon(
+                              development
+                                  ? Icons.code_rounded
+                                  : Icons.event_note_rounded,
+                              size: 16,
+                            ),
+                            const SizedBox(width: AppMetrics.spaceXs),
+                          ],
+                          Flexible(
+                            child: Text(
+                              development ? '开发' : '规划',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Stack(
+              key: const Key('assistant-mode-switch'),
+              children: [
+                Positioned.fill(
+                  top: inset,
+                  bottom: inset,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: track,
+                      shape: StadiumBorder(
+                        side: BorderSide(color: colors.outlineVariant),
+                      ),
+                    ),
+                  ),
+                ),
+                // 两个命中区各占一半。选中底色和焦点框在各自半区内左右留白。
+                Positioned.fill(
+                  top: verticalInset,
+                  bottom: verticalInset,
+                  child: AnimatedAlign(
+                    alignment: _developmentModeSelected
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.centerStart,
+                    duration: AppMotion.resolve(context, AppMotion.quick),
+                    curve: AppMotion.curve,
+                    child: FractionallySizedBox(
+                      widthFactor: .5,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: inset),
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: selection,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(children: [option(false), option(true)]),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactModeMenu() => PopupMenuButton<bool>(
+    key: const Key('assistant-mode-switch-compact'),
+    tooltip: _developmentModeSelected ? '当前模式：开发' : '当前模式：规划',
+    onSelected: _selectMode,
+    itemBuilder: (context) => [
+      PopupMenuItem<bool>(
+        value: false,
+        child: Row(
+          children: [
+            const Icon(Icons.route_outlined),
+            const SizedBox(width: AppMetrics.spaceSm),
+            const Expanded(child: Text('规划')),
+            if (!_developmentModeSelected) const Icon(Icons.check_rounded),
+          ],
+        ),
+      ),
+      PopupMenuItem<bool>(
+        value: true,
+        child: Row(
+          children: [
+            const Icon(Icons.code_rounded),
+            const SizedBox(width: AppMetrics.spaceSm),
+            const Expanded(child: Text('开发')),
+            if (_developmentModeSelected) const Icon(Icons.check_rounded),
+          ],
+        ),
+      ),
+    ],
+    style: IconButton.styleFrom(
+      minimumSize: const Size.square(AppMetrics.touchTargetMin),
+    ),
+    icon: Icon(
+      _developmentModeSelected ? Icons.code_rounded : Icons.route_outlined,
+    ),
+  );
+
+  void _selectMode(bool selected) {
+    if (selected == _developmentModeSelected) return;
+    if (_recordingVoice) unawaited(_cancelVoiceInput());
+    if (_developmentModeSelected) {
+      _development.saveDraft(_input.text);
+    } else {
+      widget.controller.saveDraft(_draftSession, _input.text);
+    }
+    _inputFocus.unfocus();
+    setState(() {
+      _developmentModeSelected = selected;
+      _sidebarSearch.clear();
+      if (selected) {
+        _developmentDraftSession = _development.currentSessionId;
+        _loadDevelopmentDraft();
+        _development.updateModelConfig(_developmentModelConfig());
+        _developmentFollowOutput = true;
+        _lastDevelopmentStructure = '';
+      } else {
+        _draftSession = widget.controller.draftKey;
+        _input.value = TextEditingValue(
+          text: widget.controller.draftFor(_draftSession),
+          selection: TextSelection.collapsed(
+            offset: widget.controller.draftFor(_draftSession).length,
+          ),
+        );
+        _attachments
+          ..clear()
+          ..addAll(widget.controller.attachmentsFor(_draftSession));
+      }
+    });
+    if (selected) {
+      unawaited(_development.activate(config: _developmentModelConfig()));
+      _scrollDevelopmentToBottom();
+    } else {
+      _scrollToBottom(animate: false);
+    }
+  }
+
+  DevelopmentModelConfig _developmentModelConfig() =>
+      DevelopmentModelConfig.fromCatalog(widget.controller.providerCatalog);
+
+  List<ReasoningEffort> _developmentReasoningEfforts() => [
+    for (final level in _development.offeredReasoningEfforts)
+      ReasoningEffort.values.byName(level),
+  ];
+
+  ReasoningEffort? _developmentReasoningEffort() => ReasoningEffort.values
+      .where((level) => level.name == _development.selectedReasoningEffort)
+      .firstOrNull;
+
+  Future<void> _selectDevelopmentReasoningEffort(ReasoningEffort effort) async {
+    try {
+      await _development.selectReasoningEffort(effort.name);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_development.describeError(error))),
+      );
+    }
+  }
+
+  void _developmentChanged() {
+    if (!mounted || !_developmentModeSelected) return;
+    final session = _development.currentSessionId;
+    if (session != _developmentDraftSession) {
+      _developmentDraftSession = session;
+      _loadDevelopmentDraft();
+      _developmentFollowOutput = true;
+      _scrollDevelopmentToBottom();
+    }
+    final structure = [
+      _development.connected,
+      _development.currentSessionId,
+      _development.isRunning,
+      _development.pendingApprovals.length,
+      _development.transcript.items.map((item) => item.key).join(','),
+      _development.modelDisplayName,
+      _development.error,
+      _development.modelWarning,
+    ].join('|');
+    final changed = structure != _lastDevelopmentStructure;
+    _lastDevelopmentStructure = structure;
+    if (changed && _developmentFollowOutput) _scrollDevelopmentToBottom();
+    setState(() {});
+  }
+
+  void _loadDevelopmentDraft() {
+    final draft = _development.draft;
+    if (!_recordingVoice && _input.text != draft) {
+      _input.value = TextEditingValue(
+        text: draft,
+        selection: TextSelection.collapsed(offset: draft.length),
+      );
+    }
+  }
+
+  void _developmentScrollChanged() {
+    if (!mounted || !_developmentScroll.hasClients) return;
+    final position = _developmentScroll.position;
+    final atLatest = position.maxScrollExtent - position.pixels < 80;
+    if (atLatest != _developmentFollowOutput) {
+      setState(() => _developmentFollowOutput = atLatest);
+    }
+  }
+
+  void _scrollDevelopmentToBottom() {
+    if (_developmentScrollScheduled) return;
+    _developmentScrollScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _developmentScrollScheduled = false;
+      if (!mounted ||
+          !_developmentScroll.hasClients ||
+          !_developmentFollowOutput) {
+        return;
+      }
+      _developmentScroll.jumpTo(_developmentScroll.position.maxScrollExtent);
+    });
+  }
+
+  void _useDevelopmentPrompt(String prompt) {
+    _input.value = TextEditingValue(
+      text: prompt,
+      selection: TextSelection.collapsed(offset: prompt.length),
+    );
+    _development.saveDraft(prompt);
+    _inputFocus.requestFocus();
+  }
+
+  Future<void> _newDevelopmentSession() async {
+    if (!_development.connected) {
+      await _development.activate(config: _developmentModelConfig());
+      return;
+    }
+    _development.saveDraft(_input.text);
+    final before = _development.currentSessionId;
+    try {
+      await _development.startNewSession();
+      if (!mounted) return;
+      if (_development.currentSessionId != before) {
+        _loadDevelopmentDraft();
+        _developmentFollowOutput = true;
+        _scrollDevelopmentToBottom();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_development.describeError(error))),
+      );
+    }
+  }
+
+  Future<void> _selectDevelopmentSession(String id) async {
+    if (id == _development.currentSessionId) return;
+    _development.saveDraft(_input.text);
+    try {
+      await _development.openSession(id);
+      if (!mounted) return;
+      _loadDevelopmentDraft();
+      _developmentFollowOutput = true;
+      _scrollDevelopmentToBottom();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_development.describeError(error))),
+      );
+    }
+  }
+
+  Future<void> _renameDevelopmentSession(SessionSummary session) async {
+    final title = await showAssistantRenameDialog(
+      context,
+      initialTitle: _development.sessionTitle(session),
+    );
+    if (title == null || !mounted) return;
+    try {
+      await _development.renameSession(session.sessionId, title);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_development.describeError(error))),
+      );
+    }
+  }
+
+  Future<void> _pickDevelopmentWorkspace() async {
+    if (!_development.connected) {
+      await _development.activate(config: _developmentModelConfig());
+      if (!mounted) return;
+      if (!_development.connected) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_development.error ?? '请先安装并启动本机开发环境')),
+        );
+        return;
+      }
+    }
+    final workspace = await showDevelopmentWorkspacePicker(
+      context,
+      _development,
+    );
+    if (workspace == null || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('新开发会话将使用 ${workspace.path}')));
+  }
+
+  Future<void> _sendDevelopment() async {
+    final text = _input.text.trim();
+    if (text.isEmpty ||
+        !_development.connected ||
+        _development.isRunning ||
+        _development.sending ||
+        _development.syncingModels) {
+      return;
+    }
+    _input.clear();
+    _development.saveDraft('');
+    _developmentFollowOutput = true;
+    try {
+      await _development.send(text);
+    } catch (_) {
+      if (!mounted) return;
+      if (_input.text.isEmpty) {
+        _input.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+        _development.saveDraft(text);
+      }
+    }
+    if (mounted) _scrollDevelopmentToBottom();
+  }
+
+  Future<void> _switchDevelopmentModel() async {
+    if (!_development.canChangeModel) return;
+    final sessionId = _development.currentSessionId;
+    final catalog = widget.controller.providerCatalog;
+    final choices = <({ProviderConfig provider, ProviderModel model})>[
+      for (final model in catalog.models)
+        if (catalog.isSelectable(model.profileId))
+          if (catalog.providerForProfile(model.profileId) case final provider?)
+            (provider: provider, model: model),
+    ];
+    final selected = await showDialog<String>(
+      context: context,
+      animationStyle: AppMotion.overlayStyle(context),
+      builder: (_) => AssistantModelChoicePicker(
+        title: '开发会话模型',
+        choices: choices,
+        selectedProfileId: _development.selectedProfileId,
+      ),
+    );
+    if (!mounted ||
+        selected == null ||
+        !_developmentModeSelected ||
+        sessionId != _development.currentSessionId) {
+      return;
+    }
+    try {
+      await _development.selectModel(selected);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_development.describeError(error))),
+      );
+    }
+  }
+
+  Future<void> _openDevelopmentHistory() async {
+    _development.saveDraft(_input.text);
+    await openDetailPane<void>(
+      context,
+      label: '开发会话历史',
+      builder: (_) => DevelopmentHistoryPage(controller: _development),
+    );
+    if (mounted) {
+      _loadDevelopmentDraft();
+      _scrollDevelopmentToBottom();
+    }
+  }
+
+  Future<void> _openDevelopmentWorkbench() async {
+    _development.saveDraft(_input.text);
+    await openDetailPane<void>(
+      context,
+      label: '开发工作台',
+      builder: (_) => DevelopmentWorkbenchPage(
+        controller: _development,
+        // 技能调用与创建模板都只填入输入框，由用户确认后再发送。
+        onUseSkill: _useDevelopmentPrompt,
+        onCreateSkill: _useDevelopmentPrompt,
+      ),
+    );
+    if (mounted) {
+      _loadDevelopmentDraft();
+      _scrollDevelopmentToBottom();
+    }
+  }
+
+  Widget _sidebarConversations(AssistantController controller, String query) {
+    final conversations = controller.conversations
+        .where((item) => assistantConversationMatches(item, query))
+        .toList();
+    final folders = <String?, List<AssistantConversationSummary>>{};
+    for (final item in conversations) {
+      folders.putIfAbsent(item.folderName, () => []).add(item);
+    }
+    return AssistantSessionList(
+      itemKeyPrefix: 'assistant-sidebar',
+      searching: query.trim().isNotEmpty,
+      emptyLabel: query.trim().isEmpty ? '还没有会话' : '没有匹配的会话',
+      groups: [
+        for (final group in folders.entries)
+          AssistantSessionGroup(
+            id: group.key ?? '',
+            label: group.key ?? '未分组会话',
+            onNew: group.key == null || controller.isBusy
+                ? null
+                : () => _newSession(folderName: group.key),
+            entries: [
+              for (final item in group.value)
+                AssistantSessionEntry(
+                  id: item.id,
+                  title: item.title,
+                  timeLabel: assistantConversationTimeLabel(item),
+                  selected: item.id == controller.currentSessionId,
+                  enabled: !controller.isBusy,
+                  onTap: controller.isBusy
+                      ? null
+                      : () => _selectConversation(item.id),
+                  onMove: () =>
+                      moveAssistantConversation(context, controller, item),
+                  onRename: () => _renameConversation(item),
+                  onDelete: () => _deleteConversation(item),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _renameConversation(
+    AssistantConversationSummary conversation,
+  ) async {
+    final title = await showAssistantRenameDialog(
+      context,
+      initialTitle: conversation.title,
+    );
+    if (title == null || !mounted) return;
+    try {
+      await widget.controller.renameConversation(conversation.id, title);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(userErrorMessage(error, fallback: '会话操作未完成，请重试')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteConversation(
+    AssistantConversationSummary conversation,
+  ) async {
+    final confirmed = await AppConfirmDialog.show(
+      context: context,
+      title: '删除这段会话？',
+      message: '只删除“${conversation.title}”的聊天记录，不会删除任务、目标或执行事实。',
+      cancelText: '保留会话',
+      confirmText: '删除会话',
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.controller.deleteConversation(conversation.id);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(userErrorMessage(error, fallback: '会话操作未完成，请重试')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _selectConversation(String id) async {
+    try {
+      await widget.controller.openConversation(id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('会话暂时无法打开，请重试')));
+      }
+    }
+  }
+
+  bool _useSidebar(double width) {
+    final size = MediaQuery.sizeOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    // A snapped Windows window can be wide but too short for a usable sidebar.
+    if (defaultTargetPlatform == TargetPlatform.windows &&
+        size.height < _overlayCompactHeight) {
+      return false;
+    }
+    return width >= AppLayout.assistantSidebarBreakpoint * textScale;
+  }
+
+  /// 开发会话的常驻侧栏：expanded、宽度足够且高度不低于 480。
+  bool _developmentSidebarFits(double width) {
+    final size = MediaQuery.sizeOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return AppLayout.showsPersistentAssistantSidebar(
+      width: width,
+      height: size.height,
+      textScale: textScale,
+    );
+  }
+
+  Widget _buildDevelopmentSidebarButton({bool collapsed = false}) => IconButton(
+    key: const Key('assistant-development-sidebar'),
+    tooltip: collapsed ? '展开会话侧栏' : '会话与工作区',
+    onPressed: collapsed
+        ? () => setState(() => _sidebarCollapsed = false)
+        : _openDevelopmentSidebar,
+    icon: Icon(
+      collapsed
+          ? Icons.keyboard_double_arrow_right_rounded
+          : Icons.menu_open_rounded,
+    ),
+  );
+
+  Widget _buildCollapsedSidebar() => DecoratedBox(
+    key: const Key('assistant-sidebar-collapsed'),
+    decoration: BoxDecoration(
+      color: context.appColors.surfaceMuted,
+      border: Border(
+        right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+    ),
+    child: SafeArea(
+      top: true,
+      bottom: false,
+      child: Column(
+        children: [
+          IconButton(
+            key: const Key('assistant-sidebar-expand'),
+            tooltip: '展开会话侧栏',
+            onPressed: () => setState(() => _sidebarCollapsed = false),
+            icon: const Icon(Icons.keyboard_double_arrow_right_rounded),
+          ),
+          const Divider(height: AppMetrics.spaceMd),
+          Icon(
+            _developmentModeSelected
+                ? Icons.code_rounded
+                : Icons.route_outlined,
+            size: AppMetrics.iconMd,
+            color: context.appColors.primary,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _openDevelopmentSidebar() => _scaffoldKey.currentState?.openDrawer();
+
+  void _closeDevelopmentDrawer() {
+    final scaffold = _scaffoldKey.currentState;
+    if (scaffold != null && scaffold.isDrawerOpen) scaffold.closeDrawer();
+  }
+
+  Widget _buildDevelopmentDrawer() => DevelopmentSidebarDrawer(
+    controller: _development,
+    search: _sidebarSearch,
+    onNewSession: () {
+      _closeDevelopmentDrawer();
+      unawaited(_newDevelopmentSession());
+    },
+    onOpenSession: (id) {
+      _closeDevelopmentDrawer();
+      unawaited(_selectDevelopmentSession(id));
+    },
+    onRenameSession: (session) {
+      _closeDevelopmentDrawer();
+      unawaited(_renameDevelopmentSession(session));
+    },
+  );
+
+  /// 整窗呈现时与其他页面一样铺满工作区；并排右栏保留助手阅读限宽。
+  double _pageMaxWidth(BuildContext context) =>
+      pageContentMaxWidth(context, _contentWidth);
+
+  /// 会话侧栏按页面宽度自适应；比例缩放最小/最大宽，但保留可用范围。
+  double _sidebarWidth(double availableWidth) {
+    final factor = UiScaleScope.factorOf(context);
+    final scaled = (availableWidth * .18).clamp(248.0 * factor, 288.0 * factor);
+    return scaled.clamp(240.0, 400.0).toDouble();
+  }
+
+  /// 空白页明确选择新会话默认模型，已有会话只切换当前模型。
+  Future<void> _switchModel() async {
+    final controller = widget.controller;
+    final sessionId = controller.currentSessionId;
+    final catalog = controller.providerCatalog;
+    final choices = <({ProviderConfig provider, ProviderModel model})>[
+      for (final model in catalog.models)
+        if (catalog.isSelectable(model.profileId))
+          if (catalog.providerForProfile(model.profileId) case final provider?)
+            (provider: provider, model: model),
+    ];
+    if (choices.isEmpty) {
+      await _openModelSettings();
+      return;
+    }
+    final selected = await showDialog<String>(
+      context: context,
+      animationStyle: AppMotion.overlayStyle(context),
+      builder: (_) => AssistantModelChoicePicker(
+        title: sessionId == null ? '新会话默认模型' : '当前会话模型',
+        choices: choices,
+        selectedProfileId: controller.modelProfileId,
+      ),
+    );
+    if (!mounted ||
+        selected == null ||
+        _developmentModeSelected ||
+        sessionId != controller.currentSessionId ||
+        controller.isBusy) {
+      return;
+    }
+    try {
+      if (sessionId == null) {
+        await controller.setDefaultModels(
+          main: selected,
+          summary: controller.providerCatalog.selection.summaryProfileId,
+        );
+      } else {
+        await controller.selectSessionModel(selected);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(userErrorMessage(error, fallback: '模型切换未完成，请重试')),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _replyBubble(
+    AssistantMessage message,
+    ContentBlock block,
+    String key,
+    bool streaming,
+    AssistantMarkdownSlice? slice,
+    bool first,
+    bool last,
+  ) => _MessageBubble(
+    key: ValueKey(key),
+    message: message,
+    imageCache: _imageCache,
+    visibleContent: [block],
+    isUser: false,
+    streaming: streaming,
+    markdownSlice: slice,
+    firstSlice: first,
+    lastSlice: last,
+    onShowActions: last && !widget.controller.isBusy
+        ? () => _showMessageActions(message)
+        : null,
+  );
+
+  /// 当前最后一条助手消息；只有它可以“重新回答”。
+  String? get _latestAssistantId {
+    String? id;
+    for (final message in widget.controller.transcript) {
+      if (message is AssistantMessage) id = message.id;
+    }
+    return id;
+  }
+
+  Future<void> _showMessageActions(AgentMessage message) async {
+    final controller = widget.controller;
+    if (controller.isBusy) return;
+    final isUser = message is UserMessage;
+    final isLatestAssistant =
+        message is AssistantMessage && message.id == _latestAssistantId;
+    final choice = await showAdaptiveSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('assistant-copy-message'),
+                leading: const Icon(Icons.copy_rounded),
+                title: const Text('复制内容'),
+                onTap: () => Navigator.of(context).pop('copy'),
+              ),
+              if (isUser)
+                ListTile(
+                  key: const Key('assistant-edit-resend'),
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('编辑后重发'),
+                  onTap: () => Navigator.of(context).pop('edit'),
+                ),
+              if (isLatestAssistant)
+                ListTile(
+                  key: const Key('assistant-regenerate'),
+                  leading: const Icon(Icons.refresh),
+                  title: const Text('重新回答'),
+                  onTap: () => Navigator.of(context).pop('regenerate'),
+                ),
+              ListTile(
+                key: const Key('assistant-branch-message'),
+                leading: const Icon(Icons.call_split),
+                title: const Text('从这里分支'),
+                subtitle: const Text('保留原会话'),
+                onTap: () => Navigator.of(context).pop('branch'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'copy') {
+      await _copyMessageText(message);
+      return;
+    }
+    if (choice == 'edit' && message is UserMessage) {
+      await _editUserMessage(message);
+    } else if (choice == 'regenerate') {
+      await _runAssistantAction(controller.regenerateLastAnswer);
+    } else if (choice == 'branch') {
+      await _runAssistantAction(() async {
+        await controller.branchFromMessage(message.id);
+        return null;
+      });
+    }
+  }
+
+  Future<void> _copyMessageText(AgentMessage message) async {
+    final text = message.content
+        .whereType<TextBlock>()
+        .map((block) => block.text)
+        .join('\n');
+    if (text.isEmpty) return;
+    var feedback = '已复制内容';
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {
+      feedback = '复制失败，请重试';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(feedback)));
+  }
+
+  Future<void> _editUserMessage(UserMessage message) async {
+    final originalText = message.content
+        .whereType<TextBlock>()
+        .where((block) => AssistantAttachment.textFile(block) == null)
+        .map((block) => block.text)
+        .join('\n');
+    final text = await showDialog<String>(
+      context: context,
+      animationStyle: AppMotion.overlayStyle(context),
+      builder: (_) => _EditMessageDialog(initialText: originalText),
+    );
+    if (!mounted || text == null || text.trim().isEmpty) return;
+    // 文本附件也是 TextBlock，保留文件内容，仅替换用户输入的正文。
+    final blocks = <ContentBlock>[
+      for (final block in message.content)
+        if (block is! TextBlock || AssistantAttachment.textFile(block) != null)
+          block,
+      TextBlock(text: text.trim()),
+    ];
+    await _runAssistantAction(
+      () => widget.controller.editAndResend(
+        message.id,
+        UserMessage.withContent(content: blocks),
+      ),
+    );
+  }
+
+  Future<void> _runAssistantAction(
+    Future<AgentRunResult?> Function() action,
+  ) async {
+    try {
+      await action();
+      if (!mounted) return;
+      final error = widget.controller.errorMessage;
+      if (error != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userErrorMessage(error, fallback: '操作未完成，请重试'))),
+      );
+    }
+  }
+
+  List<Widget> _headerActions(bool showNew) {
+    return [
+      if (showNew)
+        IconButton(
+          key: const Key('assistant-new-session'),
+          tooltip: '新会话',
+          onPressed: widget.controller.isBusy ? null : _newSession,
+          icon: const Icon(Icons.add_comment_outlined),
+        ),
+      IconButton(
+        key: const Key('assistant-history'),
+        tooltip: '会话历史',
+        onPressed: widget.controller.isBusy ? null : _openHistory,
+        icon: const Icon(Icons.history_outlined),
+      ),
+      IconButton(
+        key: const Key('assistant-settings'),
+        tooltip: '助手设置',
+        onPressed: _openSettings,
+        icon: const Icon(Icons.tune_outlined),
+      ),
+    ];
+  }
+
+  Widget _buildConversation(AssistantController controller) {
+    final padding = AppLayout.assistantReadingPadding(context);
+    final transcript = controller.transcript;
+    final operations = {
+      for (final operation in controller.operations)
+        operation.callId: operation,
+    };
+    final entries = <_ConversationEntry>[];
+    void addWidget(Widget widget, {bool tightJoin = false}) => entries.add(
+      _ConversationEntry(builder: (_) => widget, tightJoin: tightJoin),
+    );
+    if (transcript.isEmpty && controller.localSchedule == null) {
+      return KeyedSubtree(
+        key: const Key('assistant-conversation-list'),
+        child: _Welcome(
+          onLocalSchedule: controller.loadLocalSchedule,
+          onPrompt: _usePrompt,
+        ),
+      );
+    }
+    if (controller.localSchedule != null) {
+      addWidget(
+        _LocalScheduleCard(controller: controller, onOpen: _openReference),
+      );
+    }
+    var messages = <AssistantMessage>[];
+    var turnKey = '${controller.currentSessionId}:initial';
+    void appendTurn({bool running = false}) {
+      final active =
+          running && controller.activity.turnUserMessageId == turnKey;
+      final attempts = controller.interruptedAttempts
+          .where((item) => item.userMessageId == turnKey)
+          .toList();
+      if (messages.isEmpty && !active && attempts.isEmpty) return;
+      if (!active &&
+          messages.any(
+            (message) => message.content.whereType<TextBlock>().any(
+              (block) => block.text.length >= 4000,
+            ),
+          )) {
+        // 超长回复按顶层块切片，逐片交给列表按可见范围构建。
+        final sliced = AssistantTurnContent(
+          identity: turnKey,
+          messages: List.of(messages),
+          attempts: attempts,
+          operations: operations,
+          controller: controller,
+          focusOperationCallId: widget.initialOperationCallId,
+          onOpenReference: _openReference,
+          replyBuilder: _replyBubble,
+        ).buildEntries(context, splitReplies: true);
+        for (final child in sliced) {
+          addWidget(
+            child,
+            tightJoin: child is _MessageBubble && !child.firstSlice,
+          );
+        }
+        messages = [];
+        return;
+      }
+      // 普通轮次只在进入可视范围时才构建，避免整页通知时重建全部气泡。
+      final turnMessages = List.of(messages);
+      final userMessageId = turnKey;
+      entries.add(
+        _ConversationEntry(
+          builder: (context) => _AssistantTurn(
+            key: ValueKey('turn-$userMessageId'),
+            imageCache: _imageCache,
+            messages: turnMessages,
+            userMessageId: userMessageId,
+            operations: operations,
+            controller: controller,
+            onOpenReference: _openReference,
+            running: active,
+            focusOperationCallId: widget.initialOperationCallId,
+            replyBuilder: _replyBubble,
+          ),
+        ),
+      );
+      messages = [];
+    }
+
+    for (final message in transcript) {
+      if (message is UserMessage) {
+        appendTurn();
+        addWidget(
+          _MessageBubble(
+            key: ValueKey(message.id),
+            message: message,
+            imageCache: _imageCache,
+            isUser: true,
+            onShowActions: controller.isBusy
+                ? null
+                : () => _showMessageActions(message),
+          ),
+        );
+        turnKey = message.id;
+      } else if (message is AssistantMessage) {
+        messages.add(message);
+      } else if (message is ContextSummaryMessage) {
+        appendTurn();
+        addWidget(
+          Text('较早对话已压缩，原始记录仍保留', style: Theme.of(context).textTheme.bodySmall),
+        );
+        turnKey = message.id;
+      }
+    }
+    appendTurn(running: controller.isRunning);
+    return NotificationListener<AssistantExpansionNotification>(
+      onNotification: (notification) {
+        if (notification.expanded) {
+          _pauseFollowing();
+        } else {
+          _resumeFollowingIfAtLatest();
+        }
+        return false;
+      },
+      child: NotificationListener<UserScrollNotification>(
+        onNotification: (notification) {
+          if (AssistantOutputScroll.isUserScroll(notification) &&
+              _scroll.hasClients) {
+            final atLatest = AssistantOutputScroll.isAtLatest(
+              notification.metrics,
+              reverse: false,
+            );
+            final hasNewOutput = atLatest ? false : _hasNewOutput;
+            final showJump = AssistantOutputScroll.shouldShowJumpToLatest(
+              following: atLatest,
+              hasNewOutput: hasNewOutput,
+            );
+            if (_followOutput != atLatest ||
+                _hasNewOutput != hasNewOutput ||
+                _showJumpToLatest != showJump) {
+              setState(() {
+                _followOutput = atLatest;
+                _hasNewOutput = hasNewOutput;
+                _showJumpToLatest = showJump;
+              });
+            }
+            _readingPositions[_draftSession] = (
+              offset: notification.metrics.pixels,
+              follow: atLatest,
+              hasNewOutput: hasNewOutput,
+            );
+          }
+          return false;
+        },
+        child: Stack(
+          children: [
+            SelectionArea(
+              contextMenuBuilder: (context, state) =>
+                  AdaptiveTextSelectionToolbar.buttonItems(
+                    anchors: state.contextMenuAnchors,
+                    buttonItems: state.contextMenuButtonItems
+                        .where(
+                          (item) => item.type == ContextMenuButtonType.copy,
+                        )
+                        .toList(),
+                  ),
+              child: ListView.separated(
+                key: const Key('assistant-conversation-list'),
+                controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(padding, 16, padding, 20),
+                itemCount: entries.length,
+                separatorBuilder: (_, index) => entries[index + 1].tightJoin
+                    ? const SizedBox.shrink()
+                    : const SizedBox(height: AppMetrics.spaceMd),
+                itemBuilder: (context, index) =>
+                    entries[index].builder(context),
+              ),
+            ),
+            if (_showJumpToLatest)
+              Positioned(
+                right: padding,
+                bottom: AppMetrics.spaceMd,
+                child: Semantics(
+                  button: true,
+                  label: '回到最新消息',
+                  child: IconButton.filledTonal(
+                    key: const Key('assistant-jump-to-latest'),
+                    tooltip: '回到最新消息',
+                    onPressed: _jumpToLatest,
+                    icon: const Icon(Icons.south_rounded),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposer(AssistantController controller) =>
+      _composer._buildComposer(controller);
+
+  void _jumpToLatest() {
+    if (!mounted) return;
+    setState(() {
+      _followOutput = true;
+      _hasNewOutput = false;
+      _showJumpToLatest = false;
+    });
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom({bool animate = true}) {
+    if (_scrollScheduled) return;
+    _scrollScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
+      if (!mounted || !_scroll.hasClients || !_followOutput) return;
+      final position = _scroll.position;
+      final target = position.maxScrollExtent;
+      if ((position.pixels - target).abs() < 0.5) {
+        if (_showJumpToLatest) setState(() => _showJumpToLatest = false);
+        return;
+      }
+      if (!animate || MediaQuery.disableAnimationsOf(context)) {
+        position.jumpTo(target);
+      } else {
+        _scroll.animateTo(
+          target,
+          duration: AppMotion.quick,
+          curve: AppMotion.curve,
+        );
+      }
+      if (_showJumpToLatest) setState(() => _showJumpToLatest = false);
+    });
+  }
+
+  void _usePrompt(String prompt) {
+    _input.text = prompt;
+    widget.controller.saveDraft(_draftSession, prompt);
+    _inputFocus.requestFocus();
+  }
+
+  Future<void> _newSession({String? folderName}) async {
+    try {
+      await widget.controller.startNewSession(
+        clearReference: folderName != null,
+        folderName: folderName,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              userErrorMessage(error, fallback: '操作未完成，请重试；仍有问题时检查模型设置'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// 顶栏返回：当前宽度能分栏且当前页在全屏时优先还原分栏。
+  void _handleBack() {
+    final pane = DetailPaneScope.maybeOf(context);
+    if (pane != null &&
+        pane.isPaneFullScreen &&
+        pane.shouldRestorePaneOnBack &&
+        pane.isAssistantConversationVisibleTop &&
+        AppLayout.canShowSplitPaneForWindow(MediaQuery.sizeOf(context).width)) {
+      pane.restorePaneSplit();
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
+  Future<void> _openHistory() async {
+    await _cancelVoiceInput();
+    if (!mounted) return;
+    await openDetailPane<void>(
+      context,
+      label: '会话历史',
+      builder: (_) => AssistantHistoryPage(controller: widget.controller),
+    );
+  }
+
+  Future<void> _openModelSettings() async {
+    await _cancelVoiceInput();
+    if (!mounted) return;
+    await openDetailPane<void>(
+      context,
+      label: 'AI 模型',
+      builder: (_) => AssistantModelSettingsPage(controller: widget.controller),
+    );
+  }
+
+  Future<void> _openSettings() async {
+    await _cancelVoiceInput();
+    if (!mounted) return;
+    await openDetailPane<void>(
+      context,
+      label: _developmentModeSelected ? '开发模式' : '助手设置',
+      builder: (_) => _developmentModeSelected
+          ? DevelopmentModeSettingsPage(controller: _development)
+          : AssistantSettingsPage(
+              controller: widget.controller,
+              development: _development,
+            ),
+    );
+  }
+
+  void _openReference(String type, String id) {
+    if (type == 'goal') {
+      unawaited(openAssistantGoal(context, id));
+    } else {
+      unawaited(openAssistantMission(context, id));
+    }
+  }
+}
+
+/// 编辑消息弹层由自身持有输入控制器，关闭动画期间也能安全重建。
+class _EditMessageDialog extends StatefulWidget {
+  const _EditMessageDialog({required this.initialText});
+  final String initialText;
+
+  @override
+  State<_EditMessageDialog> createState() => _EditMessageDialogState();
+}
+
+class _EditMessageDialogState extends State<_EditMessageDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('编辑后重发'),
+    scrollable: true,
+    insetPadding: const EdgeInsets.all(AppMetrics.spaceLg),
+    content: SizedBox(
+      width: 560,
+      child: TextField(
+        key: const Key('assistant-edit-message-input'),
+        controller: _controller,
+        minLines: 3,
+        maxLines: 6,
+        autofocus: true,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(labelText: '消息内容'),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        key: const Key('assistant-edit-message-send'),
+        onPressed: _controller.text.trim().isEmpty
+            ? null
+            : () => Navigator.of(context).pop(_controller.text),
+        child: const Text('新分支发送'),
+      ),
+    ],
+  );
+}

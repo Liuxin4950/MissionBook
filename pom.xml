@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+    <groupId>chat.liuxin</groupId>
+    <artifactId>missionbook</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>missionbook</name>
+    <description>MissionBook 后端父工程</description>
+
+    <!--  模块声明  -->
+    <modules>
+        <module>missionbook-common</module>
+        <module>missionbook-storage</module>
+        <module>missionbook-user</module>
+        <module>missionbook-site</module>
+        <module>missionbook-notification</module>
+        <module>missionbook-release</module>
+        <module>missionbook-backup</module>
+        <module>missionbook-sync</module>
+        <module>missionbook-app</module>
+    </modules>
+
+    <properties>
+        <java.version>25</java.version>
+        <!-- 覆盖 Spring Boot 默认版本，修复依赖漏洞扫描告警。 -->
+        <tomcat.version>11.0.30</tomcat.version>
+        <postgresql.version>42.7.15</postgresql.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- 统一内部模块版本；这些声明不会自动为子模块引入依赖。 -->
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-storage</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-user</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-site</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-notification</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-release</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-backup</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>chat.liuxin</groupId>
+                <artifactId>missionbook-sync</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.projectlombok</groupId>
+                <artifactId>lombok</artifactId>
+                <version>${lombok.version}</version>
+            </dependency>
+
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <configuration>
+                        <release>${java.version}</release>
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>${lombok.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+
+</project>

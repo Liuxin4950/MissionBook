@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Top 应用占比填充：只做水平裁剪，轨道由 RemoteViews 的 background 颜色给出。 -->
+<clip xmlns:android="http://schemas.android.com/apk/res/android"
+    android:clipOrientation="horizontal"
+    android:gravity="left">
+    <shape android:shape="rectangle">
+        <solid android:color="#A8CFB8" />
+        <corners android:radius="2dp" />
+    </shape>
+</clip>

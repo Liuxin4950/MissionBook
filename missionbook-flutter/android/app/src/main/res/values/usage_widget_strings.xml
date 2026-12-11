@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 使用统计小组件文案；中文界面统一走资源，不把文案写在 Kotlin 里。 -->
+<resources>
+    <string name="usage_widget_title">今日亮屏</string>
+    <string name="usage_widget_picker_bar">屏幕使用 · 2×1</string>
+    <string name="usage_widget_picker_small">屏幕使用 · 2×2</string>
+    <string name="usage_widget_picker_medium">屏幕使用 · 4×2</string>
+    <string name="usage_widget_description_bar">2×1 摘要条：今日亮屏与熄屏时长。</string>
+    <string name="usage_widget_description_small">2×2 固定小卡：亮屏时长、应用前台、屏幕关闭与 24 小时分布。</string>
+    <string name="usage_widget_description_medium">4×2 横向卡：亮屏时长、应用前台、屏幕关闭与最常用应用。</string>
+    <string name="usage_widget_permission">开启使用情况访问权限</string>
+    <string name="usage_widget_permission_hint">点按授权后查看今日屏幕使用</string>
+    <string name="usage_widget_disabled">应用感知未开启</string>
+    <string name="usage_widget_disabled_hint">点按前往开启</string>
+    <string name="usage_widget_waiting">等待刷新</string>
+    <string name="usage_widget_waiting_hint">点按查看使用详情</string>
+    <string name="usage_widget_empty">今天还没有使用记录</string>
+    <string name="usage_widget_empty_hint">点按查看使用详情</string>
+    <string name="usage_widget_screen_on">亮屏 %1$s</string>
+    <string name="usage_widget_app_foreground">应用前台 %1$s</string>
+    <string name="usage_widget_screen_off">屏幕关闭 %1$s</string>
+    <string name="usage_widget_partial">部分数据</string>
+    <string name="usage_widget_footer">点按查看详情 ›</string>
+    <string name="usage_widget_top_apps">应用前台</string>
+
+    <!-- 新视觉的独立元素文案 -->
+    <string name="usage_widget_hero_label">亮屏时长</string>
+    <string name="usage_widget_metric_app">应用前台</string>
+    <string name="usage_widget_metric_off">屏幕关闭</string>
+    <string name="usage_widget_metric_screen_short">亮屏</string>
+    <string name="usage_widget_metric_off_short">熄屏</string>
+    <string name="usage_widget_rank_head">应用前台排行</string>
+    <string name="usage_widget_rank_tail">时长</string>
+    <string name="usage_widget_rank_tail_today">今日</string>
+    <string name="usage_widget_top_app_meta">前台 %1$s · %2$s</string>
+    <string name="usage_widget_partial_footer">部分数据 · 点按查看详情</string>
+
+    <!-- 设置内预览与 API 31+ previewLayout 的固定示例；Flutter 必须标注「示例数据」。 -->
+    <string-array name="usage_widget_sample_apps">
+        <item>微信</item>
+        <item>浏览器</item>
+        <item>备忘录</item>
+        <item>哔哩哔哩</item>
+        <item>小红书</item>
+    </string-array>
+    <string name="usage_widget_preview_total">3时12分</string>
+    <string name="usage_widget_preview_screen_on">应用前台 2时46分</string>
+    <string name="usage_widget_preview_app_1">微信</string>
+    <string name="usage_widget_preview_app_2">浏览器</string>
+    <string name="usage_widget_preview_app_3">备忘录</string>
+    <string name="usage_widget_preview_app_4">哔哩哔哩</string>
+    <string name="usage_widget_preview_app_5">小红书</string>
+    <string name="usage_widget_preview_duration_1">1:04</string>
+    <string name="usage_widget_preview_duration_2">0:43</string>
+    <string name="usage_widget_preview_duration_3">0:26</string>
+    <string name="usage_widget_preview_duration_4">0:19</string>
+    <string name="usage_widget_preview_duration_5">0:12</string>
+    <string name="usage_widget_preview_share_1">39%</string>
+    <string name="usage_widget_preview_share_2">26%</string>
+    <string name="usage_widget_preview_share_3">16%</string>
+    <string name="usage_widget_preview_share_4">11%</string>
+    <string name="usage_widget_preview_share_5">7%</string>
+    <string name="usage_widget_preview_screen_off">屏幕关闭 11时18分</string>
+</resources>

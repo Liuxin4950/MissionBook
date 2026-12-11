@@ -1,0 +1,18 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-raw-types: true
+  exclude:
+    # 上游测试引用 dsh-Go 仓库路径，vendored 到 MissionBook 后不参与本应用分析。
+    - test/**
+    - tool/**
+
+linter:
+  rules:
+    - prefer_final_locals
+    - unawaited_futures
+
+formatter:
+  page_width: 120

@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>chat.liuxin</groupId>
+        <artifactId>missionbook</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>missionbook-app</artifactId>
+    <packaging>jar</packaging>
+    <name>missionbook-app</name>
+    <description>MissionBook 后端启动与模块装配</description>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- 覆盖 Mockito 传入的旧版 objenesis，修复依赖漏洞扫描告警。 -->
+            <dependency>
+                <groupId>org.objenesis</groupId>
+                <artifactId>objenesis</artifactId>
+                <version>3.6</version>
+                <scope>test</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- 启动模块装配业务模块，依赖版本由父工程统一管理。 -->
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-user</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-site</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-notification</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-release</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-backup</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>chat.liuxin</groupId>
+            <artifactId>missionbook-sync</artifactId>
+        </dependency>
+        <!-- 仅编译期需要；日志字段由 Lombok 注解处理器生成。 -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- 提供 HTTP 服务运行环境。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- PostgreSQL JDBC 驱动，版本由 Spring Boot 统一管理。 -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- 提供 JDBC 数据访问、连接池和相关自动配置。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+
+        <!-- 启动时自动执行数据库版本变更脚本。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+
+        <!-- Flyway 对 PostgreSQL 的数据库支持。 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <!-- 排除 android-json，改用维护中的 org.json 实现，修复依赖漏洞扫描告警。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.vaadin.external.google</groupId>
+                    <artifactId>android-json</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20260814</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 插件版本与 repackage 执行继承自 Spring Boot 父 POM，仅 app 启用。 -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

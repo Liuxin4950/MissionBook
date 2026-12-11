@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选择器静态预览：24 小时分布的近似柱形（双色叠柱）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="16dp"
+    android:viewportWidth="100"
+    android:viewportHeight="16">
+
+    <path android:fillColor="#B7CDB8" android:pathData="M3,11H6V16H3Z" />
+    <path android:fillColor="#527B61" android:pathData="M3,14H6V16H3Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M9,8H12V16H9Z" />
+    <path android:fillColor="#527B61" android:pathData="M9,11H12V16H9Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M15,4H18V16H15Z" />
+    <path android:fillColor="#527B61" android:pathData="M15,7H18V16H15Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M21,6H24V16H21Z" />
+    <path android:fillColor="#527B61" android:pathData="M21,9H24V16H21Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M27,7H30V16H27Z" />
+    <path android:fillColor="#527B61" android:pathData="M27,10H30V16H27Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M33,2H36V16H33Z" />
+    <path android:fillColor="#527B61" android:pathData="M33,5H36V16H33Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M39,5H42V16H39Z" />
+    <path android:fillColor="#527B61" android:pathData="M39,8H42V16H39Z" />
+    <path android:fillColor="#B7CDB8" android:pathData="M45,8H48V16H45Z" />
+    <path android:fillColor="#527B61" android:pathData="M45,11H48V16H45Z" />
+</vector>

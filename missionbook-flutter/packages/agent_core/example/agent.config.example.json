@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "defaultModelProfile": "deepseek-chat",
+  "summaryModelProfile": "deepseek-chat",
+  "maxSteps": 16,
+  "profiles": [
+    {
+      "id": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/anthropic/v1/messages",
+      "protocol": "messages",
+      "contextWindowTokens": 1048576,
+      "maxOutputTokens": 8192,
+      "streamResponses": true,
+      "reasoningEffort": "off",
+      "requestTimeoutMs": 120000,
+      "retry": {
+        "maxRetries": 2,
+        "initialDelayMs": 500,
+        "maxDelayMs": 10000
+      },
+      "credentialKey": "DEEPSEEK_API_KEY",
+      "outputTokenLimit": 393216,
+      "supportsImages": true,
+      "totalRequestTimeoutMs": 600000
+    },
+    {
+      "id": "deepseek-chat",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "protocol": "chatCompletions",
+      "contextWindowTokens": 1048576,
+      "maxOutputTokens": 8192,
+      "streamResponses": true,
+      "reasoningEffort": "off",
+      "requestTimeoutMs": 120000,
+      "retry": {
+        "maxRetries": 2,
+        "initialDelayMs": 500,
+        "maxDelayMs": 10000
+      },
+      "credentialKey": "DEEPSEEK_API_KEY",
+      "outputTokenLimit": 393216,
+      "supportsImages": true,
+      "totalRequestTimeoutMs": 600000
+    }
+  ],
+  "context": {
+    "enabled": true,
+    "triggerRatio": 0.8,
+    "targetRatio": 0.5,
+    "headroomTokens": 512,
+    "keepRecentMessages": 6,
+    "summaryMaxTokens": 1024,
+    "maxSummaryCalls": 8
+  },
+  "maxRunDurationMs": 900000
+}

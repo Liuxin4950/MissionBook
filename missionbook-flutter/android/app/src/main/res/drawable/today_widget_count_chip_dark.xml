@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 深色下沿用同一柑橘强调面，配 onAccent 深色文字。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#D9F28B" />
+    <corners android:radius="6dp" />
+</shape>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件深色令牌；只属于桌面组件，不给 App 新增全局深色主题。 -->
+<resources>
+    <color name="today_widget_surface">#121513</color>
+    <color name="today_widget_content">#1B211D</color>
+    <color name="today_widget_row_fill">#252B26</color>
+    <color name="today_widget_spine">#A8CFB8</color>
+    <color name="today_widget_primary">#E7EBE6</color>
+    <color name="today_widget_secondary">#A2AAA3</color>
+    <color name="today_widget_accent">#A8CFB8</color>
+    <!-- 柑橘面在深色下保持同一色值，文字改用深色 onAccent。 -->
+    <color name="today_widget_accent_surface">#D9F28B</color>
+    <color name="today_widget_on_accent">#12231A</color>
+    <color name="today_widget_warn">#DAB879</color>
+    <color name="today_widget_hairline">#333A34</color>
+    <!-- 新视觉：绿色第二层、薄荷片与柔和底 -->
+    <color name="today_widget_green2">#8FBF9F</color>
+    <color name="today_widget_mint">#243029</color>
+    <color name="today_widget_soft">#20261F</color>
+    <color name="today_widget_track">#2A312B</color>
+    <color name="today_widget_on_track">#3A4C3F</color>
+    <color name="today_widget_progress">#A8CFB8</color>
+    <color name="today_widget_progress_track">#2A312B</color>
+    <color name="today_widget_dot_active">#8FBF9F</color>
+    <color name="today_widget_dot_idle">#59635A</color>
+    <color name="usage_widget_card">#161A17</color>
+</resources>

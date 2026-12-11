@@ -1,0 +1,130 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+*.swo
+*.tmp
+*.temp
+*.bak
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Local assistant sessions and caches
+/.arts/
+/.commandcode/
+/.codex/
+/.trae/
+/.cache/
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+.flutter-plugins
+.gradle/
+.kotlin/
+.externalNativeBuild/
+
+# Generated previews and local design drafts.
+# Reviewed design references belong in docs/, application assets in assets/.
+/output/
+/dist/
+/artifacts/
+/vibe_images/
+
+# 本机验收截图，仅保留在本地，不进入版本库
+/docs/开发/assets/
+
+# Local runtime records, attachments, exports, logs and backups
+/data/
+/runtime/
+/logs/
+/backups/
+/tmp/
+/temp/
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Local environment settings; keep sanitized templates shareable.
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.*.sample
+!.env.template
+!.env.*.template
+*.local
+
+# Release packages and crash dumps (publish packages as release assets)
+*.apk
+*.aab
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+*.dmp
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/build/
+# Widget Preview related
+.widget_preview/
+
+# Dart 编译 Web 数据库 Worker 时产生的本机依赖清单；正式 JS 和 WASM 仍提交。
+/web/drift_worker.js.deps
+
+# 离线语音模型体积大，不进入 Git；获取方式见 assets/models/sensevoice/README.md
+/assets/models/sensevoice/*.onnx
+
+# 内置开发运行环境体积大，不进入 Git；由 dsh-Go 的 runtime/build-runtime.sh 生成后放入下列目录
+/android/app/src/main/assets/development_runtime/*.tar.gz
+/android/app/src/main/assets/development_runtime/*.tar.gz.bin
+/android/app/src/main/assets/development_runtime/manifest-*.json
+
+# 独立 agent_core 验证产物
+/packages/agent_core/build/
+
+# 本机助手会话记忆与临时工作数据，不进入 Git
+/.workbuddy-ai/

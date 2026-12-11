@@ -1,0 +1,236 @@
+import 'package:agent_core/agent_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mission_book/application/assistant/development_mode_controller.dart';
+import 'package:mission_book/core/theme/app_theme.dart';
+import 'package:mission_book/presentation/assistant/chat/development_mode_view.dart';
+import 'package:mission_book/presentation/assistant/shared/assistant_reasoning_display.dart';
+
+class _ComposerController extends DevelopmentModeController {
+  @override
+  bool get connected => true;
+  @override
+  bool get loading => false;
+  @override
+  bool syncingModels = false;
+  @override
+  String get modelDisplayName => '窄屏开发模型';
+  @override
+  List<({String value, String name, String? description})>
+  get permissionOptions => const [
+    (value: 'read-only', name: '只读', description: null),
+    (value: 'workspace-write', name: '工作区写入', description: null),
+  ];
+  void sync() {
+    syncingModels = true;
+    notifyListeners();
+  }
+}
+
+class _DisconnectedController extends DevelopmentModeController {
+  _DisconnectedController() : super(supported: true);
+  @override
+  bool get connected => false;
+  @override
+  bool get loading => false;
+}
+
+void main() {
+  testWidgets('320 宽开发输入区的模型弹层可拖动提交，忙时禁用入口', (tester) async {
+    tester.view.physicalSize = const Size(320, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = _ComposerController();
+    final input = TextEditingController(text: '测试');
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(input.dispose);
+    addTearDown(focus.dispose);
+    var picks = 0;
+    var selected = ReasoningEffort.low;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => DevelopmentComposer(
+              controller: controller,
+              input: input,
+              focusNode: focus,
+              onSend: () async {},
+              onStop: () {},
+              onOpenSettings: () {},
+              onPickWorkspace: () {},
+              onPickModel: () => picks++,
+              reasoningEfforts: const [
+                ReasoningEffort.low,
+                ReasoningEffort.max,
+              ],
+              reasoningEffort: selected,
+              onSelectReasoningEffort: (value) =>
+                  setState(() => selected = value),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 工作目录、权限与发送入口在同一输入区。
+    expect(find.byKey(const Key('development-pick-workspace')), findsOneWidget);
+    expect(find.byKey(const Key('development-permission-menu')), findsOneWidget);
+    expect(find.byKey(const Key('development-send')), findsOneWidget);
+
+    // 打开模型与思考弹层，点模型名进入共享模型目录。
+    final control = find.byTooltip('模型与思考程度');
+    await tester.ensureVisible(control);
+    await tester.pumpAndSettle();
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsOneWidget);
+    await tester.tap(find.text('窄屏开发模型'));
+    await tester.pumpAndSettle();
+    expect(picks, 1);
+
+    // 取消不写入：打开弹层后点外部关闭，档位保持不变。
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(12, 120));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
+    expect(selected, ReasoningEffort.low);
+
+    // 拖动滑杆到末端并松手，只提交一次并回显。
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Slider), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(selected, ReasoningEffort.max);
+    expect(find.byType(Slider), findsNothing);
+    expect(
+      find.descendant(
+        of: control,
+        matching: find.textContaining(
+          assistantReasoningLabel(ReasoningEffort.max),
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    // 忙碌时模型入口与发送都禁用。
+    controller.sync();
+    await tester.pump();
+    final modelButton = find.descendant(
+      of: control,
+      matching: find.byType(TextButton),
+    );
+    expect(tester.widget<TextButton>(modelButton).onPressed, isNull);
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const Key('development-send')))
+          .onPressed,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+  for (final size in const [Size(320, 390), Size(844, 390)]) {
+    testWidgets('开发工作区和目录弹窗适配 ${size.width.toInt()}×${size.height.toInt()}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = DevelopmentModeController(supported: true);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () =>
+                      showDevelopmentWorkspacePicker(context, controller),
+                  child: const Text('打开工作区选择器'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开工作区选择器'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('浏览其他目录'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择目录'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('开发环境未连接时显示环境引导且不渲染发送入口', (tester) async {
+    final controller = _DisconnectedController();
+    addTearDown(controller.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: DevelopmentModeView(
+            controller: controller,
+            scrollController: scroll,
+            onUsePrompt: (_) {},
+            onOpenSettings: () {},
+            onPickWorkspace: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('首次使用开发模式'), findsOneWidget);
+    expect(find.byKey(const Key('development-send')), findsNothing);
+    expect(find.byKey(const Key('development-input')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('开发模型只提供一个档位时直接打开模型目录', (tester) async {
+    final controller = _ComposerController();
+    final input = TextEditingController(text: '测试');
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(input.dispose);
+    addTearDown(focus.dispose);
+    var picks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: DevelopmentComposer(
+            controller: controller,
+            input: input,
+            focusNode: focus,
+            onSend: () async {},
+            onStop: () {},
+            onOpenSettings: () {},
+            onPickWorkspace: () {},
+            onPickModel: () => picks++,
+            reasoningEfforts: const [ReasoningEffort.max],
+            reasoningEffort: ReasoningEffort.max,
+            onSelectReasoningEffort: (_) {},
+          ),
+        ),
+      ),
+    );
+    final control = find.byTooltip('选择模型');
+    expect(control, findsOneWidget);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(picks, 1);
+    expect(find.byType(Slider), findsNothing);
+  });
+}
