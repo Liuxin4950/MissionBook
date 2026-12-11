@@ -4,21 +4,24 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../data/local/app_database.dart';
-import '../data/notifications/android_notification_dispatcher.dart';
-import '../data/notifications/planned_alarm_bridge.dart';
-import '../data/notifications/reminder_store.dart';
-import '../data/notifications/today_widget_bridge.dart';
-import '../data/repositories/drift_mission_repository.dart';
-import '../domain/entities/mission_phase.dart';
-import '../domain/notifications/reminder_request.dart';
-import '../application/notifications/execution_reminder.dart';
-import '../application/missions/mission_service.dart';
-import '../application/missions/planned_mission_scheduler.dart';
-import '../application/lifecycle/close_resources.dart';
+import '../../application/lifecycle/close_resources.dart';
+import '../../application/missions/mission_service.dart';
+import '../../application/missions/planned_mission_scheduler.dart';
+import '../../application/notifications/execution_reminder.dart';
+import '../local/app_database.dart';
+import '../repositories/drift_mission_repository.dart';
+import '../../domain/entities/mission_phase.dart';
+import '../../domain/notifications/reminder_request.dart';
+import 'android_notification_dispatcher.dart';
+import 'planned_alarm_bridge.dart';
+import 'reminder_store.dart';
+import 'today_widget_bridge.dart';
 
-/// 无页面的后台入口；读取设置但不改提醒 JSON，避免与前台设置保存互相覆盖。
-Future<void> runPlannedMissionBackground() async {
+/// Android 无界面计划任务引擎的一次性装配、执行与释放。
+///
+/// 原生层只通过 [plannedMissionBackgroundMain] 进入；这里负责一次唤醒
+/// 内的数据库、调度、提醒呈现、桌面快照和资源释放，不创建前台页面。
+Future<void> runAndroidPlannedMissionBackground() async {
   WidgetsFlutterBinding.ensureInitialized();
   final bridge = PlannedAlarmBridge();
   final database = AppDatabase();
@@ -34,7 +37,6 @@ Future<void> runPlannedMissionBackground() async {
     await store.load();
     scheduler = PlannedMissionScheduler(
       missions: missions,
-
       now: DateTime.now,
       beforeRefresh: bridge.beginSync,
       scheduleInSystem: bridge.schedule,

@@ -30,11 +30,11 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [main.dart](../../lib/main.dart) | Flutter 主入口及 Android 后台、Windows 浮窗等按符号保留的平台回调 |
-| [app_bootstrap.dart](../../lib/entry/app_bootstrap.dart) | 安装诊断捕获后启动主工作区 |
-| [planned_mission_background.dart](../../lib/entry/planned_mission_background.dart) | Android 无界面计划任务引擎的一次性装配、执行与释放 |
-| [windows_assistant_overlay_bootstrap.dart](../../lib/entry/windows_assistant_overlay_bootstrap.dart) | Windows 助手浮窗 isolate 的外观加载与界面启动 |
-| [app.dart](../../lib/app.dart) | 主组合根：创建共享数据库、应用服务、平台适配器和页面工作区 |
+| [main.dart](../../../../missionbook-flutter/lib/main.dart) | 保留主应用、Android 后台和 Windows 浮窗的原生入口符号；安装诊断捕获并转发到各平台装配 |
+| [android_planned_mission_background.dart](../../../../missionbook-flutter/lib/data/notifications/android_planned_mission_background.dart) | Android 无界面计划任务引擎的一次性装配、执行与释放 |
+| [android_today_widget_background.dart](../../../../missionbook-flutter/lib/data/notifications/android_today_widget_background.dart) | Android 今日任务小组件的只读后台快照入口 |
+| [android_usage_widget_background.dart](../../../../missionbook-flutter/lib/data/notifications/android_usage_widget_background.dart) | Android 使用统计小组件的只读后台快照入口 |
+| [app.dart](../../../../missionbook-flutter/lib/app.dart) | 主组合根：创建共享数据库、应用服务、平台适配器和页面工作区 |
 | [development_mode_controller.dart](../../lib/application/assistant/development_mode_controller.dart) | 开发模式状态所有者：本机 DSH 环境、客户端、工作区、会话、模型同步、运行方式、能力兼容、工作台与审批 |
 | [development_runtime.dart](../../lib/application/assistant/development_runtime.dart) | 开发偏好安全存储与 PRoot/chroot 原生通道：Root 探测、安装、启动停止与版本状态 |
 | [development_compatibility.dart](../../lib/application/assistant/development_compatibility.dart) | DSH 版本分类、端点/能力快照与诊断脱敏 |
@@ -110,27 +110,29 @@ AppShell 仍保留四个 IndexedStack 位置以维持导航状态，但未访问
 
 ```text
 平台 / Dart 入口
-  ├─ main.dart → entry/app_bootstrap.dart → app.dart → App 工作区
-  ├─ main.dart → entry/planned_mission_background.dart → 后台应用服务与 data 适配器
-  └─ main.dart → entry/windows_assistant_overlay_bootstrap.dart → Windows 助手界面
+  ├─ main.dart → app.dart → App 工作区
+  ├─ main.dart → data/notifications/android_planned_mission_background.dart → 后台应用服务与通知适配器
+  ├─ main.dart → data/notifications/android_today_widget_background.dart → 今日任务只读快照
+  ├─ main.dart → data/notifications/android_usage_widget_background.dart → 使用统计只读快照
+  └─ main.dart → presentation/assistant/desktop/windows_assistant_overlay.dart → Windows 助手界面
 
 presentation → application → domain
        └────────────→ core
 data ───────────────→ application 中定义的端口 / domain 契约 / core 中无框架依赖的共享常量
-app.dart 与各 entry 装配入口 → 允许组合具体 data 实现和 presentation 页面
+app.dart 与 main.dart 装配入口 → 允许组合具体 data 实现和 presentation 页面
 ```
 
 - `domain/` 持有业务事实、值类型、规则与仓储契约；不引用 Flutter、Drift 或外层目录。
 - `application/` 组织用例、服务和对外端口；不引用 `presentation/`。平台能力的端口应定义在此，由 `data/` 实现。
 - `data/` 实现持久化、网络、原生通道及平台差异；可以依赖 `application/` 的端口、`domain/` 契约和 `core/` 中无框架依赖的共享常量，不依赖页面或 `core/theme/`。
 - `presentation/` 持有页面、导航外壳与局部展示组件；经 `application/` 获取用例和平台端口，不直接依赖 `data/`。
-- `app.dart`、`main.dart` 和 `entry/` 属于组合边界，可以同时引用具体实现并把服务交给页面；这个例外不延伸到 `app_shell.dart` 或页面代码。
+- `app.dart` 和 `main.dart` 属于组合边界，可以同时引用具体实现并把服务交给页面；Android 后台运行器位于 `data/notifications/`，只承载平台唤醒所需的装配与生命周期，不把后台入口混入前台工作区。这个例外不延伸到 `app_shell.dart` 或页面代码。
 
 `application/platform/` 目前仍有五个直接 re-export `data/` 的历史门面，它们只是限制页面 import 路径，不构成真正的依赖倒置。测试把它们作为精确登记的迁移例外，禁止新增同类门面；后续按单个能力把契约移入 `application/`、由具体 data 类实现，再从组合根注入。不要把外观 DTO、平台通道和持久化实现整体搬层。
 
 ### 入口和文件拆分
 
-`main.dart` 保留 Android / Windows 原生按 Dart 函数名查找的 `@pragma('vm:entry-point')` 回调；这些函数名受部署契约约束，启动实现可放在 `entry/`，不因源码文件移动而改符号。`entry/` 只收纳跨进程或独立 isolate 的装配，不收纳业务规则或普通页面。
+`main.dart` 保留 Android / Windows 原生按 Dart 函数名查找的 `@pragma('vm:entry-point')` 回调；这些函数名受部署契约约束，后台实现可以放在对应的平台资源模块中，但不能因源码重构而改符号。`main.dart` 只做入口转发、主应用 bootstrap 和平台组合；后台运行器、通知桥接和普通页面分别归入 `data/notifications/` 与 `presentation/`，不再建立一个泛化的 `entry/` 目录。
 
 新文件先按“谁拥有状态、谁负责生命周期、谁提供可独立复用的行为”选目录，再按业务对象与职责命名。避免用 `misc`、`utils`、`helper` 或空泛的 `manager` 收纳不相干代码。拆文件要保留一个清楚的状态所有者和调用方向；超过约 800 行只触发职责复查，不自动拆分。页面局部 part 与同一事务仓储协作者继续保留在原 library，避免把私有状态拆成大量参数。
 
