@@ -369,7 +369,6 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
   final _pendingNotificationResponses = <NotificationResponse>[]; // 待处理的通知响应队列。
   final _pendingProactiveInboxIds = <String>[]; // 启动未完成时暂存的主动待办点击。
   ProactiveNotifier? _proactiveNotifier; // 主动助手系统通知；复用提醒插件的直发能力。
-  FlutterLocalNotificationsPlugin? _proactivePlugin; // Windows 主动通知直发用。
   EvidenceDeadlineScheduler? _evidenceDeadlines; // 前台材料截止维护，独立拥有订阅与定时器。
 
   @override
@@ -721,7 +720,7 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     }
   }
 
-  /// 主动通知是独立通道：提醒服务不可用的平台（如 Windows）也可单独直发。
+  /// 主动通知是独立通道；无包标识的 Windows 应用暂不可用。
   Future<void> _startProactiveNotifications() async {
     if (kIsWeb || _proactiveNotifier != null) return;
     final policy = widget.services.proactivePolicy;
@@ -731,18 +730,12 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
       final dispatcher = _androidDispatcher;
       if (dispatcher == null) return;
       port = dispatcher.proactivePort;
-    } else if (defaultTargetPlatform == TargetPlatform.windows) {
-      try {
-        final plugin = await _ensureProactivePlugin();
-        port = WindowsNotificationDispatcher(
-          plugin: plugin,
-          canCancelScheduled: false,
-        ).proactivePort;
-      } catch (error) {
-        debugPrint('Windows 主动通知初始化失败：$error');
-        return;
-      }
     } else {
+      // 无包标识的 Windows 应用调用插件会在原生层抛未捕获异常并 abort()，
+      // Dart 侧无法兜底，只能跳过。
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        debugPrint('[notifications] Windows 主动通知暂不可用：$windowsNotificationUnavailableStatus');
+      }
       return;
     }
     if (!mounted || _frontendClosed || _restoring) return;
@@ -754,24 +747,6 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
     );
     _proactiveNotifier = notifier;
     await notifier.start();
-  }
-
-  Future<FlutterLocalNotificationsPlugin> _ensureProactivePlugin() async {
-    final existing = _proactivePlugin;
-    if (existing != null) return existing;
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(
-      settings: const InitializationSettings(
-        windows: WindowsInitializationSettings(
-          appName: 'Mission Book',
-          appUserModelId: 'chat.liuxin.mission_book',
-          guid: '6f1b2c8e-4a5d-4f3a-9c0b-2e7d8a1b3c4d',
-        ),
-      ),
-      onDidReceiveNotificationResponse: _handleNotificationResponse,
-    );
-    _proactivePlugin = plugin;
-    return plugin;
   }
 
   Future<void> _refreshNotifications() async {
