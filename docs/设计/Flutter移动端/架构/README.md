@@ -35,21 +35,23 @@
 | [android_today_widget_background.dart](../../../../missionbook-flutter/lib/data/notifications/android_today_widget_background.dart) | Android 今日任务小组件的只读后台快照入口 |
 | [android_usage_widget_background.dart](../../../../missionbook-flutter/lib/data/notifications/android_usage_widget_background.dart) | Android 使用统计小组件的只读后台快照入口 |
 | [app.dart](../../../../missionbook-flutter/lib/app.dart) | 主组合根：创建共享数据库、应用服务、平台适配器和页面工作区 |
-| [development_mode_controller.dart](../../lib/application/assistant/development_mode_controller.dart) | 开发模式状态所有者：本机 DSH 环境、客户端、工作区、会话、模型同步、运行方式、能力兼容、工作台与审批 |
-| [development_runtime.dart](../../lib/application/assistant/development_runtime.dart) | 开发偏好安全存储与 PRoot/chroot 原生通道：Root 探测、安装、启动停止与版本状态 |
-| [development_compatibility.dart](../../lib/application/assistant/development_compatibility.dart) | DSH 版本分类、端点/能力快照与诊断脱敏 |
-| [development_workbench.dart](../../lib/application/assistant/development_workbench.dart) | 插件与技能工作台模型、分组、搜索及 DSH 加载器 |
-| [development_transcript.dart](../../lib/presentation/assistant/chat/development_transcript.dart) | 开发消息纯函数分组与分层行组件 |
-| [development_workbench_page.dart](../../lib/presentation/assistant/workbench/development_workbench_page.dart) | 插件开关与技能浏览/预览/回填页面 |
-| [DevelopmentRuntime.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/DevelopmentRuntime.kt) | Android PRoot/chroot 运行环境下载、校验、解包、启动与进程清理 |
-| [RootProbe.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/RootProbe.kt) | 显式 `su -c` Root 探测：uid、su 路径与 Root 管理器 |
-| [DevelopmentChrootPlanner.kt](../../android/app/src/main/kotlin/chat/liuxin/mission_book/DevelopmentChrootPlanner.kt) | chroot 挂载、启动、卸载命令规划与注入校验 |
-| [app_services.dart](../../lib/app_services.dart) | `app.dart` 的 Dart part，定义服务对象所有权、重建与统一释放 |
-| [app_shell.dart](../../lib/presentation/shell/app_shell.dart) | 主导航、自适应工作区与未访问页面的按需挂载 |
-| [app_database.dart](../../lib/data/local/app_database.dart) | 当前开发结构（schemaVersion 20；新装 25 表，以 current_schema_test 为准）、建库、v19→20 增量迁移与连接约束 |
-| [mission_detail.dart](../../lib/domain/entities/mission_detail.dart) | 不可变完整快照，构造时由唯一核心推导阶段 |
-| [execution_event_rules.dart](../../lib/domain/rules/execution_event_rules.dart) | 完整阶段派生与执行合法性规则 |
-| [mission_service.dart](../../lib/application/missions/mission_service.dart) | 命令、显式维护和通知页面重读 |
+| [development_mode_controller.dart](../../../../missionbook-flutter/lib/application/assistant/development_mode_controller.dart) | 开发模式状态所有者：本机 DSH 环境、客户端、工作区、会话、模型同步、运行方式、能力兼容、工作台与审批 |
+| [development_runtime.dart](../../../../missionbook-flutter/lib/application/assistant/development_runtime.dart) | 开发偏好安全存储、运行时形态端口与 Android 原生 PRoot/chroot 通道 |
+| [windows_development_runtime.dart](../../../../missionbook-flutter/lib/data/assistant/windows_development_runtime.dart) | Windows 本机 DSH 运行时：探测 Node.js/npm、安装 `@deepseek-ai/dsh` 与托管 `dsh web` 子进程 |
+| [development_runtime_platform.dart](../../../../missionbook-flutter/lib/data/assistant/development_runtime_platform.dart) | 按平台装配 Windows 本机运行时或 Android/默认运行时端口 |
+| [development_compatibility.dart](../../../../missionbook-flutter/lib/application/assistant/development_compatibility.dart) | DSH 版本分类、端点/能力快照与诊断脱敏 |
+| [development_workbench.dart](../../../../missionbook-flutter/lib/application/assistant/development_workbench.dart) | 插件与技能工作台模型、分组、搜索及 DSH 加载器 |
+| [development_transcript.dart](../../../../missionbook-flutter/lib/presentation/assistant/chat/development_transcript.dart) | 开发消息纯函数分组与分层行组件 |
+| [development_workbench_page.dart](../../../../missionbook-flutter/lib/presentation/assistant/workbench/development_workbench_page.dart) | 插件开关与技能浏览/预览/回填页面 |
+| [DevelopmentRuntime.kt](../../../../missionbook-flutter/android/app/src/main/kotlin/chat/liuxin/mission_book/DevelopmentRuntime.kt) | Android PRoot/chroot 运行环境下载、校验、解包、启动与进程清理 |
+| [RootProbe.kt](../../../../missionbook-flutter/android/app/src/main/kotlin/chat/liuxin/mission_book/RootProbe.kt) | 显式 `su -c` Root 探测：uid、su 路径与 Root 管理器 |
+| [DevelopmentChrootPlanner.kt](../../../../missionbook-flutter/android/app/src/main/kotlin/chat/liuxin/mission_book/DevelopmentChrootPlanner.kt) | chroot 挂载、启动、卸载命令规划与注入校验 |
+| [app_services.dart](../../../../missionbook-flutter/lib/app_services.dart) | `app.dart` 的 Dart part，定义服务对象所有权、重建与统一释放 |
+| [app_shell.dart](../../../../missionbook-flutter/lib/presentation/shell/app_shell.dart) | 主导航、自适应工作区与未访问页面的按需挂载 |
+| [app_database.dart](../../../../missionbook-flutter/lib/data/local/app_database.dart) | 当前开发结构（schemaVersion 20；新装 25 表，以 current_schema_test 为准）、建库、v19→20 增量迁移与连接约束 |
+| [mission_detail.dart](../../../../missionbook-flutter/lib/domain/entities/mission_detail.dart) | 不可变完整快照，构造时由唯一核心推导阶段 |
+| [execution_event_rules.dart](../../../../missionbook-flutter/lib/domain/rules/execution_event_rules.dart) | 完整阶段派生与执行合法性规则 |
+| [mission_service.dart](../../../../missionbook-flutter/lib/application/missions/mission_service.dart) | 命令、显式维护和通知页面重读 |
 
 ### 主页面按需装载与刷新
 
@@ -63,7 +65,9 @@ AppShell 仍保留四个 IndexedStack 位置以维持导航状态，但未访问
 
 助手页左侧顶部在“规划 / 开发”间切换，窄屏使用顶栏紧凑菜单，两者共用聊天页框架、输入区、模型目录和视觉组件。规划模式继续使用 Dart `agent_core`、现有业务工具与 MissionBook 数据库；开发模式由应用组合根 `_AppServices` 创建、经 `AssistantScope` 注入的唯一 `DevelopmentModeController` 管理，不经过 `AssistantController` 或业务仓储。关闭聊天页或设置页只保存草稿，不停止共享运行时；应用回到前台时按需重连。
 
-开发模式有两种本机运行方式：`proot`（默认，无需 Root）和 `chroot`（需设备已 Root）。Root 只在用户显式检测后由 `RootProbe` 通过 `su -c` 探测 uid、su 路径和 KernelSU/Magisk/APatch/generic，结果不持久化。chroot 使用同一 rootfs，通过 `su -c` 挂载自包含的 `/proc`、`/sys`、`/dev`（tmpfs、devpts、`/dev/shm`、设备 bind 与 fd 符号链接），`chroot` 启动 DSH 并解析 token；停止按 guest pid → wrapper → 逆序卸载，应用进程被回收后按 pid 与 cmdline 校验清理孤儿。启动失败只清理本次挂载与临时进程，不修改 rootfs、不自动回退 PRoot。
+Windows 原生支持开发模式：`development_runtime_platform.dart` 在 Windows 上注入 `WindowsDevelopmentRuntime`，探测本机 Node.js（支持优先读取应用私有目录 `%LOCALAPPDATA%\MissionBook\development_runtime` 中托管安装的 `@deepseek-ai/dsh`，回退全局 `dsh`），缺失时通过 `npm install --prefix` 安装，启动时直接以 `node <bin.js> web --host 127.0.0.1 --port 0 --no-open` 托管回环服务并在停止/释放时用 `taskkill /T /F` 清理进程树。Windows 不展示 PRoot/chroot 运行方式与 Ubuntu/桥接行，默认工作目录优先取 `directoryPicker/list` 或本机用户目录，不假定 `/root`。
+
+Android 端有两种本机运行方式：`proot`（默认，无需 Root）和 `chroot`（需设备已 Root）。Root 只在用户显式检测后由 `RootProbe` 通过 `su -c` 探测 uid、su 路径和 KernelSU/Magisk/APatch/generic，结果不持久化。chroot 使用同一 rootfs，通过 `su -c` 挂载自包含的 `/proc`、`/sys`、`/dev`（tmpfs、devpts、`/dev/shm`、设备 bind 与 fd 符号链接），`chroot` 启动 DSH 并解析 token；停止按 guest pid → wrapper → 逆序卸载，应用进程被回收后按 pid 与 cmdline 校验清理孤儿。启动失败只清理本次挂载与临时进程，不修改 rootfs、不自动回退 PRoot。
 
 运行环境下载地址、清单哈希、解包与启动参数由 Android 原生层处理，安装在应用私有目录；安装器支持清单进度、磁盘空间检查、Range 断点续传、取消、失败清理和更新检查。为执行 PRoot 中的 Node/工具链，Android 构建使用 targetSdk 28 与 `useLegacyPackaging = true` 的 jniLibs。Flutter 只接收安装进度和 loopback 启动地址，不展示或记录临时令牌。连接后读取 `RuntimeCapabilities`、`DshGoBridgeCapabilities` 和 `supportsEndpoint`，形成 `DevelopmentFeatureSupport`；DSH 已验证范围为 `>=0.2.0 <0.3.0`，较新或未知版本提示但不阻断基本聊天，诊断文本脱敏 token、URL 与 Key。
 
@@ -73,7 +77,7 @@ AppShell 仍保留四个 IndexedStack 位置以维持导航状态，但未访问
 
 ### 事实与事务
 
-任务阶段由事件、材料、失败和排期共同推导，不保存可写 phase。事件为 START、PAUSE、RESUME、EXTEND、STOP、END；STOP 冻结到点计时，END 保存用户确认结果。七种阶段以[当前枚举](../../lib/domain/entities/mission_phase.dart)及完整派生规则为准。
+任务阶段由事件、材料、失败和排期共同推导，不保存可写 phase。事件为 START、PAUSE、RESUME、EXTEND、STOP、END；STOP 冻结到点计时，END 保存用户确认结果。七种阶段以[当前枚举](../../../../missionbook-flutter/lib/domain/entities/mission_phase.dart)及完整派生规则为准。
 
 固定任务以计划开始为计时起点，原计划终点仅因明确 EXTEND 延后，调度唤醒和应用恢复不改变窗口。事务校验当前时间与快照后保存固定 START/STOP 的生效时刻；统一计时规则也按原排期修正旧的迟到 START 投影。详见[固定任务计时](前端/任务与材料/README.md#固定任务计时)。
 
@@ -142,6 +146,6 @@ app.dart 与 main.dart 装配入口 → 允许组合具体 data 实现和 presen
 
 跨模块装配、备份文件互斥、提醒恢复、工具核对和可靠关闭见[调用与失败恢复关系](调用与失败恢复关系.md)。
 
-仓储拆分使用同一 Dart library 的具体协作者，事务和数据库连接仍由同一个仓储外观持有；part 文件不是独立连接或新的持久化层。各页面局部区域保持在所属页面 library 内，避免拆出无职责的公共组件。页面文件超过约 800 行时先检查是否混合了独立职责，只在存在明确局部区域时拆为同目录 part 文件：今天页已拆为 `today_header.dart`、`today_sections.dart`，助手操作卡已拆为结果区与提案编辑器；任务表单、目标大纲、助手悬浮入口、小组件外观编辑、助手会话页和 AppShell 仍保持单一 library，避免为了行数把状态与回调拆成大量参数。数据仓储按事务边界保持单类，不因行数把类体拆到 part。
+仓储拆分使用同一 Dart library 的具体协作者，事务和数据库连接仍由同一个仓储外观持有；part 文件不是独立连接或新的持久化层。各页面局部区域保持在所属页面 library 内，避免拆出无职责的公共组件。页面文件超过约 800 行时先检查是否混合了独立职责，只在存在明确局部区域时拆为同目录 part 文件：今天页已拆为 `today_header.dart`、`today_sections.dart`，助手会话页已将开发模式局部交互拆为 `assistant_page_development.dart`，助手操作卡已拆为结果区与提案编辑器；任务表单、目标大纲、助手悬浮入口、小组件外观编辑和 AppShell 仍保持单一 library，避免为了行数把状态与回调拆成大量参数。数据仓储按事务边界保持单类，不因行数把类体拆到 part。
 
 模型调用失败不能更改任务事实。通知、前台和助手共用应用服务，不能绕过事件与材料命令直接写事实。应用退出先等待通知动作、截止与计划调度关闭，再关闭共享数据库；Web 不初始化本机通知存储。自动化与目标设备验收的范围见[整改记录](../审查/2026-10-31-全局样式与架构整改.md)。

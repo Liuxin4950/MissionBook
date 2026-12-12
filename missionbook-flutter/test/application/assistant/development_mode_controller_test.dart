@@ -1392,7 +1392,7 @@ void main() {
     );
     expect(chrootRow().enabled, isTrue);
     expect(chrootRow().onTap, isNotNull);
-    expect(find.textContaining('轻点后请求 Root 授权'), findsOneWidget);
+    expect(find.textContaining('轻点请求 Root 授权'), findsOneWidget);
 
     await tester.tap(find.text(DevelopmentBackend.chroot.label));
     await tester.pump();
@@ -1806,4 +1806,133 @@ void main() {
     expect(clean.settingsError, isNull);
     expect(clean.backend, DevelopmentBackend.proot);
   });
+
+  test('Windows 原生模式按 directoryPicker/defaultWorkspacePath 建默认工作区且跳过 Root/backend', () async {
+    final runtime = _FakeWindowsRuntime()
+      ..statusValue = const DevelopmentRuntimeStatus(
+        abi: 'x86_64',
+        installed: true,
+        runtimeVersion: 'windows-dsh0.2.2-rc.5-node24.21.0',
+        dshVersion: '0.2.2-rc.5',
+        nodeVersion: '24.21.0',
+      );
+    final carrier = FakeDshCarrier(hostHome: r'C:\Users\Liuxin')
+      ..reply('directoryPicker/list', (_) {
+        return const RpcOk({
+          'path': r'C:\Users\Liuxin\Projects',
+          'parent': r'C:\Users\Liuxin',
+          'entries': <Map<String, Object?>>[],
+        });
+      });
+    final controller = DevelopmentModeController(
+      runtime: runtime,
+      settingsStore: _FakeSettingsStore(),
+      connectClient: (_) async => DshClient.withCarrier(carrier),
+      supported: true,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.initialize();
+    expect(controller.isWindowsNative, isTrue);
+    expect(controller.supportsBackendSelection, isFalse);
+
+    await controller.probeRoot();
+    expect(runtime.probeCalls, 0);
+    expect(await controller.selectBackend(DevelopmentBackend.chroot), isFalse);
+    expect(controller.backend, DevelopmentBackend.proot);
+
+    await controller.activate();
+    expect(controller.connected, isTrue);
+    expect(controller.preferredWorkspace?.path, r'C:\Users\Liuxin\Projects');
+    expect(carrier.workspaces.single['path'], r'C:\Users\Liuxin\Projects');
+    expect(controller.diagnosticsText, contains('host: windows-native'));
+    expect(controller.diagnosticsText, isNot(contains('backend:')));
+  });
+
+  test('Windows 原生模式在 directoryPicker 不可用时回退到 runtime.defaultWorkspacePath', () async {
+    final runtime = _FakeWindowsRuntime()
+      ..defaultWorkspaceOverride = r'C:\Users\Liuxin'
+      ..statusValue = const DevelopmentRuntimeStatus(
+        abi: 'x86_64',
+        installed: true,
+      );
+    final carrier = FakeDshCarrier()..refuse('directoryPicker/list');
+    final controller = DevelopmentModeController(
+      runtime: runtime,
+      settingsStore: _FakeSettingsStore(),
+      connectClient: (_) async => DshClient.withCarrier(carrier),
+      supported: true,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.activate();
+    expect(controller.connected, isTrue);
+    expect(controller.preferredWorkspace?.path, r'C:\Users\Liuxin');
+    expect(carrier.workspaces.single['path'], r'C:\Users\Liuxin');
+  });
+
+  testWidgets('Windows 原生设置页隐藏运行方式与 Ubuntu/桥接行；不支持平台显示提示卡', (
+    tester,
+  ) async {
+    final windowsRuntime = _FakeWindowsRuntime()
+      ..statusValue = const DevelopmentRuntimeStatus(
+        abi: 'x86_64',
+        installed: true,
+        runtimeVersion: 'windows-dsh0.2.2-rc.5-node24.21.0',
+        dshVersion: '0.2.2-rc.5',
+        nodeVersion: '24.21.0',
+      );
+    final windowsController = DevelopmentModeController(
+      runtime: windowsRuntime,
+      settingsStore: _FakeSettingsStore(),
+      supported: true,
+    );
+    addTearDown(windowsController.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DevelopmentModeSettingsPage(controller: windowsController),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('运行方式'), findsNothing);
+    expect(find.text(DevelopmentBackend.proot.label), findsNothing);
+    expect(find.text('本机 DSH 运行环境'), findsOneWidget);
+    expect(find.text('Ubuntu'), findsNothing);
+    expect(find.text('桥接版本'), findsNothing);
+    expect(find.text('Node'), findsOneWidget);
+
+    final unsupportedController = DevelopmentModeController(
+      runtime: _FakeRuntime(),
+      settingsStore: _FakeSettingsStore(),
+      supported: false,
+    );
+    addTearDown(unsupportedController.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DevelopmentModeSettingsPage(controller: unsupportedController),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前平台不支持本机开发环境'), findsOneWidget);
+    expect(find.text('运行方式'), findsNothing);
+    expect(find.text('本机 DSH 运行环境'), findsNothing);
+  });
+}
+
+class _FakeWindowsRuntime extends _FakeRuntime {
+  String? defaultWorkspaceOverride = r'C:\Users\Tester';
+
+  @override
+  DevelopmentRuntimeHostKind get hostKind =>
+      DevelopmentRuntimeHostKind.windowsNative;
+
+  @override
+  bool get supportsBackendSelection => false;
+
+  @override
+  String? get defaultWorkspacePath => defaultWorkspaceOverride;
 }

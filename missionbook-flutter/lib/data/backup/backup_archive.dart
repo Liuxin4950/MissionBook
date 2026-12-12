@@ -6,7 +6,7 @@ import 'package:archive/archive.dart';
 import '../../application/attachments/attachment_file_service.dart';
 import '../../application/backup/backup_service.dart';
 import '../speech/speech_model_store_base.dart';
-import 'backup_validation_database.dart';
+import 'backup_writer.dart';
 import 'local_resources_base.dart';
 
 /// 平台级总上限：原生允许更大备份，Web 仍保持浏览器内存可控的 768 MiB。

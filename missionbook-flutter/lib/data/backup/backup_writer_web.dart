@@ -1,9 +1,23 @@
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:drift/wasm.dart';
+import 'package:sqlite3/wasm.dart';
 
 import '../../application/settings/app_device.dart';
-import 'backup_archive.dart';
+import '../local/app_database.dart';
+
+/// Web 导出仍在内存拼包，总上限保持 768 MiB；展开后受浏览器内存约束。
+const maxBackupArchiveBytes = 768 * 1024 * 1024;
+const maxExpandedBackupArchiveBytes = 1024 * 1024 * 1024;
+
+Future<AppDatabase> openBackupValidationDatabase() async {
+  final sqlite = await WasmSqlite3.loadFromUrl(
+    Uri.base.resolve('sqlite3.wasm'),
+  );
+  sqlite.registerVirtualFileSystem(InMemoryFileSystem(), makeDefault: true);
+  return AppDatabase(executor: WasmDatabase.inMemory(sqlite));
+}
 
 /// 浏览器平台的流式包写入器：仍以内存 [Archive] 组装，超限在追加前拒绝。
 abstract interface class BackupWriteSink {
@@ -50,7 +64,7 @@ class WebBackupWriteSink implements BackupWriteSink {
   @override
   Future<void> addBytes(String entry, Uint8List bytes) async {
     if (_finished) throw StateError('备份包已经结束');
-    if (_bytes + bytes.length > maxBackupBytes) {
+    if (_bytes + bytes.length > maxBackupArchiveBytes) {
       throw const FormatException('备份超过 768 MiB');
     }
     _bytes += bytes.length;

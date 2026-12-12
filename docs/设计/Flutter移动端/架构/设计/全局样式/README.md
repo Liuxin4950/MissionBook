@@ -16,7 +16,7 @@
 | [colors.dart](../../../../lib/core/theme/colors.dart) | 颜色语义来源；浅色/深色两套色板与 `context.appColors` 入口 |
 | [app_theme.dart](../../../../lib/core/theme/app_theme.dart) | 按钮、输入、卡片等全局组件主题；`AppTheme.light/dark` |
 | [theme_settings.dart](../../../../lib/application/settings/theme_settings.dart) | 本机外观偏好（跟随系统/浅色/深色）与保存状态 |
-| [theme_settings_store.dart](../../../../lib/data/settings/theme_settings_store.dart) | 外观偏好原生/Web 存储装配 |
+| [local_settings_stores.dart](../../../../../../missionbook-flutter/lib/data/settings/local_settings_stores.dart) | 外观/动效/缩放/首次体验偏好原生与 Web 存储装配 |
 | [theme_settings_scope.dart](../../../../lib/presentation/theme/theme_settings_scope.dart) | 外观偏好的导航树作用域与 ThemeMode 映射 |
 | [theme_preferences_sheet.dart](../../../../lib/presentation/me/theme_preferences_sheet.dart) | 设置页外观选择弹层 |
 | [app_typography.dart](../../../../lib/core/theme/app_typography.dart) | 文字角色 |

@@ -8,7 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../domain/entities/evidence.dart';
 import '../../domain/entities/mission_schedule_revision.dart';
 import '../../domain/repositories/record_repository.dart';
-import '../../domain/repositories/mission_evidence_repository.dart';
+import '../../domain/repositories/mission_repository.dart';
 import '../../domain/rules/content_rules.dart';
 import '../local/app_database.dart';
 import 'drift_mission_repository.dart';

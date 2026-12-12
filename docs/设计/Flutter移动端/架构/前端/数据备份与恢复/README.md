@@ -23,7 +23,7 @@
 | [backup_archive_v3.dart](../../../../lib/data/backup/backup_archive_v3.dart) | 分派 v2/v3 格式，校验 v3 分区清单、资源和会话归档，产出恢复器使用的统一解码结果 |
 | [backup_manifest.dart](../../../../lib/application/backup/backup_manifest.dart) | 分区清单契约与结构校验；由数据层解析器复用 |
 | [database_backup_restorer.dart](../../../../lib/data/backup/database_backup_restorer.dart) | 隔离库校验、目标快照检查、新附件键映射与事务替换 |
-| [backup_validation_database.dart](../../../../lib/data/backup/backup_validation_database.dart) | 按平台选择 NativeDatabase.memory 或现有 sqlite3.wasm 的内存库 |
+| [backup_writer.dart](../../../../../../missionbook-flutter/lib/data/backup/backup_writer.dart) | 按平台提供流式 ZIP 写入、大小上限与内存校验库打开入口 |
 | [backup_file_picker.dart](../../../../lib/data/backup/backup_file_picker.dart) | 原生系统文件选择与 Web 文件选择的编译期入口 |
 | [data_backup_page.dart](../../../../lib/presentation/me/data_backup_page.dart) | 统一范围说明、导出和导入页面 |
 | [backup_scope_page.dart](../../../../lib/presentation/me/backup_scope_page.dart) | 导出前勾选本机资源；说明业务数据与原件为何不可取消 |

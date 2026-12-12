@@ -29,6 +29,9 @@ class WindowsAssistantOverlayApp extends StatelessWidget {
     listenable: themeSettings,
     builder: (_, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        scrollbars: false,
+      ),
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeSettings.preference.themeMode,

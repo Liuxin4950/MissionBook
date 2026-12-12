@@ -19,6 +19,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.maxContentWidth = AppLayout.maxPageWidth,
     this.useDashboardWidthWhenFullScreen = true,
     this.backButtonKey,
+    this.showBackButton = true,
   });
 
   /// 页面提供的标题，例如“新建任务”或“任务详情”。
@@ -36,6 +37,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   /// 在全屏页面是否扩展到仪表盘宽度；独立设置页关闭以保留表单限宽。
   final bool useDashboardWidthWhenFullScreen;
   final Key? backButtonKey; // 需要稳定定位返回按钮的页面使用。
+  final bool showBackButton;
 
   // Scaffold.appBar 要求 PreferredSizeWidget，以便在布局前取得顶栏高度。
   // 64 只包含工具栏，系统状态栏的安全区域仍由内部 AppBar 处理。
@@ -45,7 +47,6 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final pane = DetailPaneScope.maybeOf(context);
     final restorePane = pane?.isPaneFullScreen == true;
     final handleBack =
@@ -68,7 +69,8 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
         return AppBar(
           toolbarHeight: preferredSize.height,
           centerTitle: false,
-          titleSpacing: AppMetrics.spaceMd,
+          automaticallyImplyLeading: false,
+          titleSpacing: showBackButton ? AppMetrics.spaceMd : inset,
           title: Text(title),
           titleTextStyle: theme.textTheme.titleMedium,
           actions: [
@@ -83,35 +85,62 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
           ],
           actionsPadding: EdgeInsets.only(right: inset),
           // 返回按钮与正文共用左右边距；标准24、窄屏16，加上最小触控宽度。
-          leadingWidth: inset + AppMetrics.touchTargetMin,
-          leading: Padding(
-            padding: EdgeInsets.only(left: inset),
-            child: Center(
-              child: IconButton(
-                key: backButtonKey,
-                onPressed: canGoBack ? handleBack : null,
-                tooltip: '返回',
-                style: IconButton.styleFrom(
-                  fixedSize: const Size(
-                    AppMetrics.touchTargetMin,
-                    AppMetrics.touchTargetMin,
+          leadingWidth: showBackButton
+              ? inset + AppMetrics.touchTargetMin
+              : null,
+          leading: showBackButton
+              ? Padding(
+                  padding: EdgeInsets.only(left: inset),
+                  child: Center(
+                    child: AppBackButton(
+                      buttonKey: backButtonKey,
+                      onPressed: handleBack,
+                      canGoBack: canGoBack,
+                    ),
                   ),
-                  padding: EdgeInsets.zero,
-                  shape: const CircleBorder(),
-                  backgroundColor: colors.primaryContainer,
-                  disabledBackgroundColor: colors.primaryContainer,
-                ),
-                // 浅色返回面使用深色图标，与正文标题保持同一颜色层级。
-                icon: Icon(
-                  Icons.arrow_back,
-                  size: AppMetrics.iconLg,
-                  color: canGoBack ? colors.primary : colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
+                )
+              : null,
         );
       },
+    );
+  }
+}
+
+/// 全项目共用的返回按钮外观，供顶栏与助手侧栏保持一致。
+class AppBackButton extends StatelessWidget {
+  const AppBackButton({
+    super.key,
+    required this.onPressed,
+    this.canGoBack = true,
+    this.buttonKey,
+  });
+
+  final VoidCallback onPressed;
+  final bool canGoBack;
+  final Key? buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      key: buttonKey,
+      onPressed: canGoBack ? onPressed : null,
+      tooltip: '返回',
+      style: IconButton.styleFrom(
+        fixedSize: const Size(
+          AppMetrics.touchTargetMin,
+          AppMetrics.touchTargetMin,
+        ),
+        padding: EdgeInsets.zero,
+        shape: const CircleBorder(),
+        backgroundColor: colors.primaryContainer,
+        disabledBackgroundColor: colors.primaryContainer,
+      ),
+      icon: Icon(
+        Icons.arrow_back,
+        size: AppMetrics.iconLg,
+        color: canGoBack ? colors.primary : colors.onSurfaceVariant,
+      ),
     );
   }
 }

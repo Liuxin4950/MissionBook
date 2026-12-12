@@ -26,7 +26,7 @@ class ChatWelcome extends StatelessWidget {
         vertical: AppMetrics.spaceLg,
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: const BoxConstraints(maxWidth: 580),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -50,8 +50,9 @@ class ChatWelcome extends StatelessWidget {
             const SizedBox(height: AppMetrics.spaceLg),
             Wrap(
               alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: AppMetrics.spaceSm,
-              runSpacing: AppMetrics.spaceXs,
+              runSpacing: AppMetrics.spaceSm,
               children: actions,
             ),
           ],

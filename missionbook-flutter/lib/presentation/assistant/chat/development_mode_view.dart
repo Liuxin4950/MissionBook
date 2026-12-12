@@ -43,7 +43,7 @@ class DevelopmentModeView extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.all(AppMetrics.spaceXl),
             child: Text(
-              '本机 Linux 开发环境目前仅支持 Android。',
+              '本机开发环境目前支持 Android 与 Windows。',
               textAlign: TextAlign.center,
             ),
           ),
@@ -55,18 +55,16 @@ class DevelopmentModeView extends StatelessWidget {
         );
       }
       if (!controller.connected) {
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppLayout.assistantReadingPadding(context),
-            AppMetrics.spaceLg,
-            AppLayout.assistantReadingPadding(context),
-            AppMetrics.spaceXl,
-          ),
-          child: Center(
+        return Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              AppLayout.assistantReadingPadding(context),
+              AppMetrics.spaceLg,
+              AppLayout.assistantReadingPadding(context),
+              AppMetrics.spaceXl,
+            ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppLayout.assistantReadingMaxWidth,
-              ),
+              constraints: const BoxConstraints(maxWidth: 580),
               child: _EnvironmentSetup(
                 controller: controller,
                 onOpenSettings: onOpenSettings,
@@ -143,8 +141,9 @@ class _DevelopmentConversation extends StatelessWidget {
             ),
             child: _readingColumn(
               _DevelopmentNotice(
-                text:
-                    'DSH 的受限沙箱在当前 PRoot 环境中不可用，命令被拒绝执行。可以逐次批准工具请求，或在权限设置中显式切换预设。',
+                text: controller.isWindowsNative
+                    ? 'DSH 的受限沙箱在当前本机环境中不可用，命令被拒绝执行。可以逐次批准工具请求，或在权限设置中显式切换预设。'
+                    : 'DSH 的受限沙箱在当前 PRoot 环境中不可用，命令被拒绝执行。可以逐次批准工具请求，或在权限设置中显式切换预设。',
                 isError: false,
                 action: TextButton(
                   key: const Key('development-sandbox-settings'),
@@ -228,225 +227,260 @@ class _EnvironmentSetup extends StatelessWidget {
     final totalMiB = progress == null || progress.total <= 0
         ? 233
         : (progress.total / 1048576).round();
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppSectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        installed
-                            ? Icons.check_circle_outline_rounded
-                            : corrupt
-                            ? Icons.error_outline_rounded
-                            : Icons.terminal_rounded,
-                        color: corrupt
-                            ? context.appColors.error
-                            : context.appColors.primary,
-                      ),
-                      const SizedBox(width: AppMetrics.spaceSm),
-                      Expanded(
-                        child: Text(
-                          corrupt
-                              ? '本机 Linux 环境不完整'
-                              : installed
-                              ? '本机 Linux 环境已安装'
-                              : '首次使用开发模式',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      if (installed && controller.runtimeVersion.isNotEmpty)
-                        Text(
-                          controller.runtimeVersion,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppMetrics.spaceMd),
-                  Text(
-                    corrupt
-                        ? '运行环境缺少 DSH 或 Node.js。重新下载会保留 /root 下的项目文件与开发会话。'
-                        : installed
-                        ? '环境已经安装。启动后会在本机运行 DSH，开发会话使用自己的项目目录和 DSH 历史。'
-                        : 'MissionBook 会在应用私有目录下载并安装 Linux、Node.js 与 DSH。首次下载约 $totalMiB MiB，解压后占用约 740 MiB，不需要安装其他应用或填写远程地址。',
-                  ),
-                  if (controller.installing) ...[
-                    const SizedBox(height: AppMetrics.spaceLg),
-                    LinearProgressIndicator(
-                      value:
-                          progress == null ||
-                              progress.total <= 0 ||
-                              progress.received <= 0
-                          ? null
-                          : (progress.received / progress.total).clamp(
-                              0.0,
-                              1.0,
-                            ),
-                    ),
-                    const SizedBox(height: AppMetrics.spaceSm),
-                    Text(
-                      progress == null || progress.phase == 'preparing'
-                          ? '正在获取运行环境清单…'
-                          : progress.extracting
-                          ? (progress.phase == 'installed'
-                                ? '安装完成，正在启动…'
-                                : '下载完成，正在解压安装…')
-                          : '已下载 ${(progress.received / 1048576).toStringAsFixed(0)} / ${(progress.total / 1048576).toStringAsFixed(0)} MiB',
-                    ),
-                    const SizedBox(height: AppMetrics.spaceSm),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        key: const Key('development-cancel-install'),
-                        onPressed: controller.cancelling
-                            ? null
-                            : () => unawaited(controller.cancelInstall()),
-                        icon: const Icon(Icons.close_rounded),
-                        label: Text(controller.cancelling ? '正在取消' : '取消安装'),
-                      ),
-                    ),
-                  ],
-                  if (controller.update case final update?
-                      when installed && update.updateAvailable) ...[
-                    const SizedBox(height: AppMetrics.spaceMd),
-                    _DevelopmentNotice(
-                      text:
-                          '发现新运行环境 ${update.remoteVersion ?? ''}（当前 ${update.installedVersion ?? controller.runtimeVersion}）。升级会保留 /root 下的项目文件与开发会话。'
-                          '${_outsideRootWorkspaceWarning(controller)}',
-                      isError: false,
-                    ),
-                  ],
-                  if (controller.error != null) ...[
-                    const SizedBox(height: AppMetrics.spaceLg),
-                    _DevelopmentNotice(text: controller.error!, isError: true),
-                  ],
-                  const SizedBox(height: AppMetrics.spaceLg),
-                  Wrap(
-                    spacing: AppMetrics.spaceSm,
-                    runSpacing: AppMetrics.spaceSm,
-                    children: [
-                      FilledButton.icon(
-                        key: const Key('assistant-development-primary'),
-                        onPressed: busy || corrupt
-                            ? null
-                            : installed
-                            ? () => unawaited(controller.activate())
-                            : () => unawaited(controller.install()),
-                        icon: busy
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Icon(
-                                installed
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.download_rounded,
-                              ),
-                        label: Text(
-                          controller.installing
-                              ? '安装中'
-                              : controller.starting
-                              ? '启动中'
-                              : controller.connecting
-                              ? '连接中'
-                              : installed
-                              ? '启动并进入'
-                              : '下载并安装',
-                        ),
-                      ),
-                      if (installed)
-                        TextButton.icon(
-                          key: const Key('development-check-update'),
-                          onPressed: busy
+    final versionLabel = _formatVersionLabel(controller);
+    final colors = context.appColors;
+    final textTheme = Theme.of(context).textTheme;
+    final title = controller.isWindowsNative
+        ? (corrupt
+              ? '本机 DSH 环境不完整'
+              : installed
+              ? '本机 DSH 环境已就绪'
+              : '首次使用开发模式')
+        : (corrupt
+              ? '本机 Linux 环境不完整'
+              : installed
+              ? '本机 Linux 环境已安装'
+              : '首次使用开发模式');
+    final description = controller.isWindowsNative
+        ? (corrupt
+              ? '本机 DSH 安装不完整。重新安装不会影响你的 Windows 项目目录。'
+              : installed
+              ? '启动后会在本机运行 DSH，可直接访问你选择的 Windows 项目目录。'
+              : 'MissionBook 会自动检测本机 Node.js 并通过 npm 安装 @deepseek-ai/dsh，直接读写你选择的 Windows 项目目录。')
+        : (corrupt
+              ? '运行环境缺少 DSH 或 Node.js。重新下载会保留 /root 下的项目文件与开发会话。'
+              : installed
+              ? '启动后会在本机运行 DSH，开发会话使用自己的项目目录和 DSH 历史。'
+              : 'MissionBook 会在应用私有目录下载并安装 Linux、Node.js 与 DSH。首次下载约 $totalMiB MiB，解压后占用约 740 MiB，不需要安装其他应用或填写远程地址。');
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 60,
+          height: 60,
+          decoration: BoxDecoration(
+            color: corrupt ? colors.errorSoft : colors.primarySoft,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            corrupt ? Icons.error_outline_rounded : Icons.terminal_rounded,
+            size: 30,
+            color: corrupt ? colors.error : colors.primary,
+          ),
+        ),
+        const SizedBox(height: AppMetrics.spaceMd),
+        Text(title, textAlign: TextAlign.center, style: textTheme.headlineSmall),
+        if (installed && versionLabel.isNotEmpty) ...[
+          const SizedBox(height: AppMetrics.spaceXs),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppMetrics.spaceSm,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceMuted,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Text(
+              versionLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+            ),
+          ),
+        ],
+        const SizedBox(height: AppMetrics.spaceSm),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Text(
+            description,
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+          ),
+        ),
+        if (controller.installing ||
+            (installed && controller.update?.updateAvailable == true) ||
+            controller.error != null) ...[
+          const SizedBox(height: AppMetrics.spaceLg),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (controller.installing)
+                  AppSectionCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LinearProgressIndicator(
+                          value: controller.isWindowsNative ||
+                                  progress == null ||
+                                  progress.total <= 0 ||
+                                  progress.received <= 0
                               ? null
-                              : () => unawaited(controller.checkUpdate()),
-                          icon: controller.checkingUpdate
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.system_update_alt_rounded),
-                          label: Text(
-                            controller.checkingUpdate ? '检查中' : '检查更新',
+                              : (progress.received / progress.total).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                        ),
+                        const SizedBox(height: AppMetrics.spaceSm),
+                        Text(
+                          controller.isWindowsNative
+                              ? (progress == null ||
+                                        progress.phase == 'preparing'
+                                    ? '正在检查本机 Node.js 与 npm…'
+                                    : progress.phase == 'installed'
+                                    ? '安装完成，正在启动…'
+                                    : '正在通过 npm 安装 @deepseek-ai/dsh…')
+                              : (progress == null ||
+                                        progress.phase == 'preparing'
+                                    ? '正在获取运行环境清单…'
+                                    : progress.extracting
+                                    ? (progress.phase == 'installed'
+                                          ? '安装完成，正在启动…'
+                                          : '下载完成，正在解压安装…')
+                                    : '已下载 ${(progress.received / 1048576).toStringAsFixed(0)} / ${(progress.total / 1048576).toStringAsFixed(0)} MiB'),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: AppMetrics.spaceXs),
+                        Center(
+                          child: TextButton.icon(
+                            key: const Key('development-cancel-install'),
+                            onPressed: controller.cancelling
+                                ? null
+                                : () => unawaited(controller.cancelInstall()),
+                            icon: const Icon(Icons.close_rounded),
+                            label: Text(
+                              controller.cancelling ? '正在取消' : '取消安装',
+                            ),
                           ),
                         ),
-                      if (installed &&
-                          controller.update?.updateAvailable == true)
-                        FilledButton.tonalIcon(
-                          key: const Key('development-upgrade'),
-                          onPressed: busy
-                              ? null
-                              : () => unawaited(controller.upgrade()),
-                          icon: const Icon(Icons.upgrade_rounded),
-                          label: const Text('升级环境'),
-                        ),
-                      if (corrupt)
-                        FilledButton.tonalIcon(
-                          key: const Key('development-reinstall'),
-                          onPressed: busy
-                              ? null
-                              : () => unawaited(controller.install()),
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('重新安装'),
-                        ),
-                      if (controller.error != null)
-                        OutlinedButton(
-                          onPressed: busy
-                              ? null
-                              : () => unawaited(
-                                  installed
-                                      ? controller.restart()
-                                      : controller.install(),
-                                ),
-                          child: const Text('重试'),
-                        ),
-                      TextButton(
-                        onPressed: onOpenSettings,
-                        child: const Text('环境设置'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppMetrics.spaceLg),
-            AppSectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('模型与目录', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: AppMetrics.spaceSm),
-                  const Text(
-                    '开发会话直接使用助手设置中的服务和模型，不需要再填一次 Key。项目目录可以在开发会话左侧选择。',
-                  ),
-                  const SizedBox(height: AppMetrics.spaceMd),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: onPickWorkspace,
-                      icon: const Icon(Icons.folder_open_rounded),
-                      label: const Text('选择项目目录'),
+                      ],
                     ),
                   ),
+                if (controller.update case final update?
+                    when installed && update.updateAvailable) ...[
+                  if (controller.installing)
+                    const SizedBox(height: AppMetrics.spaceSm),
+                  _DevelopmentNotice(
+                    text: controller.isWindowsNative
+                        ? '发现新版本 ${update.remoteVersion ?? ''}（当前 ${update.installedVersion ?? (controller.dshVersion.isNotEmpty ? controller.dshVersion : controller.runtimeVersion)}）。升级会更新 @deepseek-ai/dsh，不影响你的 Windows 项目目录。'
+                        : '发现新运行环境 ${update.remoteVersion ?? ''}（当前 ${update.installedVersion ?? controller.runtimeVersion}）。升级会保留 /root 下的项目文件与开发会话。'
+                              '${_outsideRootWorkspaceWarning(controller)}',
+                    isError: false,
+                  ),
                 ],
+                if (controller.error != null) ...[
+                  if (controller.installing ||
+                      (installed && controller.update?.updateAvailable == true))
+                    const SizedBox(height: AppMetrics.spaceSm),
+                  _DevelopmentNotice(text: controller.error!, isError: true),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: AppMetrics.spaceLg),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppMetrics.spaceSm,
+          runSpacing: AppMetrics.spaceSm,
+          children: [
+            FilledButton.icon(
+              key: const Key('assistant-development-primary'),
+              onPressed: busy
+                  ? null
+                  : corrupt
+                  ? () => unawaited(controller.install())
+                  : (installed && controller.error != null)
+                  ? () => unawaited(controller.restart())
+                  : installed
+                  ? () => unawaited(controller.activate())
+                  : () => unawaited(controller.install()),
+              icon: busy
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      corrupt || (installed && controller.error != null)
+                          ? Icons.refresh_rounded
+                          : installed
+                          ? Icons.play_arrow_rounded
+                          : Icons.download_rounded,
+                    ),
+              label: Text(
+                controller.installing
+                    ? '安装中'
+                    : controller.starting
+                    ? '启动中'
+                    : controller.connecting
+                    ? '连接中'
+                    : corrupt
+                    ? '重新安装'
+                    : (installed && controller.error != null)
+                    ? '重试启动'
+                    : installed
+                    ? '启动并进入'
+                    : '下载并安装',
               ),
+            ),
+            if (installed && controller.update?.updateAvailable == true)
+              FilledButton.tonalIcon(
+                key: const Key('development-upgrade'),
+                onPressed: busy ? null : () => unawaited(controller.upgrade()),
+                icon: const Icon(Icons.upgrade_rounded),
+                label: const Text('升级环境'),
+              ),
+            if (installed)
+              OutlinedButton.icon(
+                onPressed: busy ? null : onPickWorkspace,
+                icon: const Icon(Icons.folder_open_rounded),
+                label: const Text('选择项目目录'),
+              ),
+            if (installed)
+              TextButton.icon(
+                key: const Key('development-check-update'),
+                onPressed: busy
+                    ? null
+                    : () => unawaited(controller.checkUpdate()),
+                icon: controller.checkingUpdate
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.system_update_alt_rounded),
+                label: Text(controller.checkingUpdate ? '检查中' : '检查更新'),
+              ),
+            TextButton.icon(
+              onPressed: onOpenSettings,
+              icon: const Icon(Icons.tune_outlined),
+              label: const Text('环境设置'),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: AppMetrics.spaceLg),
+        Text(
+          '模型与 Key 复用助手设置，无需重复配置。',
+          textAlign: TextAlign.center,
+          style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+        ),
+      ],
     );
+  }
+
+  static String _formatVersionLabel(DevelopmentModeController controller) {
+    final parts = <String>[
+      if (controller.dshVersion.isNotEmpty) 'DSH ${controller.dshVersion}',
+      if (controller.nodeVersion.isNotEmpty) 'Node ${controller.nodeVersion}',
+    ];
+    if (parts.isNotEmpty) return parts.join(' · ');
+    return controller.runtimeVersion;
   }
 }
 

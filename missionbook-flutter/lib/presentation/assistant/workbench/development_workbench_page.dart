@@ -106,7 +106,7 @@ class _DevelopmentWorkbenchPageState extends State<DevelopmentWorkbenchPage> {
         context,
         icon: Icons.devices_other_rounded,
         title: '当前平台不支持本机开发环境',
-        details: '开发工作台只能在 Android 安装包中连接本机 DSH。',
+        details: '开发工作台只能在支持本机 DSH 的平台（Android / Windows）中使用。',
       );
     }
     if (!_controller.connected) return _connectionGuidance(context);

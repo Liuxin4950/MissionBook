@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mission_book/application/settings/theme_settings.dart';
-import 'package:mission_book/data/settings/theme_settings_store.dart';
+import 'package:mission_book/data/settings/local_settings_stores.dart';
 
 void main() {
   test('原生存储写入后可由新实例读回', () async {

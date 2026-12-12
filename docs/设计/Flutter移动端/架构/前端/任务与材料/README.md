@@ -162,7 +162,7 @@ MissionService.findAllDetailsAndReconcile → 原 MissionDetail 快照
 
 ## 任务维护与撤销历史
 
-[MissionMaintenanceRepository](../../../../lib/domain/repositories/mission_maintenance_repository.dart) 由现有 DriftMissionRepository 实现；[mission_maintenance.dart](../../../../lib/data/repositories/mission_maintenance.dart) 是同一 library 的协作者，不创建数据库连接。MissionService、任务详情菜单、全部任务筛选范围的批量入口和助手 manageMissions 共用该契约。
+[MissionMaintenanceRepository](../../../../../../missionbook-flutter/lib/domain/repositories/mission_repository.dart) 由现有 DriftMissionRepository 实现；[mission_maintenance.dart](../../../../../../missionbook-flutter/lib/data/repositories/mission_maintenance.dart) 是同一 library 的协作者，不创建数据库连接。MissionService、任务详情菜单、全部任务筛选范围的批量入口和助手 manageMissions 共用该契约。
 
 ```text
 页面 / 助手参数 → prepareMaintenance → 固定范围、完整快照和指纹

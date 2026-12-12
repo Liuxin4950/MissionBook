@@ -95,7 +95,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = DevelopmentModeController(supported: false);
+    final controller = DevelopmentModeController(supported: true);
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -103,8 +103,9 @@ void main() {
         home: DevelopmentModeSettingsPage(controller: controller),
       ),
     );
-    // initialize() 读取设置仓库时带 2 秒超时，先让该计时器结束再断言。
+    // initialize() 读取设置与刷新状态分别带 2 秒 / 5 秒超时，先后推进使计时器结束。
     await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
 
     expect(

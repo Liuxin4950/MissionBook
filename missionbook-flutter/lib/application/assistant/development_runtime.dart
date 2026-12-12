@@ -182,11 +182,22 @@ class DevelopmentModeSettingsStore {
   }
 }
 
+/// 开发模式宿主的运行环境形态；用于区分 Android 隔离环境与 Windows 本机进程。
+enum DevelopmentRuntimeHostKind { androidLinux, windowsNative }
+
 /// Android 原生宿主提供的本机 PRoot/DSH 生命周期。
 ///
 /// 原生层拥有下载、校验、解包和进程所有权；Dart 只消费状态与进度。
 class LocalDevelopmentRuntime {
   LocalDevelopmentRuntime({String? baseUrl}) : _baseUrl = _normalizeBaseUrl(baseUrl);
+
+  DevelopmentRuntimeHostKind get hostKind =>
+      DevelopmentRuntimeHostKind.androidLinux;
+
+  bool get supportsBackendSelection =>
+      hostKind == DevelopmentRuntimeHostKind.androidLinux;
+
+  String? get defaultWorkspacePath => '/root';
 
   static const _methodChannel = MethodChannel(
     'mission_book/development_runtime',

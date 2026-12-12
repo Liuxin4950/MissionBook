@@ -21,10 +21,7 @@ import 'application/settings/motion_settings.dart';
 import 'application/settings/theme_settings.dart';
 import 'application/settings/ui_scale_settings.dart';
 import 'application/settings/onboarding_store.dart';
-import 'data/settings/motion_settings_store.dart';
-import 'data/settings/theme_settings_store.dart';
-import 'data/settings/ui_scale_settings_store.dart';
-import 'data/settings/onboarding_store.dart';
+import 'data/settings/local_settings_stores.dart';
 import 'presentation/motion/motion_settings_scope.dart';
 import 'presentation/theme/theme_settings_scope.dart';
 import 'presentation/theme/ui_scale_settings_scope.dart';
@@ -58,6 +55,7 @@ import 'data/assistant/assistant_settings_store.dart';
 import 'data/assistant/drift_session_store.dart';
 import 'data/assistant/assistant_workspace_bridge.dart';
 import 'data/assistant/configured_assistant_speech.dart';
+import 'data/assistant/development_runtime_platform.dart';
 import 'presentation/assistant/entry/assistant_scope.dart';
 import 'application/attachments/attachment_file_service.dart';
 import 'data/attachments/attachment_platform.dart' as attachment_platform;
@@ -214,6 +212,7 @@ class _AppHostState extends State<App> {
 
   Widget _buildDesktopStartup() => MaterialApp(
     debugShowCheckedModeBanner: false,
+    scrollBehavior: const MaterialScrollBehavior().copyWith(scrollbars: false),
     theme: AppTheme.light,
     darkTheme: AppTheme.dark,
     themeMode: ThemeMode.system,
@@ -1134,6 +1133,9 @@ class _AppState extends State<_AppWorkspace> with WidgetsBindingObserver {
           );
         },
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          scrollbars: false,
+        ),
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: _themeSettings.preference.themeMode,

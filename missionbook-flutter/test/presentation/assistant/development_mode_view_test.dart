@@ -35,6 +35,35 @@ class _DisconnectedController extends DevelopmentModeController {
   bool get loading => false;
 }
 
+class _DisconnectedWindowsController extends DevelopmentModeController {
+  _DisconnectedWindowsController({
+    this.installedOverride = false,
+    this.errorOverride,
+    this.dshOverride = '',
+    this.nodeOverride = '',
+  }) : super(supported: true);
+
+  final bool installedOverride;
+  final String? errorOverride;
+  final String dshOverride;
+  final String nodeOverride;
+
+  @override
+  bool get connected => false;
+  @override
+  bool get loading => false;
+  @override
+  bool get isWindowsNative => true;
+  @override
+  bool get isInstalled => installedOverride;
+  @override
+  String? get error => errorOverride;
+  @override
+  String get dshVersion => dshOverride;
+  @override
+  String get nodeVersion => nodeOverride;
+}
+
 void main() {
   testWidgets('320 宽开发输入区的模型弹层可拖动提交，忙时禁用入口', (tester) async {
     tester.view.physicalSize = const Size(320, 390);
@@ -233,4 +262,99 @@ void main() {
     expect(picks, 1);
     expect(find.byType(Slider), findsNothing);
   });
+
+  testWidgets('Windows 原生开发环境未连接时显示 Node/npm 引导文案', (tester) async {
+    final controller = _DisconnectedWindowsController();
+    addTearDown(controller.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: DevelopmentModeView(
+            controller: controller,
+            scrollController: scroll,
+            onUsePrompt: (_) {},
+            onOpenSettings: () {},
+            onPickWorkspace: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('首次使用开发模式'), findsOneWidget);
+    expect(find.textContaining('@deepseek-ai/dsh'), findsOneWidget);
+    expect(find.textContaining('/root'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in const [Size(320, 640), Size(1280, 800)]) {
+    testWidgets('Windows 已就绪与出错状态居中展示且无重复重试按钮 (${size.width.toInt()}×${size.height.toInt()})', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ready = _DisconnectedWindowsController(
+        installedOverride: true,
+        dshOverride: '0.2.2-rc.5',
+        nodeOverride: '24.21.0',
+      );
+      addTearDown(ready.dispose);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: DevelopmentModeView(
+              controller: ready,
+              scrollController: scroll,
+              onUsePrompt: (_) {},
+              onOpenSettings: () {},
+              onPickWorkspace: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('本机 DSH 环境已就绪'), findsOneWidget);
+      expect(find.text('DSH 0.2.2-rc.5 · Node 24.21.0'), findsOneWidget);
+      expect(find.text('启动并进入'), findsOneWidget);
+      expect(find.text('选择项目目录'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final errored = _DisconnectedWindowsController(
+        installedOverride: true,
+        dshOverride: '0.2.2-rc.5',
+        nodeOverride: '24.21.0',
+        errorOverride: '启动失败示例',
+      );
+      addTearDown(errored.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: DevelopmentModeView(
+              controller: errored,
+              scrollController: scroll,
+              onUsePrompt: (_) {},
+              onOpenSettings: () {},
+              onPickWorkspace: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('重试启动'), findsOneWidget);
+      expect(find.text('启动并进入'), findsNothing);
+      expect(find.text('重试'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

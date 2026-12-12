@@ -54,31 +54,71 @@ class _DevelopmentModeSettingsPageState
           ),
           child: ListenableBuilder(
             listenable: _controller,
-            builder: (context, _) => ListView(
-              padding: EdgeInsets.fromLTRB(
-                AppLayout.horizontalPadding(context),
-                AppMetrics.spaceLg,
-                AppLayout.horizontalPadding(context),
-                AppMetrics.spaceXl,
-              ),
-              children: [
-                AdaptiveColumns(
-                  minColumnWidth: 420,
-                  maxColumns: 2,
-                  // 卡片高度差异大（环境版本远高于工作台），按最短列优先避免留白。
-                  flow: AdaptiveColumnsFlow.masonry,
-                  children: [
-                    _section(context, '运行方式', _runtimeCard(context)),
-                    _section(context, '本机环境', _environmentCard(context)),
-                    _section(context, '开发工作台', _workbenchCard(context)),
-                    _section(context, '环境版本', _versionCard(context)),
-                    _section(context, '开发权限', _permissionCard(context)),
-                    _section(context, '工作区', _workspaceCard(context)),
-                    _section(context, '说明', _notesCard(context)),
-                  ],
+            builder: (context, _) {
+              if (!_controller.supported) {
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Padding(
+                      padding: EdgeInsets.all(AppLayout.horizontalPadding(context)),
+                      child: AppSectionCard(
+                        padding: const EdgeInsets.all(AppMetrics.spaceLg),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.devices_other_rounded,
+                              size: 40,
+                              color: context.appColors.textSecondary,
+                            ),
+                            const SizedBox(height: AppMetrics.spaceMd),
+                            Text(
+                              '当前平台不支持本机开发环境',
+                              style: Theme.of(context).textTheme.titleMedium,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: AppMetrics.spaceSm),
+                            Text(
+                              '开发模式目前支持 Android 与 Windows 安装包。',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: context.appColors.textSecondary,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return ListView(
+                padding: EdgeInsets.fromLTRB(
+                  AppLayout.horizontalPadding(context),
+                  AppMetrics.spaceLg,
+                  AppLayout.horizontalPadding(context),
+                  AppMetrics.spaceXl,
                 ),
-              ],
-            ),
+                children: [
+                  AdaptiveColumns(
+                    minColumnWidth: 420,
+                    maxColumns: 2,
+                    // 卡片高度差异大（环境版本远高于工作台），按最短列优先避免留白。
+                    flow: AdaptiveColumnsFlow.masonry,
+                    children: [
+                      if (_controller.supportsBackendSelection)
+                        _section(context, '运行方式', _runtimeCard(context)),
+                      _section(context, '本机环境', _environmentCard(context)),
+                      _section(context, '开发工作台', _workbenchCard(context)),
+                      _section(context, '环境版本', _versionCard(context)),
+                      _section(context, '开发权限', _permissionCard(context)),
+                      _section(context, '工作区', _workspaceCard(context)),
+                      _section(context, '说明', _notesCard(context)),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -265,18 +305,20 @@ title: '插件与技能工作台',
             title: 'Node',
             subtitle: _displayVersion(_controller.nodeVersion),
           ),
-          const Divider(height: 1),
-          AppSettingsRow(
-            icon: Icons.dns_rounded,
-            title: 'Ubuntu',
-            subtitle: _displayVersion(_controller.ubuntuVersion),
-          ),
-          const Divider(height: 1),
-          AppSettingsRow(
-            icon: Icons.cable_rounded,
-            title: '桥接版本',
-            subtitle: _displayVersion(_controller.bridgeVersion),
-          ),
+          if (!_controller.isWindowsNative) ...[
+            const Divider(height: 1),
+            AppSettingsRow(
+              icon: Icons.dns_rounded,
+              title: 'Ubuntu',
+              subtitle: _displayVersion(_controller.ubuntuVersion),
+            ),
+            const Divider(height: 1),
+            AppSettingsRow(
+              icon: Icons.cable_rounded,
+              title: '桥接版本',
+              subtitle: _displayVersion(_controller.bridgeVersion),
+            ),
+          ],
           const Divider(height: 1),
           AppSettingsRow(
             icon: Icons.developer_board_rounded,
@@ -328,7 +370,7 @@ title: '插件与技能工作台',
         children: [
           AppSettingsRow(
             icon: Icons.memory_rounded,
-            title: '本机 Linux 运行环境',
+            title: _controller.isWindowsNative ? '本机 DSH 运行环境' : '本机 Linux 运行环境',
             subtitle: corrupt
                 ? '环境不完整，需要重新安装'
                 : installed
@@ -338,6 +380,8 @@ title: '插件与技能工作台',
                       _controller.runtimeVersion,
                     if (_controller.deviceAbi.isNotEmpty) _controller.deviceAbi,
                   ].join(' · ')
+                : _controller.isWindowsNative
+                ? '未安装 · 需本机 Node.js，自动安装 @deepseek-ai/dsh'
                 : '未安装 · 约 233 MiB',
           ),
           const Divider(height: 1),
@@ -374,8 +418,8 @@ title: '插件与技能工作台',
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   LinearProgressIndicator(
-                    value:
-                        progress == null ||
+                    value: _controller.isWindowsNative ||
+                            progress == null ||
                             progress.total <= 0 ||
                             progress.received <= 0
                         ? null
@@ -383,11 +427,17 @@ title: '插件与技能工作台',
                   ),
                   const SizedBox(height: AppMetrics.spaceSm),
                   Text(
-                    progress == null || progress.phase == 'preparing'
-                        ? '正在获取运行环境清单…'
-                        : progress.extracting
-                        ? '下载完成，正在解压安装…'
-                        : '已下载 ${(progress.received / 1048576).toStringAsFixed(0)} / ${(progress.total / 1048576).toStringAsFixed(0)} MiB',
+                    _controller.isWindowsNative
+                        ? (progress == null || progress.phase == 'preparing'
+                              ? '正在检查本机 Node.js 与 npm…'
+                              : progress.phase == 'installed'
+                              ? '安装完成，正在启动…'
+                              : '正在通过 npm 安装 @deepseek-ai/dsh…')
+                        : (progress == null || progress.phase == 'preparing'
+                              ? '正在获取运行环境清单…'
+                              : progress.extracting
+                              ? '下载完成，正在解压安装…'
+                              : '已下载 ${(progress.received / 1048576).toStringAsFixed(0)} / ${(progress.total / 1048576).toStringAsFixed(0)} MiB'),
                   ),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -531,7 +581,11 @@ title: '插件与技能工作台',
             Text(selected!.description!),
           ],
           const SizedBox(height: AppMetrics.spaceSm),
-          const Text('PRoot 不是文件系统沙箱；完全访问会跳过逐次审批。'),
+          Text(
+            _controller.isWindowsNative
+                ? '完全访问会跳过逐次审批，请谨慎开启。'
+                : 'PRoot 不是文件系统沙箱；完全访问会跳过逐次审批。',
+          ),
         ],
       ),
     );
@@ -570,7 +624,11 @@ title: '插件与技能工作台',
       children: [
         const Text('模型与 Key 继续在助手设置中配置，不会在聊天里显示 Key。'),
         const SizedBox(height: AppMetrics.spaceSm),
-        const Text('运行环境跟随应用卸载；升级保留 /root 工作区，其他目录请先备份。'),
+        Text(
+          _controller.isWindowsNative
+              ? '本机 DSH 直接读写你选择的 Windows 项目目录，卸载应用不会删除项目文件。'
+              : '运行环境跟随应用卸载；升级保留 /root 工作区，其他目录请先备份。',
+        ),
       ],
     ),
   );

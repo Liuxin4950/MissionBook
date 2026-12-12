@@ -7,7 +7,7 @@ import 'core/diagnostics/diagnostic_log_platform.dart';
 import 'data/notifications/android_planned_mission_background.dart';
 import 'data/notifications/android_today_widget_background.dart';
 import 'data/notifications/android_usage_widget_background.dart';
-import 'data/settings/theme_settings_store.dart';
+import 'data/settings/local_settings_stores.dart';
 import 'presentation/assistant/desktop/windows_assistant_overlay.dart';
 import 'app.dart';
 

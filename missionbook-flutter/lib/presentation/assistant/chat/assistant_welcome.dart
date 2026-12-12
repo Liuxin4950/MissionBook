@@ -47,22 +47,54 @@ class _Welcome extends StatelessWidget {
         ),
       ),
     ];
-    return ChatWelcome(
-      leading: const AppIllustration(
-        asset: 'assets/illustrations/assistant-notebook.png',
-        width: 64,
-        height: 64,
-      ),
-      title: '今天想做什么？',
-      actions: [
-        for (final item in prompts)
-          OutlinedButton.icon(
-            key: item.$1,
-            onPressed: item.$4,
-            icon: Icon(item.$2, size: AppMetrics.iconSm),
-            label: Text(item.$3),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final padding = AppLayout.assistantReadingPadding(context);
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        final innerWidth = (box.maxWidth - 2 * padding).clamp(0.0, 580.0);
+        final columns = textScale <= 1.25
+            ? (innerWidth >= 500
+                  ? 3
+                  : innerWidth >= 340
+                  ? 2
+                  : 0)
+            : 0;
+        final buttonWidth = columns > 0
+            ? (innerWidth - (columns - 1) * AppMetrics.spaceSm) / columns
+            : null;
+        return ChatWelcome(
+          leading: const AppIllustration(
+            asset: 'assets/illustrations/assistant-notebook.png',
+            width: 64,
+            height: 64,
           ),
-      ],
+          title: '今天想做什么？',
+          actions: [
+            for (final item in prompts)
+              if (buttonWidth != null)
+                SizedBox(
+                  width: buttonWidth,
+                  child: OutlinedButton.icon(
+                    key: item.$1,
+                    onPressed: item.$4,
+                    icon: Icon(item.$2, size: AppMetrics.iconSm),
+                    label: Text(
+                      item.$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  key: item.$1,
+                  onPressed: item.$4,
+                  icon: Icon(item.$2, size: AppMetrics.iconSm),
+                  label: Text(item.$3),
+                ),
+          ],
+        );
+      },
     );
   }
 }

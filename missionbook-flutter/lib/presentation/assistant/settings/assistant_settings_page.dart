@@ -474,7 +474,9 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
                   key: const Key('assistant-development-mode-settings'),
                   icon: Icons.code_rounded,
                   title: '开发模式',
-                  subtitle: '本机 Linux 环境',
+                  subtitle: widget.development!.isWindowsNative
+                      ? '本机 DSH 环境'
+                      : '本机 Linux 环境',
                   onTap: () => openDetailPane<void>(
                     context,
                     label: '开发模式',

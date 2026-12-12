@@ -10,6 +10,8 @@ import 'development_model_sync.dart';
 import 'development_runtime.dart';
 import 'development_workbench.dart';
 
+part 'development_mode_controller_model_sync.dart';
+
 typedef DevelopmentCredentialResolver =
     Future<String?> Function(ProviderConfig provider);
 
@@ -161,7 +163,14 @@ class DevelopmentModeController extends ChangeNotifier {
 
   bool get supported =>
       _supportedOverride ??
-      (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.windows));
+
+  bool get isWindowsNative =>
+      _runtime.hostKind == DevelopmentRuntimeHostKind.windowsNative;
+
+  bool get supportsBackendSelection => _runtime.supportsBackendSelection;
 
   bool get loading => _loading;
   bool get activating => _activating;
@@ -241,8 +250,9 @@ class DevelopmentModeController extends ChangeNotifier {
               '${root.suPath == null || root.suPath!.isEmpty ? '' : ' · ${root.suPath}'}'
         : 'unavailable · ${root.reasonCode.isEmpty ? 'unknown' : root.reasonCode}';
     final lines = [
-      'backend: ${backend.wireName}',
-      'root: $rootText',
+      'host: ${isWindowsNative ? 'windows-native' : 'android-linux'}',
+      if (supportsBackendSelection) 'backend: ${backend.wireName}',
+      if (supportsBackendSelection) 'root: $rootText',
       'runtimeVersion: ${_orUnknown(runtimeVersion)}',
       'dshVersion: ${_orUnknown(dshVersion)}',
       'nodeVersion: ${_orUnknown(nodeVersion)}',
@@ -467,7 +477,7 @@ class DevelopmentModeController extends ChangeNotifier {
       return;
     }
     // 不支持开发模式的平台没有原生进度通道；先判断再订阅，
-    // 避免在 Windows/web 上反复触发被静默吞掉的 MissingPluginException。
+    // 避免在 Web 等不支持平台上反复触发被静默吞掉的 MissingPluginException。
     _progressEvents ??= _runtime.progress.listen(
       _onProgress,
       onError: (Object _) {},
@@ -490,7 +500,7 @@ class DevelopmentModeController extends ChangeNotifier {
     try {
       _runtimeStatus = await _runtime
           .status(backend: _settings.backend)
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 5));
       _statusLoaded = true;
     } catch (error) {
       _error = describeError(error);
@@ -629,7 +639,9 @@ class DevelopmentModeController extends ChangeNotifier {
   Future<void> probeRoot({bool force = false}) {
     final running = _rootProbeOperation;
     if (running != null) return running;
-    if (!supported || _disposed) return Future<void>.value();
+    if (!supported || !supportsBackendSelection || _disposed) {
+      return Future<void>.value();
+    }
     if (!force &&
         _rootStatus.checked &&
         !_retryableRootReasons.contains(_rootStatus.reasonCode)) {
@@ -686,7 +698,7 @@ class DevelopmentModeController extends ChangeNotifier {
   ///
   /// 返回值只表示选择是否生效；环境由用户后续显式启动或连接。
   Future<bool> selectBackend(DevelopmentBackend backend) async {
-    if (!supported || _disposed) return false;
+    if (!supported || !supportsBackendSelection || _disposed) return false;
     if (backend == _settings.backend) return true;
     if (backend == DevelopmentBackend.chroot) {
       // 选择 chroot 本身就是一次授权请求：未检测或上次失败时先自动 probe，
@@ -1126,7 +1138,19 @@ class DevelopmentModeController extends ChangeNotifier {
     }
     final client = _client;
     if (client == null) return null;
-    final created = await client.createWorkspace('/root');
+    var defaultPath = _runtime.defaultWorkspacePath?.trim() ?? '';
+    try {
+      final level = await client.browseDirectory(null);
+      if (level.path.trim().isNotEmpty) {
+        defaultPath = level.path.trim();
+      }
+    } catch (_) {
+      // 旧版 Host 或测试桩不支持 directoryPicker/list 时回退到运行时默认目录。
+    }
+    if (defaultPath.isEmpty) {
+      defaultPath = '/root';
+    }
+    final created = await client.createWorkspace(defaultPath);
     _upsertWorkspace(created.workspace);
     _preferredWorkspace = created.workspace;
     _notify();
@@ -1756,283 +1780,23 @@ class DevelopmentModeController extends ChangeNotifier {
     }
   }
 
-  Future<bool> _syncModels() {
-    final running = _syncOperation;
-    if (running != null) return running;
-    final operation = _performSyncModelsUntilCurrent();
-    _syncOperation = operation;
-    return operation.whenComplete(() {
-      if (identical(_syncOperation, operation)) _syncOperation = null;
-    });
-  }
-
-  Future<bool> _performSyncModelsUntilCurrent() async {
-    while (!_disposed) {
-      final client = _client;
-      if (client == null) return false;
-      final generation = _modelSyncGeneration;
-      final sessionId = _currentSessionId;
-      final result = await _performSyncModels();
-      if (identical(client, _client) &&
-          generation == _modelSyncGeneration &&
-          sessionId == _currentSessionId) {
-        return result;
-      }
-      if (_client == null) return false;
-    }
-    return false;
-  }
-
-  Future<bool> _performSyncModels({
-    ProviderModel? requested,
-    String? effort,
-  }) async {
-    final client = _client;
-    final config = _modelConfig;
-    final configGeneration = _modelSyncGeneration;
-    final connectionGeneration = _connectionGeneration;
-    final sessionIdAtStart = _currentSessionId;
-    bool current() =>
-        !_disposed &&
-        identical(client, _client) &&
-        connectionGeneration == _connectionGeneration &&
-        configGeneration == _modelSyncGeneration &&
-        sessionIdAtStart == _currentSessionId;
-    if (client == null) return false;
-    if (_awaitingRestoredModel) {
-      _modelWarning = '正在等待 DSH 恢复会话模型';
-      _modelsDirty = true;
-      return false;
-    }
-    if (config == null) {
-      _modelWarning = '助手还没有可用的共享模型，请先在助手设置中配置模型与 Key';
-      _modelsDirty = true;
-      _notify();
-      return false;
-    }
-    _syncingModels = true;
-    _notify();
-    try {
-      final grouped = <ProviderConfig, List<ProviderModel>>{};
-      for (final model in config.models) {
-        final provider = config.providerOf(model);
-        if (provider == null || provider.archived || model.archived) continue;
-        (grouped[provider] ??= []).add(model);
-      }
-      if (grouped.isEmpty) {
-        // 用户在助手设置里删除了全部模型：同步清除 DSH 中由 MissionBook
-        // 创建的 provider 与凭据，避免旧模型继续可用。
-        await _removeSharedProviders(client);
-        _modelWarning = '助手还没有可用的共享模型，请先在助手设置中配置模型与 Key';
-        _modelsDirty = true;
-        return false;
-      }
-
-      final initial = await client.providerSettings();
-      if (initial == null) {
-        _modelWarning = '本机 DSH 没有提供模型服务适配器';
-        _modelsDirty = true;
-        return false;
-      }
-      var settings = initial;
-      var revision = settings.revision;
-      final activeRoutes = <String>{};
-      final missingCredentials = <String>{};
-
-      for (final entry in grouped.entries) {
-        final provider = entry.key;
-        final profile = buildDevelopmentProviderProfile(provider, entry.value);
-        activeRoutes.add(profile.route);
-        final existing = settings.byRoute(profile.route);
-        if (existing == null || !_providerMatches(existing, profile)) {
-          settings = await client.saveProvider(
-            profile,
-            expectedRevision: revision,
-          );
-          revision = settings.revision;
-        }
-        final ref = developmentCredentialRef(provider);
-        if (provider.requiresCredential) {
-          final key = (await _resolveCredential(provider))?.trim();
-          if (key == null || key.isEmpty) {
-            missingCredentials.add(provider.providerId);
-            await _clearCredentialIfConfigured(client, ref);
-          } else if (_lastResolvedKeys[ref] != key) {
-            await client.setProviderKey(key, ref: ref);
-            _lastResolvedKeys[ref] = key;
-          }
-        } else {
-          await _clearCredentialIfConfigured(client, ref);
-        }
-      }
-
-      for (final profile in settings.profiles) {
-        if (!profile.route.startsWith('mb-') ||
-            activeRoutes.contains(profile.route)) {
-          continue;
-        }
-        settings = await client.removeProvider(
-          profile.route,
-          expectedRevision: revision,
-        );
-        revision = settings.revision;
-        await _clearCredentialIfConfigured(
-          client,
-          deriveProviderKeyRef(profile.route),
-        );
-      }
-
-      final catalog = await client.listModels();
-      if (!current()) return false;
-      _hostModels = catalog;
-      final target = requested ?? _targetModel(config);
-      final targetInfo = target == null
-          ? null
-          : findDevelopmentModel(catalog, target);
-      if (target == null ||
-          targetInfo == null ||
-          missingCredentials.contains(target.providerId)) {
-        _modelWarning = missingCredentials.contains(target?.providerId)
-            ? '当前模型的服务缺少 Key，请先在助手设置中补全'
-            : '当前模型在开发环境中不可用，请检查助手模型设置';
-        _modelsDirty = true;
-        return false;
-      }
-
-      if (sessionIdAtStart != null) {
-        final provider = config.providerOf(target);
-        if (provider == null) {
-          _modelWarning = '模型的服务配置已失效';
-          _modelsDirty = true;
-          return false;
-        }
-        final offered = _offeredEfforts(target, targetInfo);
-        if (effort != null && !offered.contains(effort)) {
-          throw StateError('当前模型不再提供该思考档位');
-        }
-        final active = missionBookModelForSelection(
-          config,
-          _activeModelSelection,
-        );
-        final sameModel = active?.profileId == target.profileId;
-        final candidates = [
-          effort,
-          if (sameModel) _activeModelSelection?.reasoningEffort,
-          if (!sameModel && _settings.modelProfileId == target.profileId)
-            _settings.reasoningEffort,
-          target.reasoningEffort.name,
-          targetInfo.defaultEffort,
-          ...offered,
-        ];
-        final route = developmentProviderRoute(provider.providerId);
-        // 恢复时空档位也属于会话选择，DSH 会自行使用服务端默认值。
-        final keepHostDefault =
-            sameModel &&
-            effort == null &&
-            _activeModelSelection?.reasoningEffort == null;
-        final selectedEffort = keepHostDefault
-            ? null
-            : candidates
-                  .whereType<String>()
-                  .where(offered.contains)
-                  .firstOrNull;
-        final selection = await client.setModel(
-          sessionIdAtStart,
-          provider: route,
-          model: target.modelId,
-          reasoningEffort: selectedEffort,
-        );
-        if (!current()) return false;
-        _activeModelSelection = selection;
-        if (selection.provider != route ||
-            selection.model != target.modelId ||
-            selection.reasoningEffort != selectedEffort) {
-          throw StateError('DSH 返回的模型或思考档位与请求不一致');
-        }
-      }
-      _modelWarning = null;
-      _modelsDirty = false;
-      return true;
-    } catch (error) {
-      if (!current()) return false;
-      _modelWarning = describeError(error);
-      _modelsDirty = true;
-      return false;
-    } finally {
-      _syncingModels = false;
-      _notify();
-    }
-  }
-
-  bool _providerMatches(ProviderProfile existing, ProviderProfile next) {
-    if (existing.displayName != next.displayName ||
-        existing.api != next.api ||
-        existing.baseUrl != next.baseUrl ||
-        existing.apiKeyEnv != next.apiKeyEnv ||
-        existing.models.length != next.models.length) {
-      return false;
-    }
-    for (var index = 0; index < next.models.length; index++) {
-      final left = _modelSpecKey(existing.models[index]);
-      final right = _modelSpecKey(next.models[index]);
-      if (left != right) return false;
-    }
-    return true;
-  }
-
-  String _modelSpecKey(ProviderModelSpec spec) => [
-    spec.id,
-    spec.name ?? '',
-    spec.contextWindow?.toString() ?? '',
-    spec.maxTokens?.toString() ?? '',
-    (spec.input ?? const []).join(','),
-    spec.extra['reasoningEfforts']?.toString() ?? '',
-  ].join('|');
-
-  Future<void> _clearCredentialIfConfigured(
-    DshClient client,
-    String ref,
-  ) async {
-    _lastResolvedKeys.remove(ref);
-    try {
-      final statuses = await client.describeCredentials([ref]);
-      final status = statuses[ref];
-      if (status?.configured == true && status?.writable == true) {
-        await client.clearProviderKey(ref: ref);
-      }
-    } catch (_) {
-      // 凭据不存在或不可写时无需清理。
-    }
-  }
-
-  /// 删除 MissionBook 创建的全部 provider 和凭据（用户清空了模型目录时）。
-  Future<void> _removeSharedProviders(DshClient client) async {
-    final initial = await client.providerSettings();
-    if (initial == null) return;
-    var settings = initial;
-    while (true) {
-      final target = settings.profiles
-          .where((profile) => profile.route.startsWith('mb-'))
-          .firstOrNull;
-      if (target == null) return;
-      settings = await client.removeProvider(
-        target.route,
-        expectedRevision: settings.revision,
-      );
-      await _clearCredentialIfConfigured(
-        client,
-        deriveProviderKeyRef(target.route),
-      );
-    }
-  }
-
   String describeError(Object error) {
     if (error is MissingPluginException) {
-      return '当前构建没有接入本机开发环境，请使用 Android 安装包。';
+      return '当前构建没有接入本机开发环境，请使用 Android 或 Windows 安装包。';
     }
     if (error is PlatformException) {
       if (error.code == 'runtime_install_cancelled') return '安装已取消，可以重新开始。';
       switch (error.code) {
+        case 'windows_node_missing':
+          return '未检测到 Node.js 或 npm，请先安装 Node.js 20+ 后重试。';
+        case 'windows_dsh_missing':
+          return '本机尚未安装 @deepseek-ai/dsh，请先点击安装。';
+        case 'windows_install_failed':
+          return _sanitize(error.message ?? '安装 @deepseek-ai/dsh 失败，请重试。');
+        case 'windows_start_failed':
+          return _sanitize(error.message ?? '本机 DSH 启动失败，请重试。');
+        case 'windows_update_check_failed':
+          return _sanitize(error.message ?? '检查 @deepseek-ai/dsh 更新失败，请重试。');
         case 'root_denied':
           return 'Root 授权被拒绝，chroot 运行方式不可用，可继续使用标准模式。';
         case 'root_timeout':

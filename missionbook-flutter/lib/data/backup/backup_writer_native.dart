@@ -3,10 +3,19 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../application/settings/app_device.dart';
+import '../local/app_database.dart';
+
+/// 原生平台内存与临时文件均可支撑更大的流式备份，总上限放宽到 4 GiB。
+const maxBackupArchiveBytes = 4 * 1024 * 1024 * 1024;
+const maxExpandedBackupArchiveBytes = 4 * 1024 * 1024 * 1024;
+
+Future<AppDatabase> openBackupValidationDatabase() async =>
+    AppDatabase(executor: NativeDatabase.memory());
 
 typedef BackupTempDirectory = Future<Directory> Function();
 
